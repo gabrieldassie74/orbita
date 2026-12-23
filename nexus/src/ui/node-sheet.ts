@@ -1,6 +1,6 @@
 import { theme } from '../canvas/theme';
 import { COLOR_NAMES } from '../core/colors';
-import { doneToday, recallNow, streak, toggleToday, review, stageOf, STAGE_NAMES, UNDERSTANDING } from '../core/learning';
+import { suggestsHabit, doneToday, recallNow, streak, toggleToday, review, stageOf, STAGE_NAMES, UNDERSTANDING } from '../core/learning';
 import { ROOT_ID, type Edge, type EdgeKind, type MapNode, type NodeContent } from '../core/types';
 import type { App } from './app';
 import { h, sheet, toast } from './dom';
@@ -58,13 +58,21 @@ export function openAddChild(app: App, parentId: string): void {
   if (!parent) return;
   const { body, close } = sheet(`Adicionar em ${parent.title}`);
   const names = h('textarea', { rows: 5, placeholder: 'Um nome por linha' });
+  // o nome sugere o tipo; depois que a pessoa toca numa opção, vale a escolha dela
   let habit = false;
+  let chosen = false;
   const kinds = h('div', { class: 'row' });
-  const drawKinds = () => kinds.replaceChildren(...([[false, 'Conhecimento'], [true, 'Hábito']] as const).map(([value, name]) => h('button', {
+  const drawKinds = () => kinds.replaceChildren(...([[false, 'Aprender'], [true, 'Fazer']] as const).map(([value, name]) => h('button', {
     class: habit === value ? 'chip on' : 'chip', type: 'button', 'aria-pressed': String(habit === value),
-    onclick: () => { habit = value; drawKinds(); },
+    onclick: () => { habit = value; chosen = true; drawKinds(); },
   }, name)));
   drawKinds();
+  names.addEventListener('input', () => {
+    if (chosen) return;
+    const titles = lines(names.value);
+    const next = titles.length > 0 && titles.every(suggestsHabit);
+    if (next !== habit) { habit = next; drawKinds(); }
+  });
   const add = () => {
     const titles = lines(names.value);
     if (!titles.length) return toast('Digite ao menos um nome.');
@@ -80,8 +88,9 @@ export function openAddChild(app: App, parentId: string): void {
   };
   body.append(h('div', { class: 'stack' },
     h('label', { class: 'field' }, h('span', {}, 'Nomes (um por linha)'), names),
-    h('p', { class: 'muted' }, 'Tipo: conhecimento (para aprender) ou hábito (para cumprir todo dia, como beber água).'),
+    h('h3', {}, 'Você quer aprender ou fazer?'),
     kinds,
+    h('p', { class: 'muted' }, 'Aprender acompanha a lembrança. Fazer conta os dias seguidos, como beber água.'),
     h('button', { class: 'btn primary', onclick: add }, 'Adicionar')));
   names.focus();
 }

@@ -96,3 +96,11 @@ export function habitOf(n: Partial<MapNode>): Pick<MapNode, 'habit' | 'done'> {
   const days = Array.isArray(n.done) ? n.done.filter((d) => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d)) : [];
   return { habit: true, done: [...new Set(days)].sort().slice(-1000) };
 }
+
+/** nomes que costumam ser algo para fazer todo dia; a lista fica no aparelho, nada é enviado */
+const HABIT_WORDS = new Set(('treino treinar academia musculacao correr corrida caminhar caminhada pedalar natacao nadar yoga ' +
+  'alongar alongamento exercitar beber agua dormir sono acordar meditar meditacao orar rezar ler leitura dieta ' +
+  'remedio vitamina escovar arrumar limpar praticar').split(' '));
+
+export const suggestsHabit = (title: string) =>
+  title.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase().split(/[^a-z]+/).some((w) => HABIT_WORDS.has(w));

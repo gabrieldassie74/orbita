@@ -3,7 +3,7 @@ import 'fake-indexeddb/auto';
 import { Database } from '../src/core/db';
 import { Store } from '../src/core/store';
 import { exportBackup, importBackup } from '../src/core/backup';
-import { habitOf, streak, toggleToday, learningOf, recallNow, review, stageOf, upgrade } from '../src/core/learning';
+import { suggestsHabit, habitOf, streak, toggleToday, learningOf, recallNow, review, stageOf, upgrade } from '../src/core/learning';
 import type { MapNode } from '../src/core/types';
 
 const DAY = 86_400_000;
@@ -65,5 +65,12 @@ describe('importar por cima', () => {
     const now = await make('novo', ['2026-03-03']);
     importBackup(now, JSON.parse(JSON.stringify(exportBackup(old))));
     expect(now.children('root').map((n) => n.done)).toEqual([['2026-03-01', '2026-03-02', '2026-03-03']]);
+  });
+});
+
+describe('sugestão de tipo pelo nome', () => {
+  it('reconhece palavras inteiras, com ou sem acento', () => {
+    expect(['Treino', 'Beber água', 'Meditação'].map(suggestsHabit)).toEqual([true, true, true]);
+    expect(['História', 'Aguarela', 'Matemática', ''].map(suggestsHabit)).toEqual([false, false, false, false]);
   });
 });
