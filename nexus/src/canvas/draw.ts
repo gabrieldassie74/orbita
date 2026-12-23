@@ -19,6 +19,8 @@ export interface Frame {
   heldId: string | null;
   /** relógio das animações de ambiente; 0 quando paradas */
   time?: number;
+  /** cor do ramo principal de cada nó (indefinida no centro EU) */
+  colorOf: (id: string) => string | undefined;
   /** onda do último toque, de 0 a 1 */
   ripple?: { x: number; y: number; t: number } | null;
 }
@@ -78,17 +80,6 @@ function labelLines(ctx: CanvasRenderingContext2D, text: string, width: number, 
   return lines;
 }
 
-/** cor da ramificação de cada nó: a do filho do centro de que ele descende */
-function branchColors(f: Frame): Map<string, string> {
-  const colors = new Map<string, string>();
-  let i = 0;
-  for (const [id, n] of f.nodes) if (n.item.depth === 1) colors.set(id, theme.branches[i++ % theme.branches.length]!);
-  for (const depth of [2, 3]) {
-    for (const [id, n] of f.nodes) if (n.item.depth === depth) colors.set(id, colors.get(n.item.node.parentId!) ?? theme.accent);
-  }
-  return colors;
-}
-
 const glows = new Map<string, HTMLCanvasElement>();
 /** brilho desenhado uma vez por cor e reaproveitado: gradiente por nó a cada quadro pesaria */
 function glow(color: string): HTMLCanvasElement {
@@ -126,7 +117,6 @@ export function draw(ctx: CanvasRenderingContext2D, f: Frame): Labels {
     const p = toScreen(camera, size, n.x, n.y);
     pts.set(id, { x: p.x, y: p.y, r: Math.max(4, n.r * camera.zoom), alpha: n.alpha });
   }
-  const colors = branchColors(f);
 
   const sparks: Array<{ a: { x: number; y: number }; c: { x: number; y: number }; b: { x: number; y: number }; color: string; alpha: number; seed: number }> = [];
   for (const link of f.links) {
@@ -138,7 +128,8 @@ export function draw(ctx: CanvasRenderingContext2D, f: Frame): Labels {
     ctx.globalAlpha = Math.min(a.alpha, b.alpha, f.linkAlpha);
     if (link.kind === 'arvore') {
       const trunk = link.from === f.focusId;
-      const color = colors.get(link.to) ?? theme.edge;
+      // a linha entre EU e um ramo principal leva a cor do ramo
+      const color = f.colorOf(link.to) ?? f.colorOf(link.from) ?? theme.edge;
       const c = bend(a, b);
       ctx.strokeStyle = color;
       ctx.lineWidth = trunk ? 2.6 : 1.5;
@@ -173,7 +164,7 @@ export function draw(ctx: CanvasRenderingContext2D, f: Frame): Labels {
     const p = pts.get(id)!;
     const margin = p.r + 90;
     if (p.x < -margin || p.x > size.width + margin || p.y < -margin || p.y > size.height + margin) continue;
-    drawNode(ctx, f, id, n, p.x, p.y, p.r, colors.get(id));
+    drawNode(ctx, f, id, n, p.x, p.y, p.r, f.colorOf(id));
   }
   if (f.ripple) {
     ctx.globalAlpha = 1 - f.ripple.t;
@@ -316,22 +307,22 @@ function drawNode(ctx: CanvasRenderingContext2D, f: Frame, id: string, n: Shown,
   ctx.globalAlpha = n.alpha;
 
   const main = isFocus || node.parentId === null;
-  const tint = main ? theme.accent : n.item.depth < 0 ? theme.nodeStroke : color;
+  const tint = main && !f.colorOf(id) ? theme.accent : color;
   // brilho em volta do centro e das filhas; netas ficam limpas
-  if (main) halo(ctx, theme.accent, x, y, r * (2.4 + 0.15 * Math.sin((f.time ?? 0) / 700)));
+  if (main) halo(ctx, tint, x, y, r * (2.4 + 0.15 * Math.sin((f.time ?? 0) / 700)));
   else if (n.item.depth === 1 || id === f.openId) halo(ctx, tint, x, y, r * 2);
-  ctx.fillStyle = main ? theme.rootFill : theme.nodeFill;
+  ctx.fillStyle = node.parentId === null ? theme.rootFill : theme.nodeFill;
   circle(ctx, x, y, r);
   ctx.fill();
-  if (!main) {
+  if (node.parentId !== null) {
     const a = ctx.globalAlpha;
-    ctx.globalAlpha = a * 0.22;
+    ctx.globalAlpha = a * (isFocus ? 0.45 : 0.22);
     ctx.fillStyle = tint;
     ctx.fill();
     ctx.globalAlpha = a;
   }
   ctx.lineWidth = isFocus || id === f.heldId ? 3 : 2;
-  ctx.strokeStyle = id === f.heldId ? '#ffffff' : main ? theme.focusStroke : tint;
+  ctx.strokeStyle = id === f.heldId ? '#ffffff' : tint;
   ctx.stroke();
   // reflexo no alto: dá volume sem gradiente
   if (r >= 9) {

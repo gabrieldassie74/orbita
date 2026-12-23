@@ -2,6 +2,7 @@ import { buildScene, clampPage, MAX_GRANDCHILDREN, MAX_CHILDREN, type Scene } fr
 import type { Store } from '../core/store';
 import { ROOT_ID } from '../core/types';
 import { toScreen, toWorld, type Camera, type Size } from './camera';
+import { theme } from './theme';
 import { draw, type Labels, type Shown } from './draw';
 
 export interface ViewCallbacks {
@@ -323,7 +324,14 @@ export class CanvasView {
       const moving = !this.reducedMotion() && now - this.touched < AWAKE && !document.hidden;
       const t = this.tap ? (now - this.tap.start) / 450 : 1;
       if (t >= 1) this.tap = null;
+      const branches = this.store.children(ROOT_ID);
       this.labels = draw(this.ctx, {
+        // a cor é do ramo principal: quem descende dele herda, em qualquer profundidade
+        colorOf: (id) => {
+          const main = this.store.path(id)[1]?.id;
+          const i = main ? branches.findIndex((c) => c.id === main) : -1;
+          return i < 0 ? undefined : theme.branches[i % theme.branches.length];
+        },
         time: moving ? now : 0, ripple: this.tap ? { x: this.tap.x, y: this.tap.y, t: Math.max(0, t) } : null,
         size: this.size, camera: this.camera, nodes: this.dimmed(this.fading()), links: this.scene.links,
         linkAlpha, focusId: this.focusId, openId: this.expanded,
