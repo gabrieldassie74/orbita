@@ -344,7 +344,7 @@ function drawNode(ctx: CanvasRenderingContext2D, f: Frame, id: string, n: Shown,
     ctx.fillText([...node.title.trim()][0]?.toUpperCase() ?? '', x, y + 1);
   }
 
-  // anel: cor = status, arco = lembrança (o EU não se aprende, então não tem anel)
+  // anel: cor = status, arco = lembrança (no EU é só enfeite, sempre inteiro)
   const ring = r + 4;
   // hábito: o anel enche com 7 dias seguidos e o ponto acende quando o de hoje foi feito
   const stage = node.parentId === null ? 'novo' : node.habit ? (doneToday(node) ? 'consolidado' : 'novo') : stageOf(node);
@@ -355,6 +355,11 @@ function drawNode(ctx: CanvasRenderingContext2D, f: Frame, id: string, n: Shown,
   if (recall) {
     ctx.beginPath();
     ctx.arc(x, y, ring, -Math.PI / 2, -Math.PI / 2 + (recall / 100) * Math.PI * 2);
+    ctx.stroke();
+  }
+  if (node.parentId === null) {
+    ctx.strokeStyle = theme.status.aprendendo;
+    circle(ctx, x, y, ring);
     ctx.stroke();
   }
   if (stage !== 'novo') {
