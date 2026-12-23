@@ -213,7 +213,7 @@ function drawLabels(ctx: CanvasRenderingContext2D, f: Frame, pts: Map<string, { 
     let best: Box | null = inside ? box(y - h / 2) : null;
     if (!inside) {
       let cost = Infinity;
-      const gap = isFocus ? 18 : 8; // o centro tem o anel dos satélites
+      const gap = isFocus && node.parentId === null ? 18 : 8; // o EU tem o anel dos satélites
       for (const b of [box(y + r + gap), box(y - r - gap - h)]) {
         if (placed.some((o) => overlaps(o, b))) continue;
         let covered = 0;
@@ -325,8 +325,8 @@ function drawNode(ctx: CanvasRenderingContext2D, f: Frame, id: string, n: Shown,
     ctx.arc(x, y, r * 0.68, Math.PI * 1.1, Math.PI * 1.55);
     ctx.stroke();
   }
-  if (isFocus) {
-    // dois satélites girando em torno do centro
+  if (isFocus && node.parentId === null) {
+    // dois satélites girando em torno do EU, só dele
     const turn = (f.time ?? 0) / 3200;
     ctx.strokeStyle = 'rgba(107,157,255,0.35)';
     ctx.lineWidth = 1;
