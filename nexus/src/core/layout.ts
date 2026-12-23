@@ -9,21 +9,9 @@ export interface Scene {
 
 export const RADIUS = [46, 34, 16];
 export const MAX_CHILDREN = 8;
-/** netos visíveis em volta de cada filho; acima disso aparece o "+n" */
-export const MAX_GRANDCHILDREN = 27;
-const PER_ORBIT = 9;
-const ORBIT = [84, 124, 164];
-/** deslocamento de cada círculo, em passos: nenhum neto cai sobre a linha até o centro */
-const SHIFT = [0.5, 0.25, 0.75];
-const orbitOf = (i: number) => Math.floor(i / PER_ORBIT);
-
-/** posição do neto i de n em volta do filho; `back` é a direção da linha até o centro */
-function orbit(i: number, n: number, back: number) {
-  const ring = orbitOf(i);
-  const count = Math.min(n - ring * PER_ORBIT, PER_ORBIT);
-  const angle = back + ((i - ring * PER_ORBIT + SHIFT[ring]!) / count) * 2 * Math.PI;
-  return { x: Math.cos(angle) * ORBIT[ring]!, y: Math.sin(angle) * ORBIT[ring]! };
-}
+/** um único círculo de netos em volta de cada filho; acima disso aparece o "+n" */
+export const MAX_GRANDCHILDREN = 9;
+const ORBIT = 84;
 
 /**
  * Cena contextual: o foco fica em (0,0), filhos em anéis ao redor, netos pequenos
@@ -49,11 +37,11 @@ export function buildScene(store: Store, focusId: string, page = 0): Scene {
     const grand = store.children(child.id);
     return { child, grand, shown: child.collapsed ? [] : grand.slice(0, MAX_GRANDCHILDREN) };
   });
-  const reach = Math.max(0, ...families.map((f) => (f.shown.length ? ORBIT[orbitOf(f.shown.length - 1)]! + RADIUS[2]! : 0)));
-  const spread = reach && kids.length > 1 ? (reach + 10) / Math.sin(Math.PI / kids.length) : 0;
-  const radius = Math.max(190, spread, reach + RADIUS[0]! + 40);
+  const reach = families.some((f) => f.shown.length) ? ORBIT + RADIUS[2]! : 0;
   // com pai, o topo fica livre para a linha até ele
   const gap = parent ? 0.7 : 0;
+  const spread = reach && kids.length > 1 ? (reach + 10) / Math.sin((2 * Math.PI - gap) / kids.length / 2) : 0;
+  const radius = Math.max(190, spread, reach + RADIUS[0]! + 40);
   families.forEach(({ child, grand, shown }, i) => {
     const angle = -Math.PI / 2 + gap / 2 + ((i + 0.5) / kids.length) * (2 * Math.PI - gap);
     const x = child.pos?.x ?? Math.cos(angle) * radius;
@@ -61,10 +49,11 @@ export function buildScene(store: Store, focusId: string, page = 0): Scene {
     place(child, x, y, 1, RADIUS[1]!);
     links.push({ from: focusId, to: child.id, kind: 'arvore' });
     items.get(child.id)!.hidden = grand.length - shown.length;
+    // mesma distância e mesmo espaçamento; a abertura fica voltada para a linha até o centro
+    const back = Math.atan2(-y, -x);
     shown.forEach((g, j) => {
-      const at = orbit(j, shown.length, Math.atan2(-y, -x));
-      // posição manual é relativa ao pai na escala de filho; como neto, metade
-      place(g, x + (g.pos ? g.pos.x * 0.5 : at.x), y + (g.pos ? g.pos.y * 0.5 : at.y), 2, RADIUS[2]!);
+      const a = back + ((j + 0.5) / shown.length) * 2 * Math.PI;
+      place(g, x + Math.cos(a) * ORBIT, y + Math.sin(a) * ORBIT, 2, RADIUS[2]!);
       links.push({ from: child.id, to: g.id, kind: 'arvore' });
     });
   });

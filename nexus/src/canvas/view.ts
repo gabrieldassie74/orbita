@@ -379,7 +379,7 @@ export class CanvasView {
   }
 
   /** Só os filhos diretos do foco: é a única posição manual que o layout usa nesta cena. */
-  private movable(id: string) { const d = this.nodes.get(id)?.item.depth; return d === 1 || d === 2; }
+  private movable(id: string) { const d = this.nodes.get(id)?.item.depth; return d === 1; }
 
   private startDrag(press: Press) {
     // encerra a transição para os nós não voltarem durante o arraste

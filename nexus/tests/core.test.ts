@@ -114,8 +114,15 @@ describe('mapa', () => {
     for (const k of kids) {
       const c = items.get(k)!;
       const around = store.children(k).map((g) => items.get(g.id)!);
+      expect(c.hidden).toBe(5);
+      around.length = MAX_GRANDCHILDREN;
       expect(around.every(Boolean)).toBe(true);
-      expect(c.hidden).toBe(0);
+      const step = Math.hypot(around[1]!.x - around[0]!.x, around[1]!.y - around[0]!.y);
+      around.forEach((p, i) => {
+        const next = around[(i + 1) % around.length]!;
+        expect(Math.hypot(p.x - c.x, p.y - c.y)).toBeCloseTo(84);
+        expect(Math.hypot(next.x - p.x, next.y - p.y)).toBeCloseTo(step);
+      });
       // há netos nos quatro lados do filho
       for (const side of [(p: typeof c) => p.x > c.x, (p: typeof c) => p.x < c.x, (p: typeof c) => p.y > c.y, (p: typeof c) => p.y < c.y]) expect(around.some(side)).toBe(true);
     }
@@ -126,7 +133,7 @@ describe('mapa', () => {
 
   it('nenhum neto cobre a linha entre o filho e o centro', async () => {
     const { store } = await fresh();
-    for (const [kidsCount, n] of [[1, 9], [4, 10], [7, 18], [8, 27]] as const) {
+    for (const [kidsCount, n] of [[1, 1], [4, 9], [7, 10], [8, 30]] as const) {
       const top = store.run('x', (t) => {
         const top = t.add(ROOT_ID, { title: `t${kidsCount}-${n}` });
         for (let i = 0; i < kidsCount; i++) { const k = t.add(top, { title: `f${i}` }); for (let j = 0; j < n; j++) t.add(k, { title: `n${j}` }); }
@@ -135,7 +142,7 @@ describe('mapa', () => {
       const { items } = buildScene(store, top);
       for (const kid of store.children(top)) {
         const c = items.get(kid.id)!;
-        for (const g of store.children(kid.id)) {
+        for (const g of store.children(kid.id).slice(0, MAX_GRANDCHILDREN)) {
           const p = items.get(g.id)!;
           const along = Math.max(0, Math.min(1, (p.x * c.x + p.y * c.y) / (c.x * c.x + c.y * c.y)));
           expect(Math.hypot(p.x - along * c.x, p.y - along * c.y)).toBeGreaterThan(p.r);
