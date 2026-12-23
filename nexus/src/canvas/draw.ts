@@ -195,7 +195,8 @@ function drawLabels(ctx: CanvasRenderingContext2D, f: Frame, pts: Map<string, { 
     const px = Math.round(isFocus ? clamp(16 * zoom, 13, 19) : depth === 1 ? clamp(14 * zoom, 11, 16) : clamp(12 * zoom, 10, 14));
     ctx.globalAlpha = n.alpha;
     ctx.font = font(px, isFocus ? 700 : 500);
-    const inside = isFocus && r >= 30;
+    // o nome do EU fica sempre por fora: a bolinha dele é branca
+    const inside = isFocus && r >= 30 && node.parentId !== null;
     const width = Math.round(inside ? r * 1.75 : clamp(120 * zoom, 104, 140));
     if (inside) {
       // encolhe a fonte antes de partir uma palavra no meio
@@ -212,7 +213,8 @@ function drawLabels(ctx: CanvasRenderingContext2D, f: Frame, pts: Map<string, { 
     let best: Box | null = inside ? box(y - h / 2) : null;
     if (!inside) {
       let cost = Infinity;
-      for (const b of [box(y + r + 8), box(y - r - 8 - h)]) {
+      const gap = isFocus ? 18 : 8; // o centro tem o anel dos satélites
+      for (const b of [box(y + r + gap), box(y - r - gap - h)]) {
         if (placed.some((o) => overlaps(o, b))) continue;
         let covered = 0;
         for (const [other, c] of pts) {
@@ -222,12 +224,12 @@ function drawLabels(ctx: CanvasRenderingContext2D, f: Frame, pts: Map<string, { 
       }
       // nome de neta ou bisneta só aparece se não encostar em nenhuma bolinha
       if (depth >= 2 && cost > 0) best = null;
-      if (!best && must) best = box(y + r + 8);
+      if (!best && must) best = box(y + r + gap);
     }
     if (!best) continue;
     placed.push(best);
     drawn.push({ ...best, id });
-    ctx.fillStyle = depth >= 2 || depth < 0 ? theme.textDim : theme.text;
+    ctx.fillStyle = node.parentId === null ? theme.rootFill : depth >= 2 || depth < 0 ? theme.textDim : theme.text;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     // contorno na cor do fundo: o rótulo continua legível sobre linhas e netos
@@ -297,7 +299,7 @@ function drawNode(ctx: CanvasRenderingContext2D, f: Frame, id: string, n: Shown,
   ctx.globalAlpha = n.alpha;
 
   const main = isFocus || node.parentId === null;
-  const tint = main && !f.colorOf(id) ? theme.accent : color;
+  const tint = node.parentId === null ? theme.rootFill : main && !f.colorOf(id) ? theme.accent : color;
   // brilho em volta do centro e das filhas; netas ficam limpas
   if (main) halo(ctx, tint, x, y, r * 2);
   else if (n.item.depth === 1 || id === f.openId) halo(ctx, tint, x, y, r * 2);
@@ -342,12 +344,12 @@ function drawNode(ctx: CanvasRenderingContext2D, f: Frame, id: string, n: Shown,
     ctx.fillText([...node.title.trim()][0]?.toUpperCase() ?? '', x, y + 1);
   }
 
-  // anel: cor = status, arco = lembrança
+  // anel: cor = status, arco = lembrança (o EU não se aprende, então não tem anel)
   const ring = r + 4;
   // hábito: o anel enche com 7 dias seguidos e o ponto acende quando o de hoje foi feito
-  const stage = node.habit ? (doneToday(node) ? 'consolidado' : 'novo') : stageOf(node);
+  const stage = node.parentId === null ? 'novo' : node.habit ? (doneToday(node) ? 'consolidado' : 'novo') : stageOf(node);
   const status = theme.status[node.habit ? 'consolidado' : stage];
-  const recall = node.habit ? Math.min(100, (streak(node) / 7) * 100) : recallNow(node);
+  const recall = node.parentId === null ? 0 : node.habit ? Math.min(100, (streak(node) / 7) * 100) : recallNow(node);
   ctx.lineWidth = Math.max(1.5, Math.min(3, 3 * zoom));
   ctx.strokeStyle = status;
   if (recall) {
