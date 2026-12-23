@@ -1,3 +1,4 @@
+import { colorOf } from './colors';
 import { habitOf, learningOf, upgrade } from './learning';
 import { MAX_TITLE, normalize, uid, type Store } from './store';
 import { emptyContent, ROOT_ID, type Edge, type EdgeKind, type MapNode, type Status } from './types';
@@ -18,6 +19,9 @@ function progressToAdd(mine: MapNode, theirs: MapNode): Partial<MapNode> {
     const done = [...new Set([...(mine.done ?? []), ...habit.done!])].sort();
     if (!mine.habit || done.length !== (mine.done?.length ?? 0)) Object.assign(out, { habit: true, done });
   }
+  const color = colorOf(theirs);
+  if (mine.color === undefined && color.color !== undefined) out.color = color.color;
+  if (mine.pattern === undefined && color.pattern) out.pattern = true;
   const got = imported(theirs);
   if (!mine.reviewedAt && 'reviewedAt' in got) Object.assign(out, { reviewedAt: got.reviewedAt, stability: got.stability, recall: got.recall });
   if (!mine.understanding && got.understanding) out.understanding = got.understanding;
@@ -105,6 +109,7 @@ export function importBackup(store: Store, raw: unknown): { added: number; merge
           status: STATUSES.includes(n.status) ? n.status : 'novo',
           ...imported(n),
           ...habitOf(n),
+          ...colorOf(n),
           createdAt: Number(n.createdAt) > 0 ? Number(n.createdAt) : Date.now(),
         }));
         added++;

@@ -36,6 +36,10 @@ export interface MapNode extends NodeContent {
   habit?: boolean;
   /** dias cumpridos, AAAA-MM-DD na hora local, em ordem */
   done?: string[];
+  /** só nos ramos principais: cor escolhida (índice da paleta); ausente = pela posição */
+  color?: number;
+  /** só nos ramos principais: as cores variam dentro do ramo */
+  pattern?: boolean;
   createdAt: number;
   updatedAt: number;
 }

@@ -411,3 +411,5 @@ body:has(#chrome .banner) .toast { bottom: calc(168px + var(--safe-b)); }
   background: linear-gradient(135deg, #2a62e0, #8a5cf6 60%, #ff7a9c);
   box-shadow: 0 0 18px rgb(138 92 246 / .65);
 }
+
+.chip .dot { display: inline-block; width: 14px; height: 14px; margin-right: 8px; border-radius: 50%; vertical-align: -2px; }
