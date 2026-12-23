@@ -172,7 +172,7 @@ export function openSettings(app: App): void {
     return h('section', { class: 'stack' },
       h('h3', {}, 'Privacidade'),
       h('p', {}, 'Seu mapa fica guardado neste aparelho. O NEXUS não tem conta nem servidor próprio.'),
-      h('p', {}, 'Só há envio para fora quando você usa a IA: o comando, os títulos do ramo escolhido e o caminho até ele, os itens sugeridos e o arquivo que você anexar vão para a API da Anthropic, com a sua chave. Notas pessoais e textos das fichas nunca são enviados.'),
+      h('p', {}, 'Só há envio para fora quando você usa a IA: o comando, os títulos do ramo escolhido e o caminho até ele, os itens sugeridos e o arquivo que você anexar vão para a API da Anthropic, com a sua chave. Notas pessoais e textos das fichas não vão nessas gerações; só o botão “Comentário da IA”, em itens de refeição, envia o nome, a descrição e as anotações daquele item, quando você toca.'),
       h('p', {}, 'O histórico de desfazer guarda textos que você já excluiu.'),
       h('button', { class: 'btn', onclick: () => app.store.clearHistory().then(() => toast('Histórico apagado'), fail) }, 'Apagar histórico de desfazer'),
       h('p', {}, 'No Android a chave é cifrada pelo sistema (Keystore); no navegador ela fica sem criptografia própria. Não a salve em um aparelho compartilhado e remova-a quando quiser.'),

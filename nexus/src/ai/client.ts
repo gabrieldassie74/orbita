@@ -52,6 +52,32 @@ export function claudeAsk({ apiKey, model }: AiConfig): Ask {
   };
 }
 
+const MEAL_WORDS = /refeic|alimenta|comida|almoco|jantar|cafe da manha|lanche|dieta/;
+/** o item (ou um ramo acima dele) é sobre comida */
+export const isMeal = (titles: string[]) =>
+  titles.some((t) => MEAL_WORDS.test(t.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase()));
+
+const MEAL_SYSTEM = 'Você comenta, em português do Brasil, a anotação de uma refeição. Responda em no máximo duas frases curtas e simples, ' +
+  'dizendo o que parece bom e o que pode faltar (por exemplo: "falta verdura"). Não calcule calorias, não prescreva dieta, ' +
+  'não faça diagnóstico nem aja como nutricionista. Se o texto não descrever comida, diga só isso.';
+
+/** Um comentário curto sobre a refeição; só é chamado quando a pessoa toca no botão. */
+export async function commentMeal({ apiKey, model }: AiConfig, text: string): Promise<string> {
+  const client = new Anthropic({ apiKey, dangerouslyAllowBrowser: true });
+  const fallback = model !== 'claude-haiku-5-5';
+  const message = await client.beta.messages.stream({
+    model,
+    max_tokens: 2000,
+    system: MEAL_SYSTEM,
+    messages: [{ role: 'user', content: text.slice(0, 4000) }],
+    output_config: { effort: 'low' },
+    ...(fallback ? { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' as const } : {}),
+  }, { maxRetries: 1 }).finalMessage();
+  const out = message.content.flatMap((b) => (b.type === 'text' ? [b.text] : [])).join('').trim();
+  if (message.stop_reason === 'refusal' || !out) throw new Error('A IA não comentou este texto. Tente escrever de outro jeito.');
+  return out;
+}
+
 /** Mensagem segura para a tela: nunca inclui chave, cabeçalhos nem o conteúdo enviado. */
 export function errorMessage(e: unknown): string {
   if (e instanceof Anthropic.APIUserAbortError) return 'Geração cancelada.';

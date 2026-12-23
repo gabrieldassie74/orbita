@@ -1,3 +1,4 @@
+import { isMeal } from '../src/ai/client';
 import 'fake-indexeddb/auto';
 import { describe, expect, it } from 'vitest';
 import type { Ask } from '../src/ai/client';
@@ -80,5 +81,13 @@ describe('aplicar depois de o mapa mudar', () => {
     expect(applyJob(store, job)).toBe(1);
     expect(store.nodes.get(id)).toMatchObject({ definition: 'minha', explanation: 'e' });
     expect(store.nodes.size).toBe(2);
+  });
+});
+
+describe('refeições', () => {
+  it('reconhece itens sobre comida pelo caminho', () => {
+    expect(isMeal(['EU', 'Saúde', 'Refeições', 'Segunda'])).toBe(true);
+    expect(isMeal(['EU', 'Almoço'])).toBe(true);
+    expect(isMeal(['EU', 'Matemática'])).toBe(false);
   });
 });

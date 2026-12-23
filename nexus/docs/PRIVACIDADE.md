@@ -11,7 +11,7 @@ Não há conta, servidor próprio, telemetria nem anúncios.
 ## O que é transmitido
 Somente ao usar a IA, para api.anthropic.com, com a sua chave e após confirmação a cada geração:
 o comando; os títulos do ramo selecionado (até 600) e o caminho até ele; os itens sugeridos; o arquivo anexado.
-Notas e textos das fichas não são enviados. A retenção pela Anthropic segue as políticas dela.
+Notas e textos das fichas não vão nas gerações. A exceção é o botão “Comentário da IA” (itens de refeição): ao tocar, envia o nome, a descrição e as anotações daquele item. A retenção pela Anthropic segue as políticas dela.
 Exportar ou copiar backup entrega o mapa (com notas, sem a chave) ao destino que você escolher.
 
 ## Proteções

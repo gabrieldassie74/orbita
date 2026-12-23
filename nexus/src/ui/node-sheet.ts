@@ -1,4 +1,6 @@
+import { commentMeal, errorMessage, isMeal } from '../ai/client';
 import { theme } from '../canvas/theme';
+import { aiController } from './ai-state';
 import { COLOR_NAMES, colorIndexer } from '../core/colors';
 import { suggestsHabit, doneToday, recallNow, streak, toggleToday, review, stageOf, STAGE_NAMES, UNDERSTANDING } from '../core/learning';
 import { ROOT_ID, type Edge, type EdgeKind, type MapNode, type NodeContent } from '../core/types';
@@ -62,7 +64,7 @@ export function openAddChild(app: App, parentId: string): void {
   let habit = false;
   let chosen = false;
   const kinds = h('div', { class: 'row' });
-  const drawKinds = () => kinds.replaceChildren(...([[false, 'Aprender'], [true, 'Fazer']] as const).map(([value, name]) => h('button', {
+  const drawKinds = () => kinds.replaceChildren(...([[false, 'Estudo'], [true, 'Rotina']] as const).map(([value, name]) => h('button', {
     class: habit === value ? 'chip on' : 'chip', type: 'button', 'aria-pressed': String(habit === value),
     onclick: () => { habit = value; chosen = true; drawKinds(); },
   }, name)));
@@ -88,9 +90,9 @@ export function openAddChild(app: App, parentId: string): void {
   };
   body.append(h('div', { class: 'stack' },
     h('label', { class: 'field' }, h('span', {}, 'Nomes (um por linha)'), names),
-    h('h3', {}, 'Você quer aprender ou fazer?'),
+    h('h3', {}, 'É estudo ou rotina?'),
     kinds,
-    h('p', { class: 'muted' }, 'Aprender acompanha a lembrança. Fazer conta os dias seguidos, como beber água.'),
+    h('p', { class: 'muted' }, 'Estudo acompanha a lembrança. Rotina conta os dias seguidos, como beber água.'),
     h('button', { class: 'btn primary', onclick: add }, 'Adicionar')));
   names.focus();
 }
@@ -271,7 +273,7 @@ export function openNodeSheet(app: App, id: string, startConnect: (fromId: strin
   };
 
   /** corrige o tipo depois de criado; nada do que já foi registrado se perde */
-  const kind = (node: MapNode) => h('div', { class: 'row' }, ...([[false, 'Aprender'], [true, 'Fazer']] as const).map(([value, name]) => h('button', {
+  const kind = (node: MapNode) => h('div', { class: 'row' }, ...([[false, 'Estudo'], [true, 'Rotina']] as const).map(([value, name]) => h('button', {
     class: !!node.habit === value ? 'chip on' : 'chip', type: 'button', 'aria-pressed': String(!!node.habit === value),
     onclick: () => mutate('Alterar tipo', (tx) => tx.update(id, { habit: value })),
   }, name)));
@@ -291,6 +293,44 @@ export function openNodeSheet(app: App, id: string, startConnect: (fromId: strin
           mutate('Marcar hábito', (tx) => tx.update(id, { done: toggleToday(now) }));
         },
       }, done ? '✓ Feito hoje (toque para desfazer)' : 'Fiz hoje'));
+  };
+
+  // fica só na tela: não é gravado, e some ao fechar a ficha
+  let meal: { text: string; comment: string } | null = null;
+  let asking = false;
+
+  const mealText = (node: MapNode) => [node.title, node.description, node.notes].map((t) => t.trim()).filter(Boolean).join('\n');
+
+  const askMeal = async () => {
+    commit();
+    const node = store.nodes.get(id);
+    if (!node || asking) return;
+    const ai = aiController(app);
+    await ai.load();
+    if (!ai.config.apiKey) { toast('Para isso é preciso a chave da API. Veja o passo a passo no botão IA.'); return; }
+    const text = mealText(node);
+    asking = true;
+    meal = null;
+    render();
+    try {
+      meal = { text, comment: await commentMeal(ai.config, text) };
+    } catch (e) {
+      toast(errorMessage(e));
+    }
+    asking = false;
+    if (!closing && !editing) render();
+  };
+
+  const mealComment = (node: MapNode) => {
+    const written = !!(node.description.trim() || node.notes.trim());
+    return h('div', { class: 'stack' },
+      h('h3', {}, 'Refeição'),
+      h('p', { class: 'muted' }, written
+        ? 'Ao tocar, o nome, a descrição e as anotações deste item vão para a API da Anthropic, com a sua chave. Cada uso tem um pequeno custo.'
+        : 'Escreva em Anotações o que você comeu (toque em Editar) para pedir um comentário.'),
+      written && h('button', { class: 'btn', type: 'button', disabled: asking, onclick: askMeal }, asking ? 'Comentando…' : 'Comentário da IA'),
+      // texto alterado depois: o comentário antigo não vale mais
+      meal && meal.text === mealText(node) && h('p', { role: 'status', style: 'white-space:pre-wrap' }, meal.comment));
   };
 
   /** o EU não se aprende: mostra como estão os itens dos ramos */
@@ -384,7 +424,7 @@ export function openNodeSheet(app: App, id: string, startConnect: (fromId: strin
         }, editing ? 'Concluir' : 'Editar')),
       editing ? editView(node) : readView(node),
       // no modo de edição ficam só os campos, para não redesenhar enquanto se digita
-      ...(editing ? [] : [...(node.parentId === null ? [] : [colors(node)]), node.parentId === null ? summary() : progress(node), ...(node.parentId === null ? [] : [kind(node)]), connections(node), actions(node)])));
+      ...(editing ? [] : [...(node.parentId === null ? [] : [colors(node)]), node.parentId === null ? summary() : progress(node), ...(isMeal(store.path(id).map((n) => n.title)) ? [mealComment(node)] : []), ...(node.parentId === null ? [] : [kind(node)]), connections(node), actions(node)])));
   };
 
   unsubscribe = store.subscribe(() => {

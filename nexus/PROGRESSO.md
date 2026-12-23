@@ -25,7 +25,6 @@ Substituir domínio 0 a 5 e status por algo mais refinado: lembrança de 0 a 100
 
 Sem brilho pulsante nem luz que chame atenção e tire o foco do mapa. A decoração de fundo (estrelas) fica.
 
-## Pendente (2026-12-23, fim do dia)
+## Depois da 4.1
 
-- Botão "Comentário da IA" nas anotações de refeição: aguarda confirmação.
-- Trocar "Aprender/Fazer" por "Estudo/Rotina": aguarda confirmação.
+- Evoluir os testes: testes de toque, comparação de antes e depois, melhoria dos atuais.

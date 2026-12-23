@@ -63,7 +63,15 @@ export function openAiPanel(app: App, targetId: string): void {
 
   function noKey() {
     return h('div', { class: 'stack' },
-      h('p', {}, 'Para usar a IA é preciso uma chave de API da Anthropic (sua conta; o uso é cobrado de você). Sem a chave nada é gerado.'),
+      h('p', {}, 'Para usar a IA é preciso uma chave de API da Anthropic. Sem a chave nada é gerado.'),
+      h('h3', {}, 'Como conseguir a chave'),
+      h('ol', {},
+        h('li', {}, 'Abra o site da Anthropic pelo botão abaixo e crie uma conta.'),
+        h('li', {}, 'Em “Billing” (cobrança), coloque créditos. A chave não funciona sem eles.'),
+        h('li', {}, 'Em “API keys”, toque em “Create Key” e copie a chave. Ela aparece uma única vez.'),
+        h('li', {}, 'Volte ao app, abra Ajustes, cole a chave e salve.')),
+      h('p', { class: 'muted' }, 'Cada uso tem um pequeno custo, descontado dos seus créditos. Não mostre a chave a ninguém.'),
+      h('a', { class: 'btn primary', href: 'https://platform.claude.com/settings/keys', target: '_blank', rel: 'noopener noreferrer' }, 'Abrir o site da Anthropic'),
       h('button', { class: 'btn', onclick: () => app.openSettings() }, 'Abrir Ajustes'));
   }
 
@@ -124,7 +132,7 @@ export function openAiPanel(app: App, targetId: string): void {
         h('li', {}, `os títulos do ramo selecionado e o caminho até ele (${pathOf(ai.job?.targetId ?? targetId)}), indicando quais itens ainda não têm conteúdo`),
         h('li', {}, 'os itens sugeridos pela própria IA, nas etapas seguintes'),
         file && h('li', {}, `o arquivo “${file.name}” inteiro (reenviado em cada etapa, o que aumenta o custo)`)),
-      h('p', {}, h('strong', {}, 'Suas notas pessoais e os textos das fichas nunca são enviados.')),
+      h('p', {}, h('strong', {}, 'Nesta geração, suas notas pessoais e os textos das fichas não são enviados.')),
       h('p', {}, `Modelo: ${MODELS.find((m) => m.id === ai.config.model)?.label}. No Opus e no Sonnet, se ele recusar, outro modelo da Anthropic pode receber o mesmo conteúdo.`),
       h('p', {}, 'O uso é cobrado de você pela Anthropic, na conta da chave.'),
       h('div', { class: 'row' },
