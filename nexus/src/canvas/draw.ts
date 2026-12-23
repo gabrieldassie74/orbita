@@ -113,7 +113,76 @@ export function draw(ctx: CanvasRenderingContext2D, f: Frame) {
     if (p.x < -margin || p.x > size.width + margin || p.y < -margin || p.y > size.height + margin) continue;
     drawNode(ctx, f, id, n, p.x, p.y, p.r);
   }
+  drawLabels(ctx, f, pts);
   ctx.globalAlpha = 1;
+}
+
+interface Box { x0: number; y0: number; x1: number; y1: number }
+const overlaps = (a: Box, b: Box) => a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0;
+
+/**
+ * Rótulos depois de todos os círculos, por prioridade: tenta abaixo e acima do nó,
+ * prefere o lado que não cobre outros círculos e omite o que colidiria com outro
+ * rótulo (aparece ao aproximar).
+ */
+function drawLabels(ctx: CanvasRenderingContext2D, f: Frame, pts: Map<string, { x: number; y: number; r: number }>) {
+  const { size, camera: { zoom } } = f;
+  const rank = ([id, n]: [string, Shown]) => id === f.focusId || id === f.heldId ? 0 : n.item.depth === 1 ? 1 : n.item.depth < 0 ? 2 : 3;
+  const placed: Box[] = [];
+  for (const entry of [...f.nodes].sort((a, b) => rank(a) - rank(b))) {
+    const [id, n] = entry;
+    const { node, depth } = n.item;
+    const { x, y, r } = pts.get(id)!;
+    const isFocus = id === f.focusId;
+    const must = isFocus || id === f.heldId;
+    // nível de detalhe: rótulos pequenos somem com o mapa afastado
+    if (!must && zoom < (depth === 1 ? 0.3 : 0.65)) continue;
+    if (x < -r || x > size.width + r || y < -r - 60 || y > size.height + r + 60) continue;
+    const px = Math.round(isFocus ? clamp(16 * zoom, 13, 19) : depth === 1 ? clamp(14 * zoom, 11, 16) : clamp(12 * zoom, 10, 14));
+    ctx.globalAlpha = n.alpha;
+    ctx.font = font(px, isFocus ? 700 : 500);
+    const inside = isFocus && r >= 30;
+    const width = Math.round(inside ? r * 1.75 : clamp(120 * zoom, 104, 140));
+    if (inside) {
+      // encolhe a fonte antes de partir uma palavra no meio
+      const widest = Math.max(...node.title.split(/\s+/).map((w) => ctx.measureText(w).width));
+      if (widest > width) ctx.font = font(Math.max(9, Math.floor(px * width / widest)), 700);
+    }
+    const lines = labelLines(ctx, node.title, width, isFocus ? 3 : 2);
+    const lh = px * 1.2;
+    const w = Math.max(...lines.map((l) => ctx.measureText(l).width));
+    const h = lines.length * lh;
+    // nó na tela: o rótulo não é cortado pela borda
+    const cx = !inside && x >= 0 && x <= size.width ? clamp(x, w / 2 + 4, size.width - w / 2 - 4) : x;
+    const box = (y0: number): Box => ({ x0: cx - w / 2 - 2, y0, x1: cx + w / 2 + 2, y1: y0 + h });
+    let best: Box | null = inside ? box(y - h / 2) : null;
+    if (!inside) {
+      let cost = Infinity;
+      for (const b of [box(y + r + 8), box(y - r - 8 - h)]) {
+        if (placed.some((o) => overlaps(o, b))) continue;
+        let covered = 0;
+        for (const [other, c] of pts) {
+          if (other !== id && Math.hypot(c.x - clamp(c.x, b.x0, b.x1), c.y - clamp(c.y, b.y0, b.y1)) < c.r) covered++;
+        }
+        if (covered < cost) { cost = covered; best = b; }
+      }
+      if (!best && must) best = box(y + r + 8);
+    }
+    if (!best) continue;
+    placed.push(best);
+    ctx.fillStyle = depth === 2 || depth < 0 ? theme.textDim : theme.text;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    // contorno na cor do fundo: o rótulo continua legível sobre linhas e netos
+    ctx.strokeStyle = theme.bg;
+    ctx.lineWidth = 4;
+    ctx.lineJoin = 'round';
+    const top = best.y0 + lh / 2;
+    lines.forEach((line, i) => {
+      if (!inside) ctx.strokeText(line, cx, top + i * lh);
+      ctx.fillText(line, cx, top + i * lh);
+    });
+  }
 }
 
 function drawGrid(ctx: CanvasRenderingContext2D, { size, camera }: Frame) {
@@ -160,7 +229,7 @@ function circle(ctx: CanvasRenderingContext2D, x: number, y: number, r: number) 
 }
 
 function drawNode(ctx: CanvasRenderingContext2D, f: Frame, id: string, n: Shown, x: number, y: number, r: number) {
-  const { node, depth, hidden } = n.item;
+  const { node, hidden } = n.item;
   const zoom = f.camera.zoom;
   const isFocus = id === f.focusId;
   ctx.globalAlpha = n.alpha;
@@ -195,34 +264,6 @@ function drawNode(ctx: CanvasRenderingContext2D, f: Frame, id: string, n: Shown,
     circle(ctx, x, y, r + 9);
     ctx.stroke();
     ctx.setLineDash([]);
-  }
-
-  // nível de detalhe: rótulos pequenos somem com o mapa afastado
-  const visible = isFocus || id === f.heldId || (depth === 1 ? zoom >= 0.3 : zoom >= 0.65);
-  if (visible) {
-    const px = Math.round(isFocus ? clamp(16 * zoom, 13, 19) : depth === 1 ? clamp(14 * zoom, 11, 16) : clamp(12 * zoom, 10, 14));
-    ctx.font = font(px, isFocus ? 700 : 500);
-    ctx.fillStyle = depth === 2 || depth < 0 ? theme.textDim : theme.text;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    const inside = isFocus && r >= 30;
-    const width = Math.round(inside ? r * 1.75 : clamp(120 * zoom, 104, 140));
-    if (inside) {
-      // encolhe a fonte antes de partir uma palavra no meio
-      const widest = Math.max(...node.title.split(/\s+/).map((w) => ctx.measureText(w).width));
-      if (widest > width) ctx.font = font(Math.max(9, Math.floor(px * width / widest)), 700);
-    }
-    const lines = labelLines(ctx, node.title, width, isFocus ? 3 : 2);
-    const lh = px * 1.2;
-    const top = inside ? y - ((lines.length - 1) * lh) / 2 : y + r + 8 + lh / 2;
-    // contorno na cor do fundo: o rótulo continua legível sobre linhas e netos
-    ctx.strokeStyle = theme.bg;
-    ctx.lineWidth = 4;
-    ctx.lineJoin = 'round';
-    lines.forEach((line, i) => {
-      if (!inside) ctx.strokeText(line, x, top + i * lh);
-      ctx.fillText(line, x, top + i * lh);
-    });
   }
 
   if (hidden > 0 && (zoom >= 0.3 || isFocus)) {

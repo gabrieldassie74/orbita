@@ -383,3 +383,5 @@ input::file-selector-button { font: inherit; color: var(--text); background: var
 .dock-btn small { font-size: .68rem; }
 .banner { position: absolute; left: 12px; right: 12px; bottom: calc(96px + env(safe-area-inset-bottom)); display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 12px; border-radius: 14px; background: var(--surface-3); pointer-events: auto; }
 .fatal { position: fixed; inset: 0; z-index: 99; margin: 0; padding: 32px; }
+/* o aviso sobe quando há faixa de paginação/conexão, para não cobri-la */
+body:has(#chrome .banner) .toast { bottom: calc(168px + var(--safe-b)); }

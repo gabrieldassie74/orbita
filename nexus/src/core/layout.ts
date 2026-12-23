@@ -8,7 +8,7 @@ export interface Scene {
 }
 
 export const RADIUS = [46, 34, 16];
-export const MAX_CHILDREN = 36;
+export const MAX_CHILDREN = 18;
 
 /**
  * Cena contextual: o foco fica em (0,0), filhos em anéis ao redor, netos pequenos
@@ -28,13 +28,18 @@ export function buildScene(store: Store, focusId: string, page = 0): Scene {
   const kids = all.slice(start, start + MAX_CHILDREN);
   items.get(focusId)!.hidden = all.length - kids.length;
 
+  const parent = focus.parentId ? store.nodes.get(focus.parentId) : undefined;
   let index = 0;
   for (let ring = 0; index < kids.length; ring++) {
     const radius = 190 + ring * 140;
-    const count = Math.min(kids.length - index, Math.floor((2 * Math.PI * radius) / 130));
+    // com pai, o topo fica livre em todos os anéis para a linha não cruzar filhos
+    const gap = parent ? 2 * Math.asin(55 / radius) : 0;
+    const arc = 2 * Math.PI - gap;
+    const count = Math.min(kids.length - index, Math.floor((arc * radius) / 130));
     for (let i = 0; i < count; i++, index++) {
       const child = kids[index]!;
-      const angle = -Math.PI / 2 + ((i + 0.5 + (ring % 2) * 0.5) / count) * 2 * Math.PI;
+      const shift = (ring % 2) * (parent ? 0.3 : 0.5);
+      const angle = -Math.PI / 2 + gap / 2 + ((i + 0.5 + shift) / (count + (parent ? shift : 0))) * arc;
       const x = child.pos?.x ?? Math.cos(angle) * radius;
       const y = child.pos?.y ?? Math.sin(angle) * radius;
       place(child, x, y, 1, RADIUS[1]!);
@@ -52,7 +57,6 @@ export function buildScene(store: Store, focusId: string, page = 0): Scene {
     }
   }
 
-  const parent = focus.parentId ? store.nodes.get(focus.parentId) : undefined;
   if (parent) {
     const top = Math.min(-330, ...[...items.values()].map((p) => p.y - 110));
     place(parent, 0, top, -1, RADIUS[2]!);
