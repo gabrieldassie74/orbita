@@ -4,3 +4,4 @@ dist/
 *.keystore
 *.jks
 .env*
+*.idsig

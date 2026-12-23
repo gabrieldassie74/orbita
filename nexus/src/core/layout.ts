@@ -9,8 +9,18 @@ export interface Scene {
 
 export const RADIUS = [46, 34, 16];
 export const MAX_CHILDREN = 8;
-/** acima disso os netos não são desenhados: os nomes dos filhos ficariam ilegíveis */
-export const MAX_WITH_GRANDCHILDREN = 5;
+/** netos visíveis em volta de cada filho; acima disso aparece o "+n" */
+export const MAX_GRANDCHILDREN = 24;
+const PER_ORBIT = 12;
+const ORBIT = [72, 112];
+
+/** distância do filho até o neto i de n: até 12 num círculo, o resto num segundo */
+function orbit(i: number, n: number) {
+  const ring = i < PER_ORBIT ? 0 : 1;
+  const count = ring ? n - PER_ORBIT : Math.min(n, PER_ORBIT);
+  const angle = -Math.PI / 2 + ((i - ring * PER_ORBIT + 0.5 + ring * 0.5) / count) * 2 * Math.PI;
+  return { x: Math.cos(angle) * ORBIT[ring]!, y: Math.sin(angle) * ORBIT[ring]! };
+}
 
 /**
  * Cena contextual: o foco fica em (0,0), filhos em anéis ao redor, netos pequenos
@@ -31,36 +41,30 @@ export function buildScene(store: Store, focusId: string, page = 0): Scene {
   items.get(focusId)!.hidden = all.length - kids.length;
 
   const parent = focus.parentId ? store.nodes.get(focus.parentId) : undefined;
-  let index = 0;
-  for (let ring = 0; index < kids.length; ring++) {
-    const radius = 190 + ring * 140;
-    // com pai, o topo fica livre em todos os anéis para a linha não cruzar filhos
-    const gap = parent ? 2 * Math.asin(55 / radius) : 0;
-    const arc = 2 * Math.PI - gap;
-    const count = Math.min(kids.length - index, Math.floor((arc * radius) / 130));
-    for (let i = 0; i < count; i++, index++) {
-      const child = kids[index]!;
-      const shift = (ring % 2) * (parent ? 0.3 : 0.5);
-      const angle = -Math.PI / 2 + gap / 2 + ((i + 0.5 + shift) / (count + (parent ? shift : 0))) * arc;
-      const x = child.pos?.x ?? Math.cos(angle) * radius;
-      const y = child.pos?.y ?? Math.sin(angle) * radius;
-      place(child, x, y, 1, RADIUS[1]!);
-      links.push({ from: focusId, to: child.id, kind: 'arvore' });
-
-      const grand = store.children(child.id);
-      const shown = child.collapsed || kids.length > MAX_WITH_GRANDCHILDREN ? [] : grand.slice(0, 5);
-      items.get(child.id)!.hidden = grand.length - shown.length;
-      const out = Math.atan2(y, x);
-      shown.forEach((g, j) => {
-        const a = out + (j - (shown.length - 1) / 2) * 0.42;
-        // posição manual é relativa ao pai na escala de filho; como neto, metade
-        const gx = g.pos ? g.pos.x * 0.5 : Math.cos(a) * 96;
-        const gy = g.pos ? g.pos.y * 0.5 : Math.sin(a) * 96;
-        place(g, x + gx, y + gy, 2, RADIUS[2]!);
-        links.push({ from: child.id, to: g.id, kind: 'arvore' });
-      });
-    }
-  }
+  // os netos de cada filho; o anel dos filhos abre o quanto for preciso para os círculos não se cruzarem
+  const families = kids.map((child) => {
+    const grand = store.children(child.id);
+    return { child, grand, shown: child.collapsed ? [] : grand.slice(0, MAX_GRANDCHILDREN) };
+  });
+  const reach = Math.max(0, ...families.map((f) => (f.shown.length ? (f.shown.length > PER_ORBIT ? ORBIT[1]! : ORBIT[0]!) + RADIUS[2]! : 0)));
+  const spread = reach && kids.length > 1 ? (reach + 10) / Math.sin(Math.PI / kids.length) : 0;
+  const radius = Math.max(190, spread, reach + RADIUS[0]! + 40);
+  // com pai, o topo fica livre para a linha até ele
+  const gap = parent ? 0.7 : 0;
+  families.forEach(({ child, grand, shown }, i) => {
+    const angle = -Math.PI / 2 + gap / 2 + ((i + 0.5) / kids.length) * (2 * Math.PI - gap);
+    const x = child.pos?.x ?? Math.cos(angle) * radius;
+    const y = child.pos?.y ?? Math.sin(angle) * radius;
+    place(child, x, y, 1, RADIUS[1]!);
+    links.push({ from: focusId, to: child.id, kind: 'arvore' });
+    items.get(child.id)!.hidden = grand.length - shown.length;
+    shown.forEach((g, j) => {
+      const at = orbit(j, shown.length);
+      // posição manual é relativa ao pai na escala de filho; como neto, metade
+      place(g, x + (g.pos ? g.pos.x * 0.5 : at.x), y + (g.pos ? g.pos.y * 0.5 : at.y), 2, RADIUS[2]!);
+      links.push({ from: child.id, to: g.id, kind: 'arvore' });
+    });
+  });
 
   if (parent) {
     const top = Math.min(-330, ...[...items.values()].map((p) => p.y - 110));

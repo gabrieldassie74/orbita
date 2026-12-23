@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto';
 import { describe, expect, it } from 'vitest';
 import { exportBackup, importBackup } from '../src/core/backup';
 import { Database } from '../src/core/db';
-import { buildScene, MAX_CHILDREN } from '../src/core/layout';
+import { buildScene, MAX_CHILDREN, MAX_GRANDCHILDREN } from '../src/core/layout';
 import { Store } from '../src/core/store';
 import { ROOT_ID } from '../src/core/types';
 
@@ -87,7 +87,7 @@ describe('mapa', () => {
     const t0 = performance.now();
     const scene = buildScene(store, ROOT_ID);
     expect(performance.now() - t0).toBeLessThan(500);
-    expect(scene.items.size).toBeLessThanOrEqual(1 + MAX_CHILDREN * 8);
+    expect(scene.items.size).toBeLessThanOrEqual(1 + MAX_CHILDREN * (1 + MAX_GRANDCHILDREN));
   });
 
   it('backup restaura raiz e irmãos homônimos, traz órfãos e corta título gigante', async () => {
@@ -100,5 +100,27 @@ describe('mapa', () => {
     expect(b.nodes.get(ROOT_ID)!.notes).toBe('raiz');
     expect(b.children(ROOT_ID).map((n) => n.notes).sort()).toEqual(['', '1', '2']);
     expect(Math.max(...b.children(ROOT_ID).map((n) => n.title.length))).toBe(200);
+  });
+
+  it('netos circulam cada filho, com qualquer centro e muitos filhos', async () => {
+    const { store } = await fresh();
+    const { top, kids } = store.run('x', (t) => {
+      const top = t.add(ROOT_ID, { title: 'topo' });
+      const kids = Array.from({ length: 8 }, (_, i) => t.add(top, { title: `f${i}` }));
+      for (const k of kids) for (let j = 0; j < 14; j++) t.add(k, { title: `n${j}` });
+      return { top, kids };
+    });
+    const { items } = buildScene(store, top);
+    for (const k of kids) {
+      const c = items.get(k)!;
+      const around = store.children(k).map((g) => items.get(g.id)!);
+      expect(around.every(Boolean)).toBe(true);
+      expect(c.hidden).toBe(0);
+      // há netos nos quatro lados do filho
+      for (const side of [(p: typeof c) => p.x > c.x, (p: typeof c) => p.x < c.x, (p: typeof c) => p.y > c.y, (p: typeof c) => p.y < c.y]) expect(around.some(side)).toBe(true);
+    }
+    // nenhum par de bolinhas sobreposto
+    const all = [...items.values()].filter((p) => p.depth >= 0);
+    for (const a of all) for (const b of all) if (a !== b) expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThan(a.r + b.r);
   });
 });
