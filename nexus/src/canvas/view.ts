@@ -20,6 +20,8 @@ export const MIN_ZOOM = 0.1;
 export const MAX_ZOOM = 3;
 export const SLOP = 8;
 export const MIN_HIT = 24;
+/** zoom a partir do qual aproximar um filho ou neto entra nele */
+export const ENTER_ZOOM = 2;
 const LONG_PRESS = 450;
 const DURATION = 380;
 /** faixas cobertas pela interface */
@@ -27,6 +29,21 @@ export const INSETS = { top: 70, bottom: 90, side: 8 };
 type Point = { x: number; y: number };
 
 export const clampZoom = (z: number) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, z));
+
+/** Filho ou neto, com ramificações, em que o zoom está mirando: o mais próximo de (px,py). */
+export function zoomTarget(nodes: Iterable<[string, { x: number; y: number; r: number; item: { depth: number } }]>, camera: Camera, size: Size, px: number, py: number, hasChildren: (id: string) => boolean): string | null {
+  if (camera.zoom < ENTER_ZOOM) return null;
+  let best: string | null = null;
+  let score = 0;
+  for (const [id, n] of nodes) {
+    if (n.item.depth < 1 || !hasChildren(id)) continue;
+    const p = toScreen(camera, size, n.x, n.y);
+    // precisa estar na bolinha ou bem perto dela
+    const s = Math.hypot(p.x - px, p.y - py) - n.r * camera.zoom;
+    if (s <= 60 && (best === null || s < score)) { best = id; score = s; }
+  }
+  return best;
+}
 
 /** Id do nó sob o ponto da tela; a área de toque nunca é menor que MIN_HIT. */
 export function hitTest(nodes: Iterable<[string, { x: number; y: number; r: number }]>, camera: Camera, size: Size, px: number, py: number): string | null {
@@ -91,6 +108,9 @@ interface Press {
   start: Point;
   mode: 'tap' | 'held' | 'pan' | 'drag' | 'pinch';
   timer?: ReturnType<typeof setTimeout>;
+  /** pinça: zoom no começo e ponto entre os dedos */
+  zoom?: number;
+  mid?: Point;
   /** nó e netos arrastados, com as posições originais */
   group?: Array<{ id: string; x: number; y: number }>;
 }
@@ -311,6 +331,7 @@ export class CanvasView {
       clearTimeout(this.press.timer);
       this.revertDrag();
       this.press.mode = 'pinch';
+      this.press.zoom = this.camera.zoom;
       this.invalidate();
     }
   }
@@ -326,6 +347,7 @@ export class CanvasView {
       this.pointers.set(e.pointerId, p);
       const after = this.pair();
       this.camera = pinch(this.camera, this.size, before.mid, after.mid, before.dist > 0 ? after.dist / before.dist : 1);
+      press.mid = after.mid;
       this.invalidate();
       return;
     }
@@ -364,7 +386,9 @@ export class CanvasView {
     this.invalidate();
     if (cancelled) return;
 
-    if (press.mode === 'tap') {
+    if (press.mode === 'pinch') {
+      if (press.mid && this.camera.zoom > press.zoom!) this.enterAt(press.mid);
+    } else if (press.mode === 'tap') {
       if (this.connectMode) this.cb.onConnectTarget(press.id);
       else if (press.id === this.focusId) this.cb.onOpen(press.id);
       else if (press.id) this.cb.onSelect(press.id);
@@ -376,6 +400,12 @@ export class CanvasView {
       const parent = n.item.depth === 2 ? this.nodes.get(n.item.node.parentId!) : undefined;
       this.cb.onMoved(press.id!, parent ? { x: (n.x - parent.x) * 2, y: (n.y - parent.y) * 2 } : { x: n.x, y: n.y });
     }
+  }
+
+  private enterAt(p: Point) {
+    if (this.connectMode) return;
+    const id = zoomTarget(this.nodes, this.camera, this.size, p.x, p.y, (n) => this.store.children(n).length > 0);
+    if (id) this.cb.onSelect(id);
   }
 
   /** Só os filhos diretos do foco: é a única posição manual que o layout usa nesta cena. */

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { toScreen, toWorld } from '../src/canvas/camera';
 import { wrapLabel } from '../src/canvas/draw';
-import { fitCamera, hitTest, INSETS, MAX_ZOOM, MIN_HIT, pinch, zoomAt } from '../src/canvas/view';
+import { fitCamera, hitTest, INSETS, MAX_ZOOM, MIN_HIT, pinch, zoomAt, zoomTarget } from '../src/canvas/view';
 
 const size = { width: 360, height: 740 };
 const cam = { x: 10, y: -20, zoom: 0.5 };
@@ -71,5 +71,22 @@ describe('rótulos', () => {
     const out = wrapLabel('a'.repeat(50), 80, 3, m);
     expect(out).toHaveLength(3);
     expect(out.every((l) => m(l) <= 80)).toBe(true);
+  });
+});
+
+describe('aproximar entra na ramificação', () => {
+  const size = { width: 360, height: 740 };
+  const nodes: Array<[string, { x: number; y: number; r: number; item: { depth: number } }]> = [
+    ['foco', { x: 0, y: 0, r: 46, item: { depth: 0 } }],
+    ['filho', { x: 100, y: 0, r: 34, item: { depth: 1 } }],
+    ['neto', { x: 184, y: 0, r: 16, item: { depth: 2 } }],
+  ];
+  const at = (zoom: number, x: number, has = () => true) => zoomTarget(nodes, { x, y: 0, zoom }, size, 180, 370, has);
+  it('só com zoom grande, no filho ou neto mirado que tem ramificações', () => {
+    expect(at(1.5, 100)).toBeNull();
+    expect(at(2.5, 100)).toBe('filho');
+    expect(at(2.5, 184)).toBe('neto');
+    expect(at(2.5, 0)).toBeNull();
+    expect(at(2.5, 100, () => false)).toBeNull();
   });
 });
