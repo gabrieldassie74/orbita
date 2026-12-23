@@ -20,6 +20,13 @@ describe('cores dos ramos', () => {
     expect([at(b), at(neto)]).toEqual([3, 3]);
     store.run('variar', (tx) => tx.update(b, { pattern: true }));
     expect([at(b), at(filho), at(neto)]).toEqual([3, 4, 5]);
+    // cor própria em nível de baixo vale dali para baixo, sem mexer no de cima
+    store.run('neta', (tx) => tx.update(filho, { color: 7 }));
+    expect([at(b), at(filho), at(neto)]).toEqual([3, 7, 0]);
+    store.run('uma cor', (tx) => tx.update(filho, { pattern: false }));
+    expect([at(b), at(filho), at(neto)]).toEqual([3, 7, 7]);
+    store.run('automática', (tx) => tx.update(filho, { color: undefined, pattern: undefined }));
+    expect(at(neto)).toBe(5);
     // excluir um ramo anterior não muda a cor escolhida
     store.run('excluir', (tx) => tx.remove(a));
     expect(at(b)).toBe(3);

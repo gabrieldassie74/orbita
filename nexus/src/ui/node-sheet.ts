@@ -256,14 +256,15 @@ export function openNodeSheet(app: App, id: string, startConnect: (fromId: strin
       class: on ? 'chip on' : 'chip', type: 'button', 'aria-pressed': String(on),
       onclick: () => mutate('Alterar cor', (tx) => tx.update(id, patch)),
     }, ...(dot ? [h('span', { class: 'dot', style: `background:${dot}` })] : []), label);
+    const varied = store.path(id).slice(1).reduce((v, n) => n.pattern ?? v, false);
     return h('div', { class: 'stack' },
       h('h3', {}, 'Cor do ramo'),
       h('div', { class: 'row' },
         chip('Automática', node.color === undefined, { color: undefined }),
         ...COLOR_NAMES.map((name, i) => chip(name, node.color === i, { color: i }, theme.branches[i]))),
       h('div', { class: 'row' },
-        chip('Uma cor só', !node.pattern, { pattern: false }),
-        chip('Cores variadas', !!node.pattern, { pattern: true })));
+        chip('Uma cor só', !varied, { pattern: false }),
+        chip('Cores variadas', varied, { pattern: true })));
   };
 
   /** corrige o tipo depois de criado; nada do que já foi registrado se perde */
@@ -366,7 +367,7 @@ export function openNodeSheet(app: App, id: string, startConnect: (fromId: strin
         }, editing ? 'Concluir' : 'Editar')),
       editing ? editView(node) : readView(node),
       // no modo de edição ficam só os campos, para não redesenhar enquanto se digita
-      ...(editing ? [] : [...(node.parentId === ROOT_ID ? [colors(node)] : []), progress(node), ...(node.parentId === null ? [] : [kind(node)]), connections(node), actions(node)])));
+      ...(editing ? [] : [...(node.parentId === null ? [] : [colors(node)]), progress(node), ...(node.parentId === null ? [] : [kind(node)]), connections(node), actions(node)])));
   };
 
   unsubscribe = store.subscribe(() => {

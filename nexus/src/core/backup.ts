@@ -21,7 +21,7 @@ function progressToAdd(mine: MapNode, theirs: MapNode): Partial<MapNode> {
   if (habit.habit && mine.habit === undefined && !mine.reviewedAt && !mine.understanding) out.habit = true;
   const color = colorOf(theirs);
   if (mine.color === undefined && color.color !== undefined) out.color = color.color;
-  if (mine.pattern === undefined && color.pattern) out.pattern = true;
+  if (mine.pattern === undefined && color.pattern !== undefined) out.pattern = color.pattern;
   const got = imported(theirs);
   if (!mine.reviewedAt && 'reviewedAt' in got) Object.assign(out, { reviewedAt: got.reviewedAt, stability: got.stability, recall: got.recall });
   if (!mine.understanding && got.understanding) out.understanding = got.understanding;

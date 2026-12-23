@@ -1,4 +1,4 @@
-/** Cor de cada ramificação, decidida pelo ramo principal (filho direto do EU). */
+/** Cor de cada ramificação, herdada do ramo de cima; qualquer nível pode ter a própria. */
 import type { Store } from './store';
 import { ROOT_ID, type MapNode } from './types';
 
@@ -17,8 +17,13 @@ export function colorIndexer(store: Store): (id: string) => number | undefined {
     const main = path[1];
     if (!main || path[0]!.id !== ROOT_ID) return undefined;
     let i = main.color ?? position(main);
-    // padrão variado: cada irmão e cada nível avançam na paleta
-    if (main.pattern) for (const node of path.slice(2)) i += 1 + position(node);
+    let varied = !!main.pattern;
+    for (const node of path.slice(2)) {
+      // padrão variado: cada irmão e cada nível avançam na paleta; cor própria vale dali para baixo
+      varied = node.pattern ?? varied;
+      if (node.color !== undefined) i = node.color;
+      else if (varied) i += 1 + position(node);
+    }
     return i % COLOR_NAMES.length;
   };
 }
@@ -26,6 +31,6 @@ export function colorIndexer(store: Store): (id: string) => number | undefined {
 export function colorOf(n: Partial<MapNode>): Pick<MapNode, 'color' | 'pattern'> {
   return {
     ...(Number.isInteger(n.color) && n.color! >= 0 && n.color! < COLOR_NAMES.length ? { color: n.color } : {}),
-    ...(n.pattern === true ? { pattern: true } : {}),
+    ...(typeof n.pattern === 'boolean' ? { pattern: n.pattern } : {}),
   };
 }
