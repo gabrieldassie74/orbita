@@ -74,19 +74,20 @@ describe('rótulos', () => {
   });
 });
 
-describe('aproximar entra na ramificação', () => {
+describe('aproximar abre a ramificação mirada', () => {
   const size = { width: 360, height: 740 };
-  const nodes: Array<[string, { x: number; y: number; r: number; item: { depth: number } }]> = [
+  const nodes: Array<[string, { x: number; y: number; r: number; item: { depth: number; node?: { parentId: string } } }]> = [
     ['foco', { x: 0, y: 0, r: 46, item: { depth: 0 } }],
     ['filho', { x: 100, y: 0, r: 34, item: { depth: 1 } }],
     ['neto', { x: 184, y: 0, r: 16, item: { depth: 2 } }],
+    ['aberta', { x: 264, y: 0, r: 10, item: { depth: 3, node: { parentId: 'neto' } } }],
   ];
-  const at = (zoom: number, x: number, has = () => true) => zoomTarget(nodes, { x, y: 0, zoom }, size, 180, 370, has);
-  it('só com zoom grande, no filho ou neto mirado que tem ramificações', () => {
-    expect(at(1.5, 100)).toBeNull();
-    expect(at(2.5, 100)).toBe('filho');
-    expect(at(2.5, 184)).toBe('neto');
-    expect(at(2.5, 0)).toBeNull();
-    expect(at(2.5, 100, () => false)).toBeNull();
+  const at = (x: number, can: (id: string) => boolean = () => true) => zoomTarget(nodes, { x, y: 0, zoom: 2 }, size, 180, 370, can);
+  it('pega a mais próxima com alcance largo, nunca o centro', () => {
+    expect(at(184)).toBe('neto');
+    expect(at(150, (id) => id === 'neto')).toBe('neto'); // 68 px de distância no mundo x2
+    expect(at(264)).toBe('neto');
+    expect(at(0, (id) => id === 'foco')).toBeNull();
+    expect(at(600)).toBeNull();
   });
 });

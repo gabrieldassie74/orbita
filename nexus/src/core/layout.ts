@@ -12,12 +12,15 @@ export const MAX_CHILDREN = 8;
 /** um único círculo de netos em volta de cada filho; acima disso aparece o "+n" */
 export const MAX_GRANDCHILDREN = 9;
 const ORBIT = 84;
+/** ramificações abertas pela aproximação: meio círculo para fora da família */
+const OPEN_ORBIT = 80;
+const OPEN_R = 10;
 
 /**
  * Cena contextual: o foco fica em (0,0), filhos em anéis ao redor, netos pequenos
  * junto de cada filho e o pai acima. Nunca monta o mapa inteiro.
  */
-export function buildScene(store: Store, focusId: string, page = 0): Scene {
+export function buildScene(store: Store, focusId: string, page = 0, expanded: string | null = null): Scene {
   const items = new Map<string, Placed>();
   const links: Scene['links'] = [];
   const focus = store.nodes.get(focusId)!;
@@ -35,9 +38,9 @@ export function buildScene(store: Store, focusId: string, page = 0): Scene {
   // os netos de cada filho; o anel dos filhos abre o quanto for preciso para os círculos não se cruzarem
   const families = kids.map((child) => {
     const grand = store.children(child.id);
-    return { child, grand, shown: child.collapsed ? [] : grand.slice(0, MAX_GRANDCHILDREN) };
+    return { child, grand, shown: child.collapsed && child.id !== expanded ? [] : grand.slice(0, MAX_GRANDCHILDREN) };
   });
-  const reach = families.some((f) => f.shown.length) ? ORBIT + RADIUS[2]! : 0;
+  const reach = families.some((f) => f.shown.length && !f.child.collapsed) ? ORBIT + RADIUS[2]! : 0;
   // com pai, o topo fica livre para a linha até ele
   const gap = parent ? 0.7 : 0;
   const spread = reach && kids.length > 1 ? (reach + 10) / Math.sin((2 * Math.PI - gap) / kids.length / 2) : 0;
@@ -57,6 +60,21 @@ export function buildScene(store: Store, focusId: string, page = 0): Scene {
       links.push({ from: child.id, to: g.id, kind: 'arvore' });
     });
   });
+
+  // o neto aproximado mostra as próximas dele, sem mexer no resto do mapa
+  const open = expanded ? items.get(expanded) : undefined;
+  if (open?.depth === 2) {
+    const family = items.get(open.node.parentId!)!;
+    const out = Math.atan2(open.y - family.y, open.x - family.x);
+    const more = store.children(open.node.id);
+    const list = more.slice(0, MAX_GRANDCHILDREN);
+    open.hidden = more.length - list.length;
+    list.forEach((n, j) => {
+      const a = out + ((j + 0.5) / list.length - 0.5) * Math.PI;
+      place(n, open.x + Math.cos(a) * OPEN_ORBIT, open.y + Math.sin(a) * OPEN_ORBIT, 3, OPEN_R);
+      links.push({ from: open.node.id, to: n.id, kind: 'arvore' });
+    });
+  }
 
   if (parent) {
     const top = Math.min(-330, ...[...items.values()].map((p) => p.y - 110));

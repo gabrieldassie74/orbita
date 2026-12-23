@@ -105,7 +105,7 @@ export function draw(ctx: CanvasRenderingContext2D, f: Frame) {
   }
 
   // foco por último, para ficar por cima
-  const order = [...f.nodes].sort((a, b) => Math.abs(b[1].item.depth || 0.5) - Math.abs(a[1].item.depth || 0.5));
+  const order = [...f.nodes].sort((a, b) => Math.min(2, Math.abs(b[1].item.depth || 0.5)) - Math.min(2, Math.abs(a[1].item.depth || 0.5)));
   order.sort((a, b) => Number(a[0] === f.focusId) - Number(b[0] === f.focusId));
   for (const [id, n] of order) {
     const p = pts.get(id)!;
@@ -170,7 +170,7 @@ function drawLabels(ctx: CanvasRenderingContext2D, f: Frame, pts: Map<string, { 
     }
     if (!best) continue;
     placed.push(best);
-    ctx.fillStyle = depth === 2 || depth < 0 ? theme.textDim : theme.text;
+    ctx.fillStyle = depth >= 2 || depth < 0 ? theme.textDim : theme.text;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     // contorno na cor do fundo: o rótulo continua legível sobre linhas e netos

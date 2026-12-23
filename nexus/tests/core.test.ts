@@ -151,3 +151,28 @@ describe('mapa', () => {
     }
   });
 });
+
+describe('abrir ramificação no lugar', () => {
+  it('mostra as próximas só do neto aberto, sem mover o resto', async () => {
+    const { store } = await fresh();
+    const { neto, outro } = store.run('x', (t) => {
+      const filho = t.add(ROOT_ID, { title: 'a' });
+      const neto = t.add(filho, { title: 'b' });
+      const outro = t.add(filho, { title: 'c' });
+      for (let i = 0; i < 12; i++) t.add(neto, { title: `n${i}` });
+      t.add(outro, { title: 'z' });
+      return { neto, outro };
+    });
+    const antes = buildScene(store, ROOT_ID);
+    const depois = buildScene(store, ROOT_ID, 0, neto);
+    expect(depois.items.size).toBe(antes.items.size + MAX_GRANDCHILDREN);
+    expect(depois.items.get(neto)!.hidden).toBe(3);
+    for (const [id, p] of antes.items) expect([depois.items.get(id)!.x, depois.items.get(id)!.y]).toEqual([p.x, p.y]);
+    expect(store.children(outro).some((n) => depois.items.has(n.id))).toBe(false);
+    const g = depois.items.get(neto)!;
+    for (const n of store.children(neto).slice(0, MAX_GRANDCHILDREN)) {
+      const p = depois.items.get(n.id)!;
+      expect(Math.hypot(p.x - g.x, p.y - g.y)).toBeCloseTo(80);
+    }
+  });
+});

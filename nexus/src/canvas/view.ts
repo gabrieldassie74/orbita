@@ -7,10 +7,6 @@ import { draw, type Shown } from './draw';
 export interface ViewCallbacks {
   /** toque num nó que não é o foco */
   onSelect(id: string): void;
-  /** um gesto de aproximar entrou na ramificação */
-  onZoomEnter(id: string): void;
-  /** um gesto de afastar pede para recolher o que a aproximação abriu */
-  onZoomLeave(): void;
   /** toque no foco, ou toque longo sem mover */
   onOpen(id: string): void;
   /** fim de um arraste manual; pos relativa ao pai do nó */
@@ -24,29 +20,33 @@ export const MIN_ZOOM = 0.1;
 export const MAX_ZOOM = 3;
 export const SLOP = 8;
 export const MIN_HIT = 24;
-/** zoom a partir do qual aproximar um filho ou neto entra nele */
-export const ENTER_ZOOM = 2;
-/** fração do enquadramento abaixo da qual afastar recolhe a ramificação */
-export const LEAVE_RATIO = 0.75;
+/** quanto aproximar, em relação ao enquadramento, para abrir as ramificações */
+export const OPEN_RATIO = 1.4;
+/** alcance, em px, em volta dos dedos */
+export const OPEN_REACH = 160;
+/** fração do zoom de abertura abaixo da qual afastar recolhe */
+export const CLOSE_RATIO = 0.75;
+
 const LONG_PRESS = 450;
 const DURATION = 380;
+const INTRO = 450;
 /** faixas cobertas pela interface */
 export const INSETS = { top: 70, bottom: 90, side: 8 };
 type Point = { x: number; y: number };
 
 export const clampZoom = (z: number) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, z));
 
-/** Filho ou neto, com ramificações, em que o zoom está mirando: o mais próximo de (px,py). */
-export function zoomTarget(nodes: Iterable<[string, { x: number; y: number; r: number; item: { depth: number } }]>, camera: Camera, size: Size, px: number, py: number, hasChildren: (id: string) => boolean): string | null {
-  if (camera.zoom < ENTER_ZOOM) return null;
+/** Ramificação (filha ou neta) mais próxima dos dedos que tem o que abrir. */
+export function zoomTarget(nodes: Iterable<[string, { x: number; y: number; r: number; item: { depth: number; node?: { parentId: string | null } } }]>, camera: Camera, size: Size, px: number, py: number, canOpen: (id: string) => boolean): string | null {
   let best: string | null = null;
-  let score = 0;
-  for (const [id, n] of nodes) {
-    if (n.item.depth < 1 || !hasChildren(id)) continue;
+  let score = OPEN_REACH;
+  for (const [key, n] of nodes) {
+    // o que já foi aberto conta como a própria ramificação
+    const id = n.item.depth === 3 ? n.item.node!.parentId! : key;
+    if (n.item.depth < 1 || !canOpen(id)) continue;
     const p = toScreen(camera, size, n.x, n.y);
-    // precisa estar na bolinha ou bem perto dela
     const s = Math.hypot(p.x - px, p.y - py) - n.r * camera.zoom;
-    if (s <= 60 && (best === null || s < score)) { best = id; score = s; }
+    if (s < score) { best = id; score = s; }
   }
   return best;
 }
@@ -130,7 +130,9 @@ export class CanvasView {
   private nodes = new Map<string, Shown>();
   private focusId: string = ROOT_ID;
   private _page = 0;
-  private anim: { start: number; from: Map<string, Shown> } | null = null;
+  private expanded: string | null = null;
+  private openedAt = 1;
+  private anim: { start: number; ms: number; from: Map<string, Shown> } | null = null;
   private camAnim: { start: number; from: Camera; to: Camera } | null = null;
   private frame = 0;
   private needsFit = true;
@@ -166,7 +168,9 @@ export class CanvasView {
     this.cancelPress();
     const id = this.store.nodes.has(focusId) ? focusId : ROOT_ID;
     const page = opts.page ?? (id === this.focusId ? this._page : 0);
-    const animate = (opts.animate ?? true) && !this.reducedMotion() && this.nodes.size > 0;
+    if (id !== this.focusId || page !== this._page) this.expanded = null;
+    const first = this.nodes.size === 0;
+    const animate = (opts.animate ?? true) && !this.reducedMotion() && !first;
 
     // desloca o quadro antigo para o novo foco ficar na origem, sem mudar nada na tela
     const anchor = id !== this.focusId ? this.nodes.get(id) : undefined;
@@ -178,6 +182,7 @@ export class CanvasView {
     this.camAnim = null;
 
     this.load(id, page, animate ? from : null);
+    if (first && !this.reducedMotion()) this.intro();
     if (!opts.keepCamera) {
       if (this.size.width) this.moveCamera(this.focusFit(), animate);
       else this.needsFit = true;
@@ -196,6 +201,7 @@ export class CanvasView {
 
   recenter() {
     if (!this.size.width) return;
+    if (this.expanded) this.expand(null);
     this.moveCamera(fitCamera(this.scene.items.values(), this.size), !this.reducedMotion());
   }
 
@@ -226,13 +232,20 @@ export class CanvasView {
   private load(focusId: string, page: number, from: Map<string, Shown> | null) {
     this.focusId = focusId;
     this._page = Math.max(0, page);
-    this.scene = buildScene(this.store, focusId, this._page);
+    this.scene = buildScene(this.store, focusId, this._page, this.expanded);
     this.nodes = new Map();
     for (const [id, p] of this.scene.items) {
       const old = from?.get(id);
       this.nodes.set(id, old ? { ...old, item: p } : { x: p.x, y: p.y, r: p.r, alpha: from ? 0 : 1, item: p });
     }
-    this.anim = from ? { start: performance.now(), from: new Map([...this.nodes].map(([k, n]) => [k, { ...n }])) } : null;
+    this.anim = from ? { start: performance.now(), ms: DURATION, from: new Map([...this.nodes].map(([k, n]) => [k, { ...n }])) } : null;
+  }
+
+  /** abertura do app: o mapa brota do centro, uma vez */
+  private intro() {
+    for (const n of this.nodes.values()) Object.assign(n, { x: n.item.x * 0.25, y: n.item.y * 0.25, r: n.item.r * 0.5, alpha: 0 });
+    // o relógio só começa no primeiro quadro desenhado
+    this.anim = { start: -1, ms: INTRO, from: new Map([...this.nodes].map(([k, n]) => [k, { ...n }])) };
   }
 
   private moveCamera(to: Camera, animate: boolean) {
@@ -256,7 +269,8 @@ export class CanvasView {
       if (t === 1) this.camAnim = null;
     }
     if (this.anim) {
-      const t = Math.min(1, Math.max(0, (now - this.anim.start) / DURATION));
+      if (this.anim.start < 0) this.anim.start = now;
+      const t = Math.min(1, Math.max(0, (now - this.anim.start) / this.anim.ms));
       const k = ease(t);
       linkAlpha = 0.3 + 0.7 * k;
       for (const [id, n] of this.nodes) {
@@ -393,9 +407,9 @@ export class CanvasView {
     if (cancelled) return;
 
     if (press.mode === 'pinch') {
-      if (press.mid && this.camera.zoom > press.zoom!) this.enterAt(press.mid);
-      // afastou de verdade: menor que no começo do gesto e que o enquadramento de chegada
-      else if (this.camera.zoom < press.zoom! && this.camera.zoom < this.focusFit().zoom * LEAVE_RATIO && !this.connectMode) this.cb.onZoomLeave();
+      if (this.connectMode) return;
+      if (press.mid && this.camera.zoom > press.zoom!) this.openAt(press.mid);
+      else if (this.expanded && this.camera.zoom < press.zoom! && this.camera.zoom < this.openedAt * CLOSE_RATIO) this.expand(null);
     } else if (press.mode === 'tap') {
       if (this.connectMode) this.cb.onConnectTarget(press.id);
       else if (press.id === this.focusId) this.cb.onOpen(press.id);
@@ -410,10 +424,18 @@ export class CanvasView {
     }
   }
 
-  private enterAt(p: Point) {
-    if (this.connectMode) return;
-    const id = zoomTarget(this.nodes, this.camera, this.size, p.x, p.y, (n) => this.store.children(n).length > 0);
-    if (id) this.cb.onZoomEnter(id);
+  private openAt(p: Point) {
+    if (this.camera.zoom < this.focusFit().zoom * OPEN_RATIO) return;
+    const id = zoomTarget(this.nodes, this.camera, this.size, p.x, p.y,
+      (n) => n === this.expanded || this.store.children(n).some((c) => !this.nodes.has(c.id)));
+    if (id && id !== this.expanded) this.expand(id);
+  }
+
+  /** abre (ou recolhe) uma ramificação no lugar, sem mover a câmera */
+  private expand(id: string | null) {
+    this.expanded = id;
+    this.openedAt = this.camera.zoom;
+    this.refresh();
   }
 
   /** Só os filhos diretos do foco: é a única posição manual que o layout usa nesta cena. */
