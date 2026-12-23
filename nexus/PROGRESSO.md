@@ -15,7 +15,7 @@ Revisão independente automática a cada 5 versões, contando a partir da 2.2 (p
 
 ## Regra de consentimento
 
-Nenhuma mudança no aplicativo é aceita nem recusada sem o consentimento do dono, a menos que ele peça para agir sem isso.
+Nenhuma mudança no aplicativo é aceita nem recusada sem o consentimento do dono, a menos que ele peça para agir sem isso. O que ele mesmo sugeriu não precisa de nova aprovação.
 
 ## Aprovado e implementado na 2.6
 
