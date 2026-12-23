@@ -74,7 +74,7 @@ function labelLines(ctx: CanvasRenderingContext2D, text: string, width: number, 
   return lines;
 }
 
-export function draw(ctx: CanvasRenderingContext2D, f: Frame) {
+export function draw(ctx: CanvasRenderingContext2D, f: Frame): Labels {
   const { size, camera } = f;
   ctx.globalAlpha = 1;
   ctx.fillStyle = theme.bg;
@@ -115,11 +115,13 @@ export function draw(ctx: CanvasRenderingContext2D, f: Frame) {
     if (p.x < -margin || p.x > size.width + margin || p.y < -margin || p.y > size.height + margin) continue;
     drawNode(ctx, f, id, n, p.x, p.y, p.r);
   }
-  drawLabels(ctx, f, pts);
+  const labels = drawLabels(ctx, f, pts);
   ctx.globalAlpha = 1;
+  return labels;
 }
 
-interface Box { x0: number; y0: number; x1: number; y1: number }
+export interface Box { x0: number; y0: number; x1: number; y1: number }
+export type Labels = Array<Box & { id: string }>;
 const overlaps = (a: Box, b: Box) => a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0;
 
 /**
@@ -127,8 +129,9 @@ const overlaps = (a: Box, b: Box) => a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 &
  * prefere o lado que não cobre outros círculos e omite o que colidiria com outro
  * rótulo (aparece ao aproximar).
  */
-function drawLabels(ctx: CanvasRenderingContext2D, f: Frame, pts: Map<string, { x: number; y: number; r: number }>) {
+function drawLabels(ctx: CanvasRenderingContext2D, f: Frame, pts: Map<string, { x: number; y: number; r: number }>): Labels {
   const { size, camera: { zoom } } = f;
+  const drawn: Labels = [];
   const rank = ([id, n]: [string, Shown]) => id === f.focusId || id === f.heldId ? 0 : n.item.depth === 1 ? 1 : n.item.depth < 0 ? 2 : 3;
   const placed: Box[] = [];
   const openFamily = f.openId ? f.nodes.get(f.openId)?.item.node.parentId : undefined;
@@ -175,6 +178,7 @@ function drawLabels(ctx: CanvasRenderingContext2D, f: Frame, pts: Map<string, { 
     }
     if (!best) continue;
     placed.push(best);
+    drawn.push({ ...best, id });
     ctx.fillStyle = depth >= 2 || depth < 0 ? theme.textDim : theme.text;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
@@ -188,6 +192,7 @@ function drawLabels(ctx: CanvasRenderingContext2D, f: Frame, pts: Map<string, { 
       ctx.fillText(line, cx, top + i * lh);
     });
   }
+  return drawn;
 }
 
 function drawGrid(ctx: CanvasRenderingContext2D, { size, camera }: Frame) {

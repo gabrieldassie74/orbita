@@ -8,3 +8,7 @@
 ## Pendente (só se confirma em aparelho ou com chave real)
 - Botão voltar, gestos, exportação de arquivo, cifragem da chave, bloqueio de tela
 - IA com chamada real
+
+## Regra de revisão
+
+Revisão independente automática a cada 5 versões, contando a partir da 2.2 (próximas: 2.7, 2.12, ...).

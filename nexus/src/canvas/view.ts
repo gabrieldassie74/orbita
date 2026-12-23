@@ -2,7 +2,7 @@ import { buildScene, clampPage, MAX_GRANDCHILDREN, MAX_CHILDREN, type Scene } fr
 import type { Store } from '../core/store';
 import { ROOT_ID } from '../core/types';
 import { toScreen, toWorld, type Camera, type Size } from './camera';
-import { draw, type Shown } from './draw';
+import { draw, type Labels, type Shown } from './draw';
 
 export interface ViewCallbacks {
   /** toque num nó que não é o foco */
@@ -48,6 +48,7 @@ export const clampZoom = (z: number) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, z)
 
 /** Ramificação (filha ou neta) mais próxima dos dedos que tem o que abrir. */
 export function zoomTarget(nodes: Iterable<[string, { x: number; y: number; r: number; item: { depth: number; node?: { parentId: string | null } } }]>, camera: Camera, size: Size, px: number, py: number, canOpen: (id: string) => boolean, keep: string | null = null): string | null {
+  // toda neta disputa o alvo, mesmo sem nada dentro: mirar nela não pode abrir a vizinha
   let best: string | null = null;
   let score = Infinity;
   for (const [key, n] of nodes) {
@@ -60,18 +61,19 @@ export function zoomTarget(nodes: Iterable<[string, { x: number; y: number; r: n
     const mine = id === keep;
     if (s >= (mine ? OPEN_REACH * 1.5 : OPEN_REACH)) continue;
     const rank = s - (mine ? 60 : 0);
-    if (rank < score && canOpen(id)) { best = id; score = rank; }
+    if (rank < score && (n.item.depth === 2 || canOpen(id))) { best = id; score = rank; }
   }
-  return best;
+  return best && canOpen(best) ? best : null;
 }
 
 /** Id do nó sob o ponto da tela; a área de toque nunca é menor que MIN_HIT. */
-export function hitTest(nodes: Iterable<[string, { x: number; y: number; r: number }]>, camera: Camera, size: Size, px: number, py: number): string | null {
+export function hitTest(nodes: Iterable<[string, { x: number; y: number; r: number; item?: { depth: number } }]>, camera: Camera, size: Size, px: number, py: number): string | null {
   let best: string | null = null;
   let score = 1;
   for (const [id, n] of nodes) {
     const p = toScreen(camera, size, n.x, n.y);
-    const s = Math.hypot(p.x - px, p.y - py) / Math.max(MIN_HIT, n.r * camera.zoom);
+    // bolinha quase invisível não pode roubar o toque das vizinhas
+    const s = Math.hypot(p.x - px, p.y - py) / Math.max((n.item?.depth ?? 0) >= 2 && n.r * camera.zoom < 6 ? MIN_HIT / 2 : MIN_HIT, n.r * camera.zoom);
     if (s <= score) { score = s; best = id; }
   }
   return best;
@@ -154,6 +156,7 @@ export class CanvasView {
   private openedAt = 1;
   private expandedAt = 1;
   private fit: Camera | null = null;
+  private labels: Labels = [];
   private anim: { start: number; ms: number; from: Map<string, Shown> } | null = null;
   private camAnim: { start: number; from: Camera; to: Camera } | null = null;
   private frame = 0;
@@ -216,8 +219,11 @@ export class CanvasView {
     this.cancelPress();
     const exists = this.store.nodes.has(this.focusId);
     const from = this.reducedMotion() ? null : new Map([...this.nodes].map(([k, n]) => [k, { ...n }]));
+    const before = this.size.width && this.scene.items.size ? this.focusFit().zoom : 0;
     this.load(exists ? this.focusId : ROOT_ID, exists ? this._page : 0, from);
     if (!exists) this.moveCamera(this.focusFit(), false);
+    // encolheu muito, ou cresceu muito com a pessoa na visão geral
+    else if (this.size.width && before && (this.focusFit().zoom < before * 0.85 || (this.focusFit().zoom > before * 1.15 && this.camera.zoom <= before * 1.05))) this.moveCamera(this.focusFit(), !this.reducedMotion());
     this.invalidate();
   }
 
@@ -308,7 +314,7 @@ export class CanvasView {
     if (this.size.width) {
       const dpr = window.devicePixelRatio || 1;
       this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      draw(this.ctx, {
+      this.labels = draw(this.ctx, {
         size: this.size, camera: this.camera, nodes: this.dimmed(this.fading()), links: this.scene.links,
         linkAlpha, focusId: this.focusId, openId: this.expanded,
         heldId: this.press && (this.press.mode === 'held' || this.press.mode === 'drag') ? this.press.id : null,
@@ -351,7 +357,18 @@ export class CanvasView {
     return { x: e.clientX - rect.left, y: e.clientY - rect.top };
   }
 
-  private hit(p: Point) { return hitTest(this.nodes, this.camera, this.size, p.x, p.y); }
+  /** primeiro a bolinha grande sob o dedo, depois o nome, e só então o que estiver perto */
+  private hit(p: Point) {
+    const near = hitTest(this.nodes, this.camera, this.size, p.x, p.y);
+    const n = near ? this.nodes.get(near)! : undefined;
+    if (n) {
+      const at = toScreen(this.camera, this.size, n.x, n.y);
+      const r = n.r * this.camera.zoom;
+      if (r >= 8 && Math.hypot(at.x - p.x, at.y - p.y) <= r) return near;
+    }
+    const label = this.labels.find((b) => p.x >= b.x0 && p.x <= b.x1 && p.y >= b.y0 && p.y <= b.y1 && this.nodes.has(b.id));
+    return label ? label.id : near;
+  }
 
   private down(e: PointerEvent) {
     if (e.pointerType === 'mouse' && e.button !== 0) return;
@@ -454,7 +471,8 @@ export class CanvasView {
     const faded = this.fading();
     if (faded !== this.nodes) this.anim = { start: performance.now(), ms: DURATION, from: new Map([...faded].map(([k, n]) => [k, { ...n }])) };
     // depois de subir, o mapa não pode ficar minúsculo num canto
-    if (press.descended || (press.climbed && this.camera.zoom < this.focusFit().zoom * CLIMB_RATIO)) this.moveCamera(this.focusFit(), !this.reducedMotion());
+    // e afastar demais, mesmo na raiz, volta ao enquadramento
+    if (press.descended || (press.mode === 'pinch' && this.camera.zoom < this.focusFit().zoom * CLIMB_RATIO)) this.moveCamera(this.focusFit(), !this.reducedMotion());
     this.press = null;
     this.invalidate();
     if (cancelled) return;
@@ -507,13 +525,15 @@ export class CanvasView {
   private descend(p: Point) {
     const target = this.expanded;
     if (!target || this.connectMode || this.nodes.get(target)?.item.depth !== 2) return;
-    const needed = Math.min(MAX_ZOOM, Math.max(this.focusFit().zoom * DESCEND_RATIO, this.expandedAt * 1.5));
-    const onIt = [...this.nodes.values()].some((n) => {
-      if (n.item.depth !== 3) return false;
+    // nas bisnetas basta insistir; na própria neta, só quando ela já está enorme
+    const over = (depth: number, zoom: number) => this.camera.zoom >= Math.min(MAX_ZOOM, zoom) && [...this.nodes].some(([id, n]) => {
+      if (n.item.depth !== depth || (depth === 2 && id !== target)) return false;
       const at = toScreen(this.camera, this.size, n.x, n.y);
       return Math.hypot(at.x - p.x, at.y - p.y) - n.r * this.camera.zoom < 70;
     });
-    if (onIt && this.camera.zoom >= needed && this.recentre(target, target, 0)) this.press!.descended = true;
+    const onIt = over(3, Math.max(this.focusFit().zoom * DESCEND_RATIO, this.expandedAt * 1.5))
+      || over(2, Math.max(1.6, this.expandedAt * 3));
+    if (onIt && this.recentre(target, target, 0)) this.press!.descended = true;
   }
 
   /** troca o centro sem nada saltar na tela nem soltar os dedos; `anchor` fica parado */

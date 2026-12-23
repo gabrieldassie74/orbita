@@ -59,7 +59,8 @@ a { color: var(--accent); }
   user-select: none;
   -webkit-user-select: none;
 }
-#map:focus-visible { outline-offset: -3px; }
+/* sem a moldura azul: o mapa recebe foco a cada toque */
+#map:focus, #map:focus-visible { outline: none; }
 
 /* A camada de controles deixa o toque passar; só os controles o capturam. */
 #chrome { position: fixed; inset: 0; z-index: 10; pointer-events: none; animation: fade .45s ease-out; }

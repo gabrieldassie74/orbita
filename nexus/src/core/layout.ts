@@ -57,7 +57,8 @@ export function buildScene(store: Store, focusId: string, page = 0, expanded: st
   families.forEach(({ child, grand, shown }, i) => {
     const angle = -Math.PI / 2 + gap / 2 + ((i + 0.5) / kids.length) * (2 * Math.PI - gap);
     // posição movida à mão vale, mas nunca mais perto do que o espaçamento pede
-    const push = child.pos && reach ? Math.max(1, radius / (Math.hypot(child.pos.x, child.pos.y) || 1)) : 1;
+    // (só quem tem netas é afastado, e só o bastante para o círculo não cobrir o centro)
+    const push = child.pos && grand.length ? Math.max(1, (reach + RADIUS[0]! + 20) / (Math.hypot(child.pos.x, child.pos.y) || 1)) : 1;
     const x = child.pos ? child.pos.x * push : Math.cos(angle) * radius;
     const y = child.pos ? child.pos.y * push : Math.sin(angle) * radius;
     place(child, x, y, 1, RADIUS[1]!);
@@ -82,7 +83,7 @@ export function buildScene(store: Store, focusId: string, page = 0, expanded: st
   const outside = store.edgesOf(focusId).map((e) => (e.from === focusId ? e.to : e.from)).filter((id) => !items.has(id));
   const bottom = Math.max(330, ...[...items.values()].map((p) => p.y + 110));
   [...new Set(outside)].slice(0, 8).forEach((id, i, list) => {
-    place(store.nodes.get(id)!, (i - (list.length - 1) / 2) * 110, bottom, -1, RADIUS[2]!);
+    place(store.nodes.get(id)!, (i - (list.length - 1) / 2) * (reach ? 320 : 110), bottom, -1, RADIUS[2]!);
   });
   // o neto aproximado mostra as próximas dele, sem mexer no resto do mapa
   const open = expanded ? items.get(expanded) : undefined;
