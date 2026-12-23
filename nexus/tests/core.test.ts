@@ -172,7 +172,9 @@ describe('abrir ramificação no lugar', () => {
     const g = depois.items.get(neto)!;
     for (const n of store.children(neto).slice(0, MAX_GRANDCHILDREN)) {
       const p = depois.items.get(n.id)!;
-      expect(Math.hypot(p.x - g.x, p.y - g.y)).toBeCloseTo(220);
+      const first = depois.items.get(store.children(neto)[0]!.id)!;
+      expect(Math.hypot(p.x - g.x, p.y - g.y)).toBeCloseTo(Math.hypot(first.x - g.x, first.y - g.y));
+      expect(Math.hypot(p.x - g.x, p.y - g.y)).toBeGreaterThanOrEqual(329);
     }
   });
 });

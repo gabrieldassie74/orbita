@@ -5,7 +5,7 @@ import { buildScene, type Placed } from '../src/core/layout';
 import { Store } from '../src/core/store';
 
 /** Trava de versão: nenhuma ramificação pode encostar em outra, em nenhum nível de zoom. */
-const ZOOMS = [0.3, 0.5, 1, 3];
+const ZOOMS = [0.22, 0.3, 0.5, 1, 3];
 type P = { x: number; y: number };
 const side = (a: P, b: P, c: P) => Math.sign((b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x));
 const cross = (a: P, b: P, c: P, d: P) => side(a, b, c) * side(a, b, d) < 0 && side(c, d, a) * side(c, d, b) < 0;
@@ -25,6 +25,14 @@ function problems(items: Map<string, Placed>, links: Array<{ from: string; to: s
       for (let j = i + 1; j < nodes.length; j++) {
         const a = nodes[i]!, b = nodes[j]!;
         if (Math.hypot(a.x - b.x, a.y - b.y) * z < r(a) + r(b) + 6) out.push(`z${z} ${name(a)} encosta em ${name(b)}`);
+      }
+    }
+  }
+  // irmãs (mesma origem) precisam ficar bem separadas, não só sem encostar
+  for (const a of nodes) {
+    for (const b of nodes) {
+      if (a !== b && a.depth >= 2 && a.node.parentId === b.node.parentId && Math.hypot(a.x - b.x, a.y - b.y) < 120) {
+        out.push(`${name(a)} grudada em ${name(b)}`);
       }
     }
   }

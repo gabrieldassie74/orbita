@@ -27,7 +27,7 @@ export const MIN_HIT = 24;
 /** quanto aproximar, em relação ao enquadramento, para abrir as ramificações */
 export const OPEN_RATIO = 1.4;
 /** e nunca antes deste zoom, para não abrir com as bolinhas minúsculas */
-export const OPEN_MIN = 0.3;
+export const OPEN_MIN = 0.22;
 /** alcance, em px, em volta dos dedos */
 export const OPEN_REACH = 160;
 /** fração do zoom de abertura abaixo da qual afastar recolhe */

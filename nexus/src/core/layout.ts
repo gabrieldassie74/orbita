@@ -13,7 +13,11 @@ export const MAX_CHILDREN = 8;
 export const MAX_GRANDCHILDREN = 9;
 const ORBIT = 230;
 /** ramificações abertas pela aproximação: meio círculo para fora da família */
-const OPEN_ORBIT = 220;
+const OPEN_ORBIT = 330;
+/** até onde uma irmã aberta pode ir quando o lado da linha do centro está apertado */
+const OPEN_MAX = 420;
+/** distância mínima entre os centros de duas irmãs abertas: bem separadas, nunca grudadas */
+const APART = 120;
 /** respiro mínimo entre os círculos de duas famílias vizinhas */
 const FAMILY_GAP = 80;
 const OPEN_R = 10;
@@ -64,7 +68,7 @@ export function buildScene(store: Store, focusId: string, page = 0, expanded: st
   });
   // quem tem bisnetas reserva, desde já, o espaço onde elas vão abrir: assim nenhuma família invade a vizinha
   const deeper = families.some((f) => f.grand.some((g) => store.children(g.id).length));
-  const reach = families.some((f) => f.grand.length) ? ORBIT + (deeper ? OPEN_ORBIT + OPEN_R : RADIUS[2]!) : 0;
+  const reach = families.some((f) => f.grand.length) ? ORBIT + (deeper ? OPEN_MAX + OPEN_R : RADIUS[2]!) : 0;
   // com pai, o topo fica livre para a linha até ele
   const gap = parent ? 0.7 : 0;
   const spread = reach && kids.length > 1 ? (reach + FAMILY_GAP) / Math.sin((2 * Math.PI - gap) / kids.length / 2) : 0;
@@ -81,8 +85,10 @@ export function buildScene(store: Store, focusId: string, page = 0, expanded: st
     items.get(child.id)!.hidden = grand.length - shown.length;
     // mesma distância e mesmo espaçamento; a abertura fica voltada para a linha até o centro
     const back = Math.atan2(-y, -x);
+    // quem vai abrir bisnetas precisa de folga dos dois lados dessa linha
+    const wedge = deeper && shown.length > 4 ? 1.2 : 0;
     shown.forEach((g, j) => {
-      const a = back + ((j + 0.5) / shown.length) * 2 * Math.PI;
+      const a = back + wedge / 2 + ((j + 0.5) / shown.length) * (2 * Math.PI - wedge);
       place(g, x + Math.cos(a) * ORBIT, y + Math.sin(a) * ORBIT, 2, RADIUS[2]!);
       links.push({ from: child.id, to: g.id, kind: 'arvore' });
     });
@@ -113,17 +119,17 @@ export function buildScene(store: Store, focusId: string, page = 0, expanded: st
     // mesma distância para todas, sem sair do espaço da família: nada encosta nem cruza
     let best: Point[] = [];
     let worst = Infinity;
-    search: for (const dist of [OPEN_ORBIT, 190, 160, 130]) {
+    search: for (const dist of [OPEN_ORBIT, 360, 390, OPEN_MAX]) {
       // meio círculo para fora; sem espaço, fecha, abre ou gira um pouco
-      for (const span of [1, 0.8, 1.2, 0.65, 0.5]) {
-        for (const spin of [0, 0.3, -0.3, 0.6, -0.6, 0.9, -0.9]) {
+      for (const span of [1.3, 1.15, 1.45, 1, 0.85]) {
+        for (const spin of [0, 0.3, -0.3, 0.6, -0.6, 0.9, -0.9, 1.2, -1.2, 1.5, -1.5]) {
           const at = list.map((_, j) => {
             const a = out + spin + ((j + 0.5) / list.length - 0.5) * Math.PI * span;
             return { x: open.x + Math.cos(a) * dist, y: open.y + Math.sin(a) * dist };
           });
           let hits = 0;
           at.forEach((p, j) => {
-            if (j && Math.hypot(p.x - at[j - 1]!.x, p.y - at[j - 1]!.y) < 2 * OPEN_R + CLEAR) hits++;
+            if (j && Math.hypot(p.x - at[j - 1]!.x, p.y - at[j - 1]!.y) < APART) hits++;
             if (others.some((o) => o !== open && (Math.hypot(o.x - p.x, o.y - p.y) < o.r + OPEN_R + CLEAR || toSegment(o, open, p) < o.r + CLEAR / 2))) hits++;
             // nem a linha até ela pode cruzar outra linha, nem ela encostar numa linha
             if (lines.some(([a, b]) => toSegment(p, a, b) < OPEN_R + CLEAR / 2 || (a !== open && b !== open && crosses(open, p, a, b)))) hits++;
