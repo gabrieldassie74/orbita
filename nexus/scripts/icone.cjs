@@ -35,5 +35,9 @@ const RES = 'android/app/src/main/res';
       });
     }
   }
+  // ícone do aplicativo de computador (desktop/)
+  await p.setViewportSize({ width: 512, height: 512 });
+  await p.setContent(`<style>html,body{margin:0;width:100%;height:100%;overflow:hidden}svg{display:block}</style>${svg('18 18 72 72', `<rect x="18" y="18" width="72" height="72" rx="14" fill="${FUNDO}"/>`)}`);
+  await p.screenshot({ path: 'desktop/icon.png', omitBackground: true });
   await b.close();
 })();

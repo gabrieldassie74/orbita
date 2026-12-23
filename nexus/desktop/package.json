@@ -1,0 +1,38 @@
+{
+  "name": "teia",
+  "productName": "Teia",
+  "version": "1.2.0",
+  "description": "Teia: Meu Saber",
+  "author": "Projeto NEXUS",
+  "license": "UNLICENSED",
+  "private": true,
+  "main": "main.cjs",
+  "scripts": {
+    "preparar": "npm --prefix .. run build && node -e \"const f=require('fs');f.rmSync('app',{recursive:true,force:true});f.cpSync('../dist','app',{recursive:true})\"",
+    "start": "electron .",
+    "instalador": "npm run preparar && electron-builder --win dir --x64 --publish never && makensis -V2 -DVERSAO=$npm_package_version instalador.nsi"
+  },
+  "devDependencies": {
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "app.nexus.mapa",
+    "productName": "Teia",
+    "files": [
+      "main.cjs",
+      "app/**/*"
+    ],
+    "directories": {
+      "output": "saida"
+    },
+    "win": {
+      "icon": "icon.png",
+      "target": "dir"
+    },
+    "electronLanguages": [
+      "pt-BR",
+      "en-US"
+    ]
+  }
+}

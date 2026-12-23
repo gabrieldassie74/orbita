@@ -20,6 +20,8 @@ capturas de tela e a prévia nos apps recentes são bloqueadas. Logs do Capacito
 desligados; APK de entrega sem depuração. Sem texto claro. Política de conteúdo restringe conexões à Anthropic.
 Sem HTML montado a partir de texto. Importação nunca apaga. Nada da IA entra sem aprovação.
 
+No computador (instalador para Windows) o mapa fica em %APPDATA%\Teia; a chave da API é guardada sem criptografia própria, como no navegador. A janela não tem acesso ao sistema (sandbox) e só conecta à Anthropic. O instalador não é assinado.
+
 ## Corrigido após as auditorias
 Descrição de fichas podia ir para a IA; título gigante travava o app; restauração de backup perdia dados;
 cópia do backup ficava no cache; FileProvider amplo; consentimento valia para sempre; falha de gravação

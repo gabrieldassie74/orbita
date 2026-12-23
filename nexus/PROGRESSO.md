@@ -36,3 +36,7 @@ Primeira versão oficial. Tudo até a 4.4 (NEXUS) conta como Beta. O versionCode
 ## 1.2 (versionCode 38)
 
 Pedida por voz (ideias da outra sessão): mapa inteiro, atalhos e painéis laterais no computador; lembrete de revisão no Android (desligado por padrão); aviso de backup; explicação na primeira abertura. A busca já existia. Botão "Reclamar" fica fora até o dono mandar o e-mail novo.
+
+## 1.2 no computador
+
+Instalador para Windows em `desktop/` (`npm run instalador`; precisa do `makensis`). Pedido por voz: instalável no PC, sem publicar. Não testado em Windows de verdade.
