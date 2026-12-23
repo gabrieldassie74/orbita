@@ -13,6 +13,7 @@ export const theme = {
   focusFill: '#14264a',
   focusStroke: '#6b9dff',
   rootFill: '#ffffff',
+  rootCore: '#cfd8ea',
   text: '#eef1f6',
   textDim: '#9aa5b5',
   accent: '#6b9dff',

@@ -303,7 +303,8 @@ function drawNode(ctx: CanvasRenderingContext2D, f: Frame, id: string, n: Shown,
   // brilho em volta do centro e das filhas; netas ficam limpas
   if (main) halo(ctx, tint, x, y, r * 2);
   else if (n.item.depth === 1 || id === f.openId) halo(ctx, tint, x, y, r * 2);
-  ctx.fillStyle = node.parentId === null ? theme.rootFill : theme.nodeFill;
+  // o EU tem o mesmo volume da antiga bolinha azul: miolo um tom abaixo da borda e do reflexo
+  ctx.fillStyle = node.parentId === null ? theme.rootCore : theme.nodeFill;
   circle(ctx, x, y, r);
   ctx.fill();
   if (node.parentId !== null) {
@@ -318,8 +319,8 @@ function drawNode(ctx: CanvasRenderingContext2D, f: Frame, id: string, n: Shown,
   ctx.stroke();
   // reflexo no alto: dá volume sem gradiente
   if (r >= 9) {
-    ctx.strokeStyle = 'rgba(255,255,255,0.35)';
-    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = node.parentId === null ? theme.rootFill : 'rgba(255,255,255,0.35)';
+    ctx.lineWidth = node.parentId === null ? 3 : 1.5;
     ctx.beginPath();
     ctx.arc(x, y, r * 0.68, Math.PI * 1.1, Math.PI * 1.55);
     ctx.stroke();
@@ -344,7 +345,7 @@ function drawNode(ctx: CanvasRenderingContext2D, f: Frame, id: string, n: Shown,
     ctx.fillText([...node.title.trim()][0]?.toUpperCase() ?? '', x, y + 1);
   }
 
-  // anel: cor = status, arco = lembrança (no EU é só enfeite, sempre inteiro)
+  // anel: cor = status, arco = lembrança (o EU não se aprende, então não tem anel)
   const ring = r + 4;
   // hábito: o anel enche com 7 dias seguidos e o ponto acende quando o de hoje foi feito
   const stage = node.parentId === null ? 'novo' : node.habit ? (doneToday(node) ? 'consolidado' : 'novo') : stageOf(node);
@@ -355,11 +356,6 @@ function drawNode(ctx: CanvasRenderingContext2D, f: Frame, id: string, n: Shown,
   if (recall) {
     ctx.beginPath();
     ctx.arc(x, y, ring, -Math.PI / 2, -Math.PI / 2 + (recall / 100) * Math.PI * 2);
-    ctx.stroke();
-  }
-  if (node.parentId === null) {
-    ctx.strokeStyle = theme.status.aprendendo;
-    circle(ctx, x, y, ring);
     ctx.stroke();
   }
   if (stage !== 'novo') {

@@ -24,9 +24,20 @@ async function start() {
 
   const remember = () => { db.write({ meta: [['focus', focusId]] }).catch(() => {}); };
 
+  let skipPop = false;
+  /** subir não conta como avanço: o voltar nunca desce. Apaga do histórico o que ficou abaixo do destino */
+  const goingUp = (to: string) => {
+    if (!store.path(focusId).some((n) => n.id === to)) return false;
+    const below = (id: string) => store.nodes.has(id) && store.path(id).some((n) => n.id === to);
+    let dropped = 0;
+    while (trail.length && below(trail[trail.length - 1]!)) { trail.pop(); dropped++; }
+    if (dropped) { skipPop = true; history.go(-dropped); }
+    return true;
+  };
+
   const focus = (id: string, record = true) => {
     if (!store.nodes.has(id) || id === focusId) return view.recenter();
-    if (record) { trail.push(focusId); history.pushState({ view: trail.length }, ''); }
+    if (record && !goingUp(id)) { trail.push(focusId); history.pushState({ view: trail.length }, ''); }
     focusId = id;
     shown = store.children(id).length;
     view.show(id, { animate: true });
@@ -37,8 +48,7 @@ async function start() {
   const view = new CanvasView(canvas, store, {
     onSelect: (id) => focus(id),
     onClimbed: (id) => {
-      // conta como navegação: o voltar do Android desce de novo
-      trail.push(focusId); history.pushState({ view: trail.length }, '');
+      if (!goingUp(id)) { trail.push(focusId); history.pushState({ view: trail.length }, ''); }
       focusId = id;
       shown = store.children(id).length;
       remember();
@@ -113,6 +123,7 @@ async function start() {
 
   // voltar do Android: fecha painel; senão volta à visão anterior
   addEventListener('popstate', (e) => {
+    if (skipPop) { skipPop = false; return; }
     if (popSheet()) return;
     if (e.state?.nexus) return; // entrada órfã de painel
     const prev = trail.pop();
