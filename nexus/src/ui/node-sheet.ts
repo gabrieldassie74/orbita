@@ -1,4 +1,5 @@
-import { ROOT_ID, type Edge, type EdgeKind, type MapNode, type NodeContent, type Status } from '../core/types';
+import { recallNow, review, stageOf, STAGE_NAMES, UNDERSTANDING } from '../core/learning';
+import { ROOT_ID, type Edge, type EdgeKind, type MapNode, type NodeContent } from '../core/types';
 import type { App } from './app';
 import { h, sheet, toast } from './dom';
 
@@ -16,7 +17,6 @@ const FIELDS: Array<{ key: TextKey | ListKey; label: string; list?: boolean }> =
   { key: 'references', label: 'Referências', list: true },
   { key: 'notes', label: 'Anotações' },
 ];
-const STATUSES: Array<[Status, string]> = [['novo', 'Novo'], ['estudando', 'Estudando'], ['revisar', 'Revisar'], ['dominado', 'Dominado']];
 const KINDS: Array<[EdgeKind, string]> = [['relacionado', 'Relacionado'], ['prerequisito', 'Pré-requisito'], ['aplicacao', 'Aplicação'], ['complementa', 'Complementa']];
 
 const lines = (s: string) => s.split('\n').map((l) => l.trim()).filter(Boolean);
@@ -228,17 +228,25 @@ export function openNodeSheet(app: App, id: string, startConnect: (fromId: strin
       h('button', { class: 'btn', type: 'button', onclick: openConnect }, 'Conectar'));
   };
 
-  const progress = (node: MapNode) => h('div', { class: 'stack' },
-    h('h3', {}, 'Domínio'),
-    h('div', { class: 'row' }, ...[0, 1, 2, 3, 4, 5].map((m) => h('button', {
-      class: node.mastery === m ? 'chip on' : 'chip', type: 'button', 'aria-pressed': String(node.mastery === m),
-      onclick: () => mutate('Alterar domínio', (tx) => tx.update(id, { mastery: m })),
-    }, String(m)))),
-    h('h3', {}, 'Status'),
-    h('div', { class: 'row' }, ...STATUSES.map(([s, name]) => h('button', {
-      class: node.status === s ? 'chip on' : 'chip', type: 'button', 'aria-pressed': String(node.status === s),
-      onclick: () => mutate('Alterar status', (tx) => tx.update(id, { status: s })),
-    }, name))));
+  const progress = (node: MapNode) => {
+    const recall = recallNow(node);
+    const level = node.understanding ?? 0;
+    const answer = (label: string, remembered: boolean) => h('button', {
+      class: 'btn', type: 'button',
+      onclick: () => mutate('Revisar', (tx) => tx.update(id, review(node, remembered))),
+    }, label);
+    return h('div', { class: 'stack' },
+      h('h3', {}, 'Lembrança'),
+      h('p', {}, recall === null ? STAGE_NAMES.novo : `${recall}% · ${STAGE_NAMES[stageOf(node)]}`),
+      h('p', { class: 'muted' }, 'Cai com o tempo. Toque depois de tentar lembrar sem olhar.'),
+      h('div', { class: 'row' }, answer('Lembrei', true), answer('Esqueci', false)),
+      h('h3', {}, 'Compreensão'),
+      h('div', { class: 'row' }, ...UNDERSTANDING.map((name, i) => h('button', {
+        class: level > i ? 'chip on' : 'chip', type: 'button', 'aria-pressed': String(level > i),
+        // tocar de novo na etapa atual volta uma
+        onclick: () => mutate('Alterar compreensão', (tx) => tx.update(id, { understanding: level === i + 1 ? i : i + 1 })),
+      }, name))));
+  };
 
   const readView = (node: MapNode) => h('div', { class: 'stack' },
     ...FIELDS.map((f) => {

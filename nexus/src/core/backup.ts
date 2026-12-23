@@ -1,3 +1,4 @@
+import { learningOf, upgrade } from './learning';
 import { MAX_TITLE, normalize, uid, type Store } from './store';
 import { emptyContent, ROOT_ID, type Edge, type EdgeKind, type MapNode, type Status } from './types';
 
@@ -8,6 +9,16 @@ export function exportBackup(store: Store): Backup {
 }
 
 const STATUSES: Status[] = ['novo', 'estudando', 'revisar', 'dominado'];
+
+/** aprendizado do arquivo, ou convertido do domínio antigo quando o backup é de versão anterior */
+function imported(n: MapNode) {
+  const own = learningOf(n);
+  if (own.understanding !== undefined) return own;
+  const { recall, stability, reviewedAt, understanding } = upgrade({
+    ...n, understanding: undefined, mastery: Number(n.mastery) || 0, status: STATUSES.includes(n.status) ? n.status : 'novo',
+  }, Date.now());
+  return reviewedAt ? { recall, stability, reviewedAt, understanding } : { understanding };
+}
 const KINDS: EdgeKind[] = ['relacionado', 'prerequisito', 'aplicacao', 'complementa'];
 const MAX_NODES = 20_000;
 const str = (v: unknown) => (typeof v === 'string' ? v : '');
@@ -78,6 +89,7 @@ export function importBackup(store: Store, raw: unknown): { added: number; merge
           ...content, ...pos, id: uid(), title,
           collapsed: !!n.collapsed, mastery: Math.min(5, Math.max(0, Math.round(Number(n.mastery) || 0))),
           status: STATUSES.includes(n.status) ? n.status : 'novo',
+          ...imported(n),
           createdAt: Number(n.createdAt) > 0 ? Number(n.createdAt) : Date.now(),
         }));
         added++;

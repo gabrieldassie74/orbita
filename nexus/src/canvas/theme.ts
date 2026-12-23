@@ -20,6 +20,7 @@ export const theme = {
   badgeText: '#d5dbe5',
   font: 'system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif',
   /** uma cor por ramificação; a família inteira herda */
-  branches: ['#5aa2ff', '#3fd6b0', '#b38cff', '#ffb454', '#ff7a9c', '#4fd1ff', '#a6e36a', '#ff8f66'],
-  status: { novo: '#8b96a8', estudando: '#6b9dff', revisar: '#e0a84e', dominado: '#48c2a2' },
+  // as quatro primeiras são as principais; as outras esperam novos ramos (depois da 8ª, repete)
+  branches: ['#4d8dff', '#ff5d6c', '#ffd23f', '#3fd66f', '#b38cff', '#ff9f45', '#4fd1ff', '#ff7ad9'],
+  status: { novo: '#8b96a8', aprendendo: '#6b9dff', firmando: '#b38cff', consolidado: '#48c2a2', esfriando: '#e0a84e' },
 };

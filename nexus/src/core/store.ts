@@ -1,3 +1,4 @@
+import { upgrade } from './learning';
 import type { Database } from './db';
 import { emptyContent, ROOT_ID, type Change, type Edge, type EdgeKind, type HistoryEntry, type MapNode } from './types';
 
@@ -35,7 +36,7 @@ export class Tx {
     const id = data.id ?? uid();
     this.setNode(id, {
       ...emptyContent(), collapsed: false, mastery: 0, status: 'novo',
-      createdAt: now, ...data, id, parentId, title, updatedAt: now,
+      createdAt: now, understanding: 0, ...data, id, parentId, title, updatedAt: now,
     });
     return id;
   }
@@ -100,6 +101,10 @@ export class Store {
   static async load(db: Database): Promise<Store> {
     const s = new Store(db);
     for (const n of await db.all<MapNode>('nodes')) s.applyNode(n.id, n);
+    // converte o que veio de versões anteriores; mastery e status antigos ficam guardados
+    const old = [...s.nodes.values()].filter((n) => n.understanding === undefined).map((n) => upgrade(n, Date.now()));
+    for (const n of old) s.applyNode(n.id, n);
+    if (old.length) await db.write({ nodes: old.map((n) => [n.id, n]) });
     for (const e of await db.all<Edge>('edges')) s.applyEdge(e.id, e);
     const history = (await db.all<HistoryEntry>('history')).sort((a, b) => a.seq - b.seq);
     const cursor = (await db.get<number>('meta', 'cursor')) ?? 0;

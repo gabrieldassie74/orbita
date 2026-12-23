@@ -26,6 +26,12 @@ export interface MapNode extends NodeContent {
   /** 0 a 5 */
   mastery: number;
   status: Status;
+  /** 0 a 4: reconheço, explico, relaciono, aplico (ver core/learning.ts) */
+  understanding?: number;
+  /** lembrança no momento da última revisão, 0 a 100 */
+  recall?: number;
+  stability?: number;
+  reviewedAt?: number;
   createdAt: number;
   updatedAt: number;
 }

@@ -17,6 +17,6 @@ Revisão independente automática a cada 5 versões, contando a partir da 2.2 (p
 
 Nenhuma mudança no aplicativo é aceita nem recusada sem o consentimento do dono, a menos que ele peça para agir sem isso.
 
-## Em análise, sem aprovação (não implementar)
+## Aprovado e implementado na 2.6
 
 Substituir domínio 0 a 5 e status por algo mais refinado: lembrança de 0 a 100% que cai com o tempo (estilo FSRS); compreensão em etapas (reconhece, explica, relaciona, aplica); status aprendendo, firmando, consolidado, esfriando.

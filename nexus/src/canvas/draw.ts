@@ -1,3 +1,4 @@
+import { recallNow, stageOf } from '../core/learning';
 import type { Placed, Scene } from '../core/layout';
 import type { EdgeKind } from '../core/types';
 import { toScreen, type Camera, type Size } from './camera';
@@ -352,17 +353,19 @@ function drawNode(ctx: CanvasRenderingContext2D, f: Frame, id: string, n: Shown,
     ctx.fillText([...node.title.trim()][0]?.toUpperCase() ?? '', x, y + 1);
   }
 
-  // anel: cor = status, arco = domínio (0 a 5)
+  // anel: cor = status, arco = lembrança
   const ring = r + 4;
-  const status = theme.status[node.status];
+  const stage = stageOf(node);
+  const status = theme.status[stage];
+  const recall = recallNow(node);
   ctx.lineWidth = Math.max(1.5, Math.min(3, 3 * zoom));
   ctx.strokeStyle = status;
-  if (node.mastery > 0) {
+  if (recall) {
     ctx.beginPath();
-    ctx.arc(x, y, ring, -Math.PI / 2, -Math.PI / 2 + (Math.min(5, node.mastery) / 5) * Math.PI * 2);
+    ctx.arc(x, y, ring, -Math.PI / 2, -Math.PI / 2 + (recall / 100) * Math.PI * 2);
     ctx.stroke();
   }
-  if (node.status !== 'novo') {
+  if (stage !== 'novo') {
     ctx.fillStyle = status;
     circle(ctx, x - ring * 0.71, y - ring * 0.71, Math.max(2.5, 4 * Math.min(1, zoom)));
     ctx.fill();
