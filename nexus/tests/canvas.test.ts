@@ -95,3 +95,27 @@ describe('aproximar abre a ramificação mirada', () => {
     expect(two('neto')).toBe('neto');
   });
 });
+
+describe('abertura mostra todas as ramificações', () => {
+  it('8 filhas com 9 netas e o pai cabem na tela do Oppo A60', () => {
+    // mesma geometria do layout: anel dos filhos + círculo das netas, pai acima
+    const nodes = [{ x: 0, y: 0, r: 46 }];
+    for (let i = 0; i < 8; i++) {
+      const a = -Math.PI / 2 + 0.35 + ((i + 0.5) / 8) * (2 * Math.PI - 0.7);
+      for (let j = 0; j < 9; j++) {
+        const b = (j / 9) * 2 * Math.PI;
+        nodes.push({ x: Math.cos(a) * 1000 + Math.cos(b) * 230, y: Math.sin(a) * 1000 + Math.sin(b) * 230, r: 16 });
+      }
+    }
+    nodes.push({ x: 0, y: -1400, r: 16 });
+    const size = { width: 360, height: 802 };
+    const camera = fitCamera(nodes, size, { around: { x: 0, y: 0 }, minZoom: 0.05, maxZoom: 1.1 });
+    for (const n of nodes) {
+      const p = toScreen(camera, size, n.x, n.y);
+      expect(p.x).toBeGreaterThan(0);
+      expect(p.x).toBeLessThan(size.width);
+      expect(p.y).toBeGreaterThan(INSETS.top);
+      expect(p.y).toBeLessThan(size.height - INSETS.bottom);
+    }
+  });
+});

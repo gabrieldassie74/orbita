@@ -24,6 +24,8 @@ export const SLOP = 8;
 export const MIN_HIT = 24;
 /** quanto aproximar, em relação ao enquadramento, para abrir as ramificações */
 export const OPEN_RATIO = 1.4;
+/** e nunca antes deste zoom, para não abrir com as bolinhas minúsculas */
+export const OPEN_MIN = 0.3;
 /** alcance, em px, em volta dos dedos */
 export const OPEN_REACH = 160;
 /** fração do zoom de abertura abaixo da qual afastar recolhe */
@@ -246,7 +248,7 @@ export class CanvasView {
   private reducedMotion() { return matchMedia('(prefers-reduced-motion: reduce)').matches; }
 
   private focusFit() {
-    return this.fit ??= fitCamera([...this.scene.items.values()].filter((p) => p.depth < 3), this.size, { around: { x: 0, y: 0 }, minZoom: 0.16, maxZoom: 1.1 });
+    return this.fit ??= fitCamera([...this.scene.items.values()].filter((p) => p.depth < 3), this.size, { around: { x: 0, y: 0 }, minZoom: MIN_ZOOM, maxZoom: 1.1 });
   }
 
   private load(focusId: string, page: number, from: Map<string, Shown> | null) {
@@ -478,7 +480,7 @@ export class CanvasView {
     if (this.connectMode) return;
     const fit = this.focusFit().zoom;
     if (leaving && this.press && !this.press.climbed && this.camera.zoom < fit * CLIMB_RATIO) this.climb();
-    const enough = fit * OPEN_RATIO;
+    const enough = Math.max(fit * OPEN_RATIO, OPEN_MIN);
     if (this.expanded && (this.camera.zoom < enough * 0.9 || this.camera.zoom < this.openedAt * CLOSE_RATIO)) {
       if (this.press) this.press.closed = true;
       return this.expand(null);
