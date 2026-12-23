@@ -68,6 +68,20 @@ const { preparar } = require('./comum.cjs');
       assert.doesNotMatch(await caminho(), /Mat/);
     });
 
+    await caso('voltar não desce depois de excluir o ramo aberto', async () => {
+      await irPara('Arte');
+      await t.criar(['Pintura']);
+      await irPara('Pintura');
+      await botao('Ficha');
+      await botao('Excluir ramo');
+      await botao('Confirmar exclusão');
+      await esperar(900);
+      assert.match(await caminho(), /Arte$/, 'deveria ficar no ramo de cima');
+      await p.goBack();
+      await esperar(1200);
+      assert.doesNotMatch(await caminho(), /Arte|Pintura/);
+    });
+
     await caso('comentário da IA só aparece em item de refeição', async () => {
       await irPara('Refeições');
       await botao('Ficha');

@@ -85,8 +85,12 @@ async function start() {
   const icon = (glyph: string, label: string, onclick: () => void, extra: Record<string, unknown> = {}) =>
     h('button', { class: 'dock-btn', onclick, ...extra }, h('span', { 'aria-hidden': 'true' }, glyph), h('small', {}, label));
 
+  /** caminho do que está na tela: diz para onde ir se o ramo aberto deixar de existir */
+  let lastPath: string[] = [];
+
   function render() {
     const path = store.path(focusId);
+    lastPath = path.map((n) => n.id);
     const crumbs = h('nav', { class: 'crumbs', 'aria-label': 'Caminho' },
       ...path.map((n) => h('button', { onclick: () => focus(n.id), 'aria-current': n.id === focusId ? 'page' : undefined }, n.title)));
     const pages = Math.ceil(store.children(focusId).length / MAX_CHILDREN);
@@ -112,7 +116,8 @@ async function start() {
 
   let shown = store.children(focusId).length;
   store.subscribe(() => {
-    if (!store.nodes.has(focusId)) { focusId = ROOT_ID; view.show(focusId); remember(); }
+    // excluído ou desfeito: fica no ramo de cima que sobrou
+    if (!store.nodes.has(focusId)) { focusId = [...lastPath].reverse().find((i) => store.nodes.has(i)) ?? ROOT_ID; view.show(focusId); remember(); }
     else view.refresh();
     const now = store.children(focusId).length;
     if (now > shown) view.recenter();
@@ -127,7 +132,10 @@ async function start() {
     if (popSheet()) return;
     if (e.state?.nexus) return; // entrada órfã de painel
     const prev = trail.pop();
-    if (prev) focus(store.nodes.has(prev) ? prev : ROOT_ID, false);
+    if (!prev) return;
+    // entrada que sumiu, que é a tela atual ou que desceria: passa para a anterior
+    if (!store.nodes.has(prev) || store.path(prev).some((n) => n.id === focusId)) history.back();
+    else focus(prev, false);
   });
   addEventListener('keydown', (e) => {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !(e.target as HTMLElement).matches('input,textarea') && !document.querySelector('.sheet-wrap')) {

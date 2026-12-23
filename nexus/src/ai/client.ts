@@ -52,7 +52,7 @@ export function claudeAsk({ apiKey, model }: AiConfig): Ask {
   };
 }
 
-const MEAL_WORDS = /refeic|alimenta|comida|almoco|jantar|cafe da manha|lanche|dieta/;
+const MEAL_WORDS = /\b(refeicao|refeicoes|alimentacao|alimentos?|comidas?|almocos?|jantar|cafe da manha|lanches?|dietas?)\b/;
 /** o item (ou um ramo acima dele) é sobre comida */
 export const isMeal = (titles: string[]) =>
   titles.some((t) => MEAL_WORDS.test(t.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase()));

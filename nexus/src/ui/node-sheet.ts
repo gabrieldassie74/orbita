@@ -314,6 +314,8 @@ export function openNodeSheet(app: App, id: string, startConnect: (fromId: strin
     render();
     try {
       meal = { text, comment: await commentMeal(ai.config, text) };
+      const now = store.nodes.get(id);
+      if (now && mealText(now) !== text) toast('O texto mudou enquanto a IA respondia. Peça o comentário de novo.');
     } catch (e) {
       toast(errorMessage(e));
     }

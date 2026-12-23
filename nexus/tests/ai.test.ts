@@ -89,5 +89,9 @@ describe('refeições', () => {
     expect(isMeal(['EU', 'Saúde', 'Refeições', 'Segunda'])).toBe(true);
     expect(isMeal(['EU', 'Almoço'])).toBe(true);
     expect(isMeal(['EU', 'Matemática'])).toBe(false);
+    // a palavra inteira: um pedaço dela não conta
+    expect(isMeal(['EU', 'Avalanche'])).toBe(false);
+    expect(isMeal(['EU', 'Alimentador de código'])).toBe(false);
+    expect(isMeal(['EU', 'Lanches da tarde'])).toBe(true);
   });
 });
