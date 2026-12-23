@@ -35,6 +35,13 @@ fi
 # trava: não gera APK se algum teste falhar (inclui o de ramificações se encostando)
 npm test
 npm run build
+# trava dos testes de toque; antes e depois é um relatório para conferir (não bloqueia)
+if node -e "require('playwright')" 2>/dev/null; then
+  npm run teste:toque
+  npm run teste:visual || [ $? -eq 2 ]
+else
+  echo "AVISO: sem Playwright, os testes de tela NÃO rodaram." >&2
+fi
 # o Capacitor CLI exige Node 24+
 PATH="/opt/node24/bin:$PATH" npx cap sync android
 # espelho oficial do Maven Central no Google: evita o erro 429

@@ -31,7 +31,7 @@ function sse(out) {
 async function abrir() {
   const app = findApp();
   const port = await freePort();
-  const server = spawn(process.execPath, [path.join(app, 'node_modules/vite/bin/vite.js'), 'preview', '--port', String(port), '--strictPort', '--host', '127.0.0.1'], { cwd: app, stdio: 'ignore' });
+  const server = spawn(process.execPath, [path.join(app, 'node_modules/vite/bin/vite.js'), 'preview', '--port', String(port), '--strictPort', '--host', '127.0.0.1', '--bypass-lock'], { cwd: app, stdio: 'ignore' });
   let browser;
   const fechar = async () => { await browser?.close(); server.kill(); };
   try {

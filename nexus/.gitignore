@@ -5,3 +5,4 @@ dist/
 *.jks
 .env*
 *.idsig
+e2e/saida/
