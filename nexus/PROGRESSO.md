@@ -12,3 +12,11 @@
 ## Regra de revisão
 
 Revisão independente automática a cada 5 versões, contando a partir da 2.2 (próximas: 2.7, 2.12, ...).
+
+## Regra de consentimento
+
+Nenhuma mudança no aplicativo é aceita nem recusada sem o consentimento do dono, a menos que ele peça para agir sem isso.
+
+## Em análise, sem aprovação (não implementar)
+
+Substituir domínio 0 a 5 e status por algo mais refinado: lembrança de 0 a 100% que cai com o tempo (estilo FSRS); compreensão em etapas (reconhece, explica, relaciona, aplica); status aprendendo, firmando, consolidado, esfriando.
