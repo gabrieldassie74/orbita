@@ -36,6 +36,14 @@ async function start() {
 
   const view = new CanvasView(canvas, store, {
     onSelect: (id) => focus(id),
+    onClimbed: (id) => {
+      // conta como navegação: o voltar do Android desce de novo
+      trail.push(focusId); history.pushState({ view: trail.length }, '');
+      focusId = id;
+      shown = store.children(id).length;
+      remember();
+      render();
+    },
     onOpen: (id) => app.openNode(id),
     onMoved: (id, pos) => store.run('Mover', (tx) => tx.update(id, { pos })),
     onConnectTarget: (to) => {

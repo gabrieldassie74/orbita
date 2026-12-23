@@ -1,4 +1,4 @@
-import { buildScene, type Scene } from '../core/layout';
+import { buildScene, MAX_CHILDREN, type Scene } from '../core/layout';
 import type { Store } from '../core/store';
 import { ROOT_ID } from '../core/types';
 import { toScreen, toWorld, type Camera, type Size } from './camera';
@@ -7,6 +7,8 @@ import { draw, type Shown } from './draw';
 export interface ViewCallbacks {
   /** toque num nó que não é o foco */
   onSelect(id: string): void;
+  /** afastando os dedos, a vista subiu para o nível de cima */
+  onClimbed(id: string): void;
   /** toque no foco, ou toque longo sem mover */
   onOpen(id: string): void;
   /** fim de um arraste manual; pos relativa ao pai do nó */
@@ -26,10 +28,14 @@ export const OPEN_RATIO = 1.4;
 export const OPEN_REACH = 160;
 /** fração do zoom de abertura abaixo da qual afastar recolhe */
 export const CLOSE_RATIO = 0.75;
+/** fração do enquadramento em que afastar sobe um nível */
+export const CLIMB_RATIO = 0.7;
 
 const LONG_PRESS = 450;
 const DURATION = 380;
-const INTRO = 450;
+const INTRO = 1000;
+/** espera a tela de abertura do Android sair */
+const INTRO_DELAY = 250;
 /** faixas cobertas pela interface */
 export const INSETS = { top: 70, bottom: 90, side: 8 };
 type Point = { x: number; y: number };
@@ -118,6 +124,8 @@ interface Press {
   start: Point;
   mode: 'tap' | 'held' | 'pan' | 'drag' | 'pinch';
   timer?: ReturnType<typeof setTimeout>;
+  /** um nível por gesto */
+  climbed?: boolean;
   /** nó e netos arrastados, com as posições originais */
   group?: Array<{ id: string; x: number; y: number }>;
 }
@@ -244,7 +252,7 @@ export class CanvasView {
 
   /** abertura do app: o mapa brota do centro, uma vez */
   private intro() {
-    for (const n of this.nodes.values()) Object.assign(n, { x: n.item.x * 0.25, y: n.item.y * 0.25, r: n.item.r * 0.5, alpha: 0 });
+    for (const n of this.nodes.values()) Object.assign(n, { x: 0, y: 0, r: 0, alpha: 0 });
     // o relógio só começa no primeiro quadro desenhado
     this.anim = { start: -1, ms: INTRO, from: new Map([...this.nodes].map(([k, n]) => [k, { ...n }])) };
   }
@@ -270,7 +278,7 @@ export class CanvasView {
       if (t === 1) this.camAnim = null;
     }
     if (this.anim) {
-      if (this.anim.start < 0) this.anim.start = now;
+      if (this.anim.start < 0) this.anim.start = now + INTRO_DELAY;
       const t = Math.min(1, Math.max(0, (now - this.anim.start) / this.anim.ms));
       const k = ease(t);
       linkAlpha = 0.3 + 0.7 * k;
@@ -287,7 +295,7 @@ export class CanvasView {
       const dpr = window.devicePixelRatio || 1;
       this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       draw(this.ctx, {
-        size: this.size, camera: this.camera, nodes: this.nodes, links: this.scene.links,
+        size: this.size, camera: this.camera, nodes: this.fading(), links: this.scene.links,
         linkAlpha, focusId: this.focusId,
         heldId: this.press && (this.press.mode === 'held' || this.press.mode === 'drag') ? this.press.id : null,
       });
@@ -429,12 +437,43 @@ export class CanvasView {
   private follow(p: Point, leaving = false) {
     if (this.connectMode) return;
     const min = this.focusFit().zoom * OPEN_RATIO;
+    if (leaving && this.press && !this.press.climbed && this.camera.zoom < this.focusFit().zoom * CLIMB_RATIO) this.climb();
     if (this.expanded && (this.camera.zoom < min * 0.9 || this.camera.zoom < this.openedAt * CLOSE_RATIO)) return this.expand(null);
     if (leaving || this.camera.zoom < min) return;
     const id = zoomTarget(this.nodes, this.camera, this.size, p.x, p.y,
       (n) => n === this.expanded || this.store.children(n).some((c) => !this.nodes.has(c.id)), this.expanded);
     if (id !== this.expanded) this.expand(id);
     else if (id) this.openedAt = Math.max(this.openedAt, this.camera.zoom);
+  }
+
+  /** passa o centro para o nível de cima sem nada saltar na tela nem soltar os dedos */
+  private climb() {
+    const child = this.focusId;
+    const parent = this.store.nodes.get(child)?.parentId;
+    if (!parent) return;
+    const siblings = this.store.children(parent);
+    const page = Math.floor(siblings.findIndex((n) => n.id === child) / MAX_CHILDREN);
+    const next = buildScene(this.store, parent, page).items.get(child);
+    const now = this.nodes.get(child);
+    if (!next || !now) return;
+    this.press!.climbed = true;
+    // a ramificação que era o centro fica no mesmo ponto da tela e do mesmo tamanho
+    const k = now.r / next.r;
+    const from = new Map<string, Shown>();
+    for (const [id, n] of this.nodes) from.set(id, { ...n, x: next.x + (n.x - now.x) / k, y: next.y + (n.y - now.y) / k, r: n.r / k });
+    this.camera = { zoom: this.camera.zoom * k, x: next.x + (this.camera.x - now.x) / k, y: next.y + (this.camera.y - now.y) / k };
+    this.camAnim = null;
+    this.expanded = null;
+    this.load(parent, page, this.reducedMotion() ? null : from);
+    this.invalidate();
+    this.cb.onClimbed(parent);
+  }
+
+  /** enquanto os dedos afastam, as ramificações menores vão sumindo junto */
+  private fading(): Map<string, Shown> {
+    if (this.press?.mode !== 'pinch' || this.press.climbed || !this.store.nodes.get(this.focusId)?.parentId) return this.nodes;
+    const k = Math.min(1, Math.max(0.1, (this.camera.zoom / this.focusFit().zoom - CLIMB_RATIO) / (1 - CLIMB_RATIO)));
+    return k === 1 ? this.nodes : new Map([...this.nodes].map(([id, n]) => [id, n.item.depth >= 2 ? { ...n, alpha: n.alpha * k } : n]));
   }
 
   /** abre (ou recolhe) uma ramificação no lugar, sem mover a câmera nem soltar o dedo */
