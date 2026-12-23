@@ -1,0 +1,130 @@
+import './ui/styles.css';
+import { CanvasView } from './canvas/view';
+import { Database } from './core/db';
+import { MAX_CHILDREN } from './core/layout';
+import { Store } from './core/store';
+import { ROOT_ID, type EdgeKind } from './core/types';
+import { openAiPanel } from './ui/ai-panel';
+import type { App } from './ui/app';
+import { h, popSheet, toast } from './ui/dom';
+import { openAddChild, openNodeSheet } from './ui/node-sheet';
+import { openSearch } from './ui/search';
+import { openSettings } from './ui/settings';
+
+async function start() {
+  const db = await Database.open();
+  const store = await Store.load(db);
+  const canvas = document.getElementById('map') as HTMLCanvasElement;
+  const chrome = document.getElementById('chrome')!;
+
+  const saved = await db.get<string>('meta', 'focus');
+  let focusId = saved && store.nodes.has(saved) ? saved : ROOT_ID;
+  const trail: string[] = [];
+  let connecting: { from: string; kind: EdgeKind; label: string } | null = null;
+
+  const remember = () => { db.write({ meta: [['focus', focusId]] }).catch(() => {}); };
+
+  const focus = (id: string, record = true) => {
+    if (!store.nodes.has(id) || id === focusId) return view.recenter();
+    if (record) { trail.push(focusId); history.pushState({ view: trail.length }, ''); }
+    focusId = id;
+    shown = store.children(id).length;
+    view.show(id, { animate: true });
+    remember();
+    render();
+  };
+
+  const view = new CanvasView(canvas, store, {
+    onSelect: (id) => focus(id),
+    onOpen: (id) => app.openNode(id),
+    onMoved: (id, pos) => store.run('Mover', (tx) => tx.update(id, { pos })),
+    onConnectTarget: (to) => {
+      const c = connecting;
+      connecting = null;
+      view.connectMode = false;
+      if (c && to) {
+        const made = store.run('Conectar', (tx) => tx.connect(c.from, to, c.kind, c.label));
+        toast(made ? 'Conexão criada' : 'Não é possível conectar um assunto a ele mesmo');
+      }
+      render();
+    },
+  });
+
+  const app: App = {
+    store, db, view,
+    focus: (id) => focus(id),
+    get focusId() { return focusId; },
+    openNode: (id) => openNodeSheet(app, id, (from, kind, label) => {
+      connecting = { from, kind, label };
+      view.connectMode = true;
+      render();
+    }),
+    openSearch: () => openSearch(app),
+    openAi: (id) => openAiPanel(app, id),
+    openSettings: () => openSettings(app),
+  };
+
+  const icon = (glyph: string, label: string, onclick: () => void, extra: Record<string, unknown> = {}) =>
+    h('button', { class: 'dock-btn', onclick, ...extra }, h('span', { 'aria-hidden': 'true' }, glyph), h('small', {}, label));
+
+  function render() {
+    const path = store.path(focusId);
+    const crumbs = h('nav', { class: 'crumbs', 'aria-label': 'Caminho' },
+      ...path.map((n) => h('button', { onclick: () => focus(n.id), 'aria-current': n.id === focusId ? 'page' : undefined }, n.title)));
+    const pages = Math.ceil(store.children(focusId).length / MAX_CHILDREN);
+    const top = h('div', { class: 'topbar' }, crumbs,
+      h('button', { class: 'icon-btn', 'aria-label': 'Buscar', onclick: () => app.openSearch() }, '⌕'),
+      h('button', { class: 'icon-btn', 'aria-label': 'Ajustes', onclick: () => app.openSettings() }, '⚙'));
+    const banner = connecting
+      ? h('div', { class: 'banner' }, h('span', {}, 'Toque no assunto que deseja conectar'),
+          h('button', { class: 'btn small', onclick: () => { connecting = null; view.connectMode = false; render(); } }, 'Cancelar'))
+      : pages > 1 && h('div', { class: 'banner' },
+          h('span', {}, `Grupo ${view.page + 1} de ${pages}`),
+          h('button', { class: 'btn small', onclick: () => { view.show(focusId, { page: (view.page + 1) % pages, animate: true }); render(); } }, 'Próximos'));
+    const dock = h('div', { class: 'dock' },
+      icon('◎', 'Início', () => focus(ROOT_ID)),
+      icon('↶', 'Desfazer', () => { const l = store.undo(); if (l) toast(`Desfeito: ${l}`); }, { disabled: !store.canUndo }),
+      icon('＋', 'Criar', () => openAddChild(app, focusId)),
+      icon('✦', 'IA', () => app.openAi(focusId)),
+      icon('↷', 'Refazer', () => { const l = store.redo(); if (l) toast(`Refeito: ${l}`); }, { disabled: !store.canRedo }),
+      icon('≡', 'Ficha', () => app.openNode(focusId)));
+    chrome.replaceChildren(top, ...(banner ? [banner] : []), dock);
+    crumbs.scrollLeft = crumbs.scrollWidth;
+  }
+
+  let shown = store.children(focusId).length;
+  store.subscribe(() => {
+    if (!store.nodes.has(focusId)) { focusId = ROOT_ID; view.show(focusId); remember(); }
+    else view.refresh();
+    const now = store.children(focusId).length;
+    if (now > shown) view.recenter();
+    shown = now;
+    render();
+  });
+  store.onSaveError = () => toast('Não foi possível salvar no aparelho. Verifique o espaço livre e exporte um backup.');
+
+  // voltar do Android: fecha painel; senão volta à visão anterior
+  addEventListener('popstate', (e) => {
+    if (popSheet()) return;
+    if (e.state?.nexus) return; // entrada órfã de painel
+    const prev = trail.pop();
+    if (prev) focus(store.nodes.has(prev) ? prev : ROOT_ID, false);
+  });
+  addEventListener('keydown', (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !(e.target as HTMLElement).matches('input,textarea')) {
+      e.preventDefault();
+      if (e.shiftKey) store.redo(); else store.undo();
+    }
+    if (e.key === 'Escape') document.querySelector<HTMLButtonElement>('.sheet-wrap:last-of-type .sheet-head button')?.click();
+  });
+
+  view.show(focusId);
+  render();
+  navigator.storage?.persist?.().catch(() => {});
+}
+
+start().catch(() => {
+  document.body.replaceChildren(Object.assign(document.createElement('p'), {
+    className: 'fatal', textContent: 'Não foi possível abrir o NEXUS. Feche outras abas do app e tente de novo. Seus dados não foram apagados.',
+  }));
+});

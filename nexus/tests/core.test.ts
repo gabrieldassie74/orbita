@@ -1,0 +1,92 @@
+import 'fake-indexeddb/auto';
+import { describe, expect, it } from 'vitest';
+import { exportBackup, importBackup } from '../src/core/backup';
+import { Database } from '../src/core/db';
+import { buildScene, MAX_CHILDREN } from '../src/core/layout';
+import { Store } from '../src/core/store';
+import { ROOT_ID } from '../src/core/types';
+
+let n = 0;
+const fresh = async () => {
+  const name = `t${n++}`;
+  return { name, store: await Store.load(await Database.open(name)) };
+};
+const reopen = async (name: string) => Store.load(await Database.open(name));
+
+describe('mapa', () => {
+  it('persiste, reabre e mantém desfazer/refazer', async () => {
+    const { name, store } = await fresh();
+    const a = store.run('a', (t) => t.add(ROOT_ID, { title: 'Inteligência' }));
+    store.run('b', (t) => t.add(a, { title: 'Matemática' }));
+    store.undo();
+    await store.flush();
+    const again = await reopen(name);
+    expect(again.nodes.size).toBe(2);
+    again.redo();
+    expect(again.nodes.size).toBe(3);
+    again.undo(); again.undo();
+    expect(again.nodes.size).toBe(1);
+    expect(again.canUndo).toBe(false);
+  });
+
+  it('recusa ciclos, exclui ramo com ligações e desfaz tudo', async () => {
+    const { store } = await fresh();
+    const [a, b, c] = store.run('x', (t) => {
+      const a = t.add(ROOT_ID, { title: 'A' });
+      const b = t.add(a, { title: 'B' });
+      const c = t.add(ROOT_ID, { title: 'C' });
+      t.connect(b, c, 'prerequisito');
+      return [a, b, c] as const;
+    });
+    expect(() => store.run('ciclo', (t) => t.move(a, b))).toThrow();
+    store.run('del', (t) => t.remove(a));
+    expect(store.nodes.size).toBe(2);
+    expect(store.edges.size).toBe(0);
+    store.undo();
+    expect(store.nodes.size).toBe(4);
+    expect(store.edgesOf(c)).toHaveLength(1);
+    expect(store.path(b).map((x) => x.title)).toEqual(['EU', 'A', 'B']);
+  });
+
+  it('transação que falha não deixa resto', async () => {
+    const { store } = await fresh();
+    expect(() => store.run('x', (t) => { t.add(ROOT_ID, { title: 'ok' }); t.add('nada', { title: 'z' }); })).toThrow();
+    expect(store.nodes.size).toBe(1);
+  });
+
+  it('busca ignora acentos', async () => {
+    const { store } = await fresh();
+    store.run('x', (t) => t.add(ROOT_ID, { title: 'Álgebra', explanation: 'equações' }));
+    expect(store.search('algebra')[0]?.title).toBe('Álgebra');
+    expect(store.search('equacoes')).toHaveLength(1);
+  });
+
+  it('importação nunca apaga nem sobrescreve', async () => {
+    const { store } = await fresh();
+    store.run('x', (t) => t.add(ROOT_ID, { title: 'Corpo', notes: 'minhas' }));
+    const file = JSON.parse(JSON.stringify(exportBackup(store)));
+    file.nodes[1].notes = 'outras';
+    file.nodes[1].definition = 'def';
+    file.nodes.push({ id: 'z', parentId: file.nodes[1].id, title: 'Sono' });
+    const r = importBackup(store, file);
+    expect(r.added).toBe(1);
+    const corpo = store.children(ROOT_ID)[0]!;
+    expect(corpo.notes).toBe('minhas');
+    expect(corpo.definition).toBe('def');
+    expect(() => importBackup(store, { a: 1 })).toThrow();
+  });
+
+  it('cena é limitada mesmo com 20 mil nós', async () => {
+    const { store } = await fresh();
+    store.run('x', (t) => {
+      for (let i = 0; i < 200; i++) {
+        const p = t.add(ROOT_ID, { title: `área ${i}` });
+        for (let j = 0; j < 100; j++) t.add(p, { title: `n ${i}.${j}` });
+      }
+    });
+    const t0 = performance.now();
+    const scene = buildScene(store, ROOT_ID);
+    expect(performance.now() - t0).toBeLessThan(500);
+    expect(scene.items.size).toBeLessThanOrEqual(1 + MAX_CHILDREN * 8);
+  });
+});

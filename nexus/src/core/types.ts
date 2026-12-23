@@ -1,0 +1,54 @@
+export const ROOT_ID = 'root';
+
+export type Status = 'novo' | 'estudando' | 'revisar' | 'dominado';
+export type EdgeKind = 'relacionado' | 'prerequisito' | 'aplicacao' | 'complementa';
+
+/** Textos longos ficam no nó; o canvas só mostra o título. */
+export interface NodeContent {
+  description: string;
+  definition: string;
+  explanation: string;
+  examples: string[];
+  applications: string[];
+  prerequisites: string[];
+  references: string[];
+  notes: string;
+}
+
+export interface MapNode extends NodeContent {
+  id: string;
+  /** null apenas na raiz EU */
+  parentId: string | null;
+  title: string;
+  /** posição manual relativa ao pai; ausente = layout radial automático */
+  pos?: { x: number; y: number };
+  collapsed: boolean;
+  /** 0 a 5 */
+  mastery: number;
+  status: Status;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface Edge {
+  id: string;
+  from: string;
+  to: string;
+  kind: EdgeKind;
+  label: string;
+}
+
+export interface Change<T> { before: T | null; after: T | null }
+
+export interface HistoryEntry {
+  seq: number;
+  label: string;
+  at: number;
+  nodes: Change<MapNode>[];
+  edges: Change<Edge>[];
+}
+
+export const emptyContent = (): NodeContent => ({
+  description: '', definition: '', explanation: '', examples: [],
+  applications: [], prerequisites: [], references: [], notes: '',
+});

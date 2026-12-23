@@ -1,0 +1,75 @@
+import { describe, expect, it } from 'vitest';
+import { toScreen, toWorld } from '../src/canvas/camera';
+import { wrapLabel } from '../src/canvas/draw';
+import { fitCamera, hitTest, INSETS, MAX_ZOOM, MIN_HIT, pinch, zoomAt } from '../src/canvas/view';
+
+const size = { width: 360, height: 740 };
+const cam = { x: 10, y: -20, zoom: 0.5 };
+
+describe('toque', () => {
+  const nodes: Array<[string, { x: number; y: number; r: number }]> = [['a', { x: 0, y: 0, r: 16 }], ['b', { x: 100, y: 0, r: 16 }]];
+  it('tem área mínima e escolhe o mais próximo', () => {
+    const p = toScreen(cam, size, 0, 0);
+    expect(hitTest(nodes, cam, size, p.x - MIN_HIT + 1, p.y)).toBe('a');
+    expect(hitTest(nodes, cam, size, p.x - MIN_HIT - 1, p.y)).toBeNull();
+    // entre os dois (50px de distância na tela), mais perto de b
+    expect(hitTest(nodes, cam, size, p.x + 30, p.y)).toBe('b');
+  });
+});
+
+describe('pinça', () => {
+  it('mantém o ponto sob o meio dos dedos', () => {
+    const before = { x: 100, y: 200 };
+    const after = { x: 130, y: 180 };
+    const world = toWorld(cam, size, before.x, before.y);
+    const next = pinch(cam, size, before, after, 1.7);
+    const s = toScreen(next, size, world.x, world.y);
+    expect(s.x).toBeCloseTo(after.x);
+    expect(s.y).toBeCloseTo(after.y);
+    expect(next.zoom).toBeCloseTo(0.85);
+  });
+  it('respeita o limite sem deslizar', () => {
+    const world = toWorld(cam, size, 50, 60);
+    const next = zoomAt(cam, size, 50, 60, 1000);
+    expect(next.zoom).toBe(MAX_ZOOM);
+    expect(toScreen(next, size, world.x, world.y).x).toBeCloseTo(50);
+  });
+});
+
+describe('enquadramento', () => {
+  const nodes = [{ x: 0, y: 0, r: 46 }, { x: 290, y: 0, r: 34 }, { x: -150, y: 400, r: 34 }, { x: 0, y: -330, r: 16 }];
+  const inside = (c: ReturnType<typeof fitCamera>) => {
+    for (const n of nodes) {
+      const p = toScreen(c, size, n.x, n.y);
+      const r = n.r * c.zoom;
+      expect(p.x - r).toBeGreaterThanOrEqual(0);
+      expect(p.x + r).toBeLessThanOrEqual(size.width);
+      expect(p.y - r).toBeGreaterThanOrEqual(INSETS.top);
+      expect(p.y + r).toBeLessThanOrEqual(size.height - INSETS.bottom);
+    }
+  };
+  it('cabe tudo na área livre de um 360x740', () => inside(fitCamera(nodes, size)));
+  it('centra o foco na área livre', () => {
+    const c = fitCamera(nodes, size, { around: { x: 0, y: 0 } });
+    inside(c);
+    const p = toScreen(c, size, 0, 0);
+    expect(p.x).toBeCloseTo(180);
+    expect(p.y).toBeCloseTo((INSETS.top + size.height - INSETS.bottom) / 2);
+  });
+});
+
+describe('rótulos', () => {
+  const m = (s: string) => s.length * 10;
+  it('quebra em linhas', () => expect(wrapLabel('Equações do segundo grau', 100, 3, m)).toEqual(['Equações', 'do segundo', 'grau']));
+  it('corta com reticências', () => {
+    const out = wrapLabel('um dois tres quatro cinco seis sete', 80, 2, m);
+    expect(out).toHaveLength(2);
+    expect(out[1]!.endsWith('…')).toBe(true);
+    expect(out.every((l) => m(l) <= 80)).toBe(true);
+  });
+  it('parte palavra enorme', () => {
+    const out = wrapLabel('a'.repeat(50), 80, 3, m);
+    expect(out).toHaveLength(3);
+    expect(out.every((l) => m(l) <= 80)).toBe(true);
+  });
+});

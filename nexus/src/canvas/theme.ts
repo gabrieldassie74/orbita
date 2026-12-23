@@ -1,0 +1,23 @@
+/** Cores e fonte do canvas. Espelham os tokens de src/ui/styles.css (ver docs/DESIGN.md). */
+export const theme = {
+  bg: '#0b0d10',
+  grid: '#1a1f26',
+  edge: '#56647a',
+  edgeStrong: '#6b9dff',
+  crossRelated: '#8b96a8',
+  crossPrereq: '#e0a84e',
+  crossApply: '#48c2a2',
+  crossComplement: '#ab94f5',
+  nodeFill: '#161a21',
+  nodeStroke: '#5a6678',
+  focusFill: '#14264a',
+  focusStroke: '#6b9dff',
+  rootFill: '#1d4ed8',
+  text: '#eef1f6',
+  textDim: '#9aa5b5',
+  accent: '#6b9dff',
+  badgeBg: '#262d38',
+  badgeText: '#d5dbe5',
+  font: 'system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif',
+  status: { novo: '#8b96a8', estudando: '#6b9dff', revisar: '#e0a84e', dominado: '#48c2a2' },
+};
