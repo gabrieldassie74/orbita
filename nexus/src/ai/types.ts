@@ -8,6 +8,8 @@ export interface ItemContent {
 export interface ProposalItem extends ItemContent {
   ref: string; parent: string; title: string;
   selected: boolean; detailed: boolean;
+  /** preenchido quando é um assunto que já existe: aprovar só completa campos vazios */
+  existingId?: string;
 }
 export interface ProposalLink { from: string; to: string; kind: EdgeKind; label: string }
 

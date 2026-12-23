@@ -1,6 +1,6 @@
 /** Estado e regras do painel de IA, sem DOM: a geração continua mesmo com o painel fechado. */
 import { claudeAsk, errorMessage, MODELS, type AiConfig, type Ask } from '../ai/client';
-import { applyJob, newJob, runJob } from '../ai/engine';
+import { applyJob, newJob, orphaned, runJob } from '../ai/engine';
 import type { Attachment, Job, Progress, ProposalItem, ProposalLink } from '../ai/types';
 import type { Database } from '../core/db';
 import type { Store } from '../core/store';
@@ -164,6 +164,8 @@ export class AiController {
     const job = this.job;
     if (!job || this.running) return null;
     if (!this.store.nodes.has(job.targetId)) throw new Error('O ramo de destino foi excluído. Descarte esta geração.');
+    const lost = orphaned(this.store, job);
+    if (lost.length) throw new Error(`O destino de "${lost[0]}"${lost.length > 1 ? ` e mais ${lost.length - 1}` : ''} foi excluído. Desmarque ou desfaça a exclusão.`);
     let changed = false;
     const off = this.store.subscribe(() => { changed = true; });
     let added = 0;

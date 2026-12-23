@@ -84,6 +84,7 @@ export function openNodeSheet(app: App, id: string, startConnect: (fromId: strin
   let closing = false;
   let childOpen = 0;
   let after: (() => void) | undefined;
+  let pause: ReturnType<typeof setTimeout> | undefined;
   const fields: Array<{ key: FieldKey; input: HTMLInputElement | HTMLTextAreaElement; base: string }> = [];
 
   const toText = (n: MapNode, key: FieldKey): string => {
@@ -118,6 +119,7 @@ export function openNodeSheet(app: App, id: string, startConnect: (fromId: strin
     tall: true,
     onClose: () => {
       closing = true;
+      clearTimeout(pause);
       commit();
       unsubscribe();
       document.removeEventListener('visibilitychange', onHidden);
@@ -254,6 +256,11 @@ export function openNodeSheet(app: App, id: string, startConnect: (fromId: strin
       fields.push({ key, input, base: input.value });
       input.addEventListener('change', commit);
       input.addEventListener('blur', commit);
+      // grava também na pausa da digitação: o app pode ser encerrado sem 'blur'
+      input.addEventListener('input', () => {
+        clearTimeout(pause);
+        pause = setTimeout(() => { if (key !== 'title' || input.value.trim()) commit(); }, 1200);
+      });
       return h('label', { class: 'field' }, h('span', {}, label), input);
     };
     return h('div', { class: 'stack' },

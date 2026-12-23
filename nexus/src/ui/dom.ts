@@ -15,7 +15,7 @@ export function h<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Attrs = 
   return el;
 }
 
-interface Open { el: HTMLElement; onClose?: () => void }
+interface Open { el: HTMLElement; onClose?: () => void; closing?: boolean }
 const stack: Open[] = [];
 
 /**
@@ -24,7 +24,13 @@ const stack: Open[] = [];
  */
 export function sheet(title: string, opts: { onClose?: () => void; tall?: boolean } = {}) {
   const body = h('div', { class: 'sheet-body' });
-  const close = () => { if (stack.some((s) => s.el === el)) history.back(); };
+  // history.back() é assíncrono: um segundo toque não pode voltar duas entradas
+  const close = () => {
+    const open = stack.find((s) => s.el === el);
+    if (!open || open.closing) return;
+    open.closing = true;
+    history.back();
+  };
   const el = h('div', { class: 'sheet-wrap', onclick: (e: Event) => { if (e.target === el) close(); } },
     h('section', { class: opts.tall ? 'sheet tall' : 'sheet', role: 'dialog', 'aria-label': title },
       h('header', { class: 'sheet-head' },

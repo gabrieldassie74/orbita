@@ -224,10 +224,11 @@ export function openAiPanel(app: App, targetId: string): void {
           toggle.setAttribute('aria-expanded', String(!sub.hidden));
         },
       }, children.length ? (collapsed.has(item.ref) ? '▸' : '▾') : '·');
-      const name = h('span', { class: 'title' }, item.title);
+      const mark = item.existingId ? ' (completar)' : '';
+      const name = h('span', { class: 'title' }, item.title + mark);
       const note = h('span', { class: 'sub muted' });
       const describe = () => {
-        name.textContent = item.title;
+        name.textContent = item.title + mark;
         const under = refs.has(item.parent) ? '' : `em ${titleOf(item.parent)}`;
         const missing = job.phase !== 'pronto' && !item.detailed && !hasContent(item) ? 'sem conteúdo' : '';
         note.textContent = [under, missing].filter(Boolean).join(' · ');
@@ -282,6 +283,7 @@ export function openAiPanel(app: App, targetId: string): void {
       const el = rows > 1 ? h('textarea', { rows }) : h('input', { type: 'text' });
       el.value = value;
       el.addEventListener('input', () => set(el.value));
+      el.addEventListener('change', () => safely(ai.persist()));
       return h('label', { class: 'field' }, h('span', {}, label), el);
     };
     const text = (label: string, key: 'description' | 'definition' | 'explanation', rows: number) =>
@@ -297,7 +299,7 @@ export function openAiPanel(app: App, targetId: string): void {
       });
     box.body.append(h('div', { class: 'stack' },
       h('p', { class: 'muted' }, 'As alterações valem ao digitar.'),
-      field('Título', item.title, 1, (v) => { if (v.trim()) item.title = v.trim(); }),
+      field('Título', item.title, 1, (v) => { if (v.trim() && !item.existingId) item.title = v.trim(); }),
       text('Descrição', 'description', 2),
       text('Definição', 'definition', 3),
       text('Explicação', 'explanation', 8),

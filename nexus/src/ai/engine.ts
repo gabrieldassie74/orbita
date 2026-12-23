@@ -15,6 +15,7 @@ const many = (properties: Record<string, unknown>) => ({ type: 'array', items: o
 
 const OUTLINE_SCHEMA = obj({
   summary: S,
+  deepen: A,
   nodes: many({ ref: S, parent: S, title: S, description: S }),
   links: many({ from: S, to: S, kind: { type: 'string', enum: ['relacionado', 'prerequisito', 'aplicacao', 'complementa'] }, label: S }),
 });
@@ -47,7 +48,7 @@ export function newJob(targetId: string, command: string, source: string | null 
   return { id: uid(), targetId, command, source, phase: 'estrutura', summary: '', items: [], links: [], ids: {}, createdAt: Date.now() };
 }
 
-interface Outline { summary: string; nodes: Array<{ ref: string; parent: string; title: string; description: string }>; links: Job['links'] }
+interface Outline { summary: string; deepen?: string[]; nodes: Array<{ ref: string; parent: string; title: string; description: string }>; links: Job['links'] }
 
 async function buildOutline(store: Store, job: Job, ask: Ask, opts: RunOptions) {
   const ids: Record<string, string> = {};
@@ -62,8 +63,8 @@ async function buildOutline(store: Store, job: Job, ask: Ask, opts: RunOptions) 
     prompt: `Ramo selecionado: ${path} (ref x0)\n<mapa>\n${map}\n</mapa>\n\n` +
       (attachment ? `Extraia os conhecimentos relevantes do documento anexo e sugira onde cada um entra no mapa. ` : '') +
       `Comando do usuário: ${job.command}\n\n` +
-      `Devolva só os NÓS NOVOS (no máximo ${MAX_ITEMS}). Cada um com ref próprio (n1, n2, …) e parent igual a um ref existente (x…) ou a um ref novo declarado antes. ` +
-      `description: uma frase. links: relações cruzadas úteis (pré-requisitos, aplicações) entre quaisquer refs; em "prerequisito", from é o pré-requisito de to. Se nada faltar, devolva nodes vazio e explique em summary.`,
+      `Em nodes, devolva só os NÓS NOVOS (no máximo ${MAX_ITEMS}). Em deepen, liste os refs x existentes marcados [raso] que devem receber conteúdo, somente se o comando pedir aprofundar, completar ou desenvolver (senão, vazio). Cada um com ref próprio (n1, n2, …) e parent igual a um ref existente (x…) ou a um ref novo declarado antes. ` +
+      `description: uma frase. links: relações cruzadas úteis (pré-requisitos, aplicações) entre quaisquer refs; em "prerequisito", from é o pré-requisito de to. Se não houver o que fazer, devolva nodes e deepen vazios e explique em summary.`,
   })) as Outline;
 
   const valid = new Set(Object.keys(ids));
@@ -85,6 +86,12 @@ async function buildOutline(store: Store, job: Job, ask: Ask, opts: RunOptions) 
     taken.set(key, n.ref);
     valid.add(n.ref);
     items.push({ ref: n.ref, parent, title, description: n.description, definition: '', explanation: '', examples: [], applications: [], prerequisites: [], references: [], selected: true, detailed: false });
+  }
+  for (const ref of new Set(out.deepen ?? [])) {
+    const node = store.nodes.get(ids[ref] ?? '');
+    if (!node || (node.definition && node.explanation) || items.length >= MAX_ITEMS) continue;
+    const parent = Object.keys(ids).find((k) => ids[k] === node.parentId) ?? '';
+    items.push({ ref, parent, existingId: node.id, title: node.title, description: node.description, definition: '', explanation: '', examples: [], applications: [], prerequisites: [], references: [], selected: true, detailed: false });
   }
   job.ids = ids;
   job.items = items;
@@ -139,26 +146,51 @@ export async function runJob(store: Store, job: Job, ask: Ask, opts: RunOptions 
 export function setSelected(job: Job, ref: string, selected: boolean) {
   const item = job.items.find((i) => i.ref === ref);
   if (!item) return;
+  // completar um assunto existente não arrasta as sugestões novas ao redor
+  if (item.existingId) { item.selected = selected; return; }
   const down = new Set([ref]);
   for (const i of job.items) if (down.has(i.parent)) down.add(i.ref);
   for (const i of job.items) if (down.has(i.ref)) i.selected = selected;
   if (selected) {
-    for (let p = job.items.find((i) => i.ref === item.parent); p; p = job.items.find((i) => i.ref === p!.parent)) p.selected = true;
+    for (let p = job.items.find((i) => i.ref === item.parent); p && !p.existingId; p = job.items.find((i) => i.ref === p!.parent)) p.selected = true;
   }
+}
+
+/** Itens marcados cujo destino no mapa foi excluído depois da geração. */
+export function orphaned(store: Store, job: Job): string[] {
+  const byRef = new Map(job.items.map((i) => [i.ref, i]));
+  return job.items.filter((item) => {
+    if (!item.selected) return false;
+    let top = item;
+    while (byRef.has(top.parent)) top = byRef.get(top.parent)!;
+    return !store.nodes.has(job.ids[top.parent] ?? '');
+  }).map((i) => i.title);
 }
 
 /** Insere só o que foi aprovado, numa única transação (um "desfazer" remove tudo). */
 export function applyJob(store: Store, job: Job): number {
   let count = 0;
+  const now = Date.now();
   store.run(`IA: ${job.command.slice(0, 60)}`, (tx) => {
     const real = new Map<string, string>(Object.entries(job.ids).filter(([, id]) => store.nodes.has(id)));
     for (const item of job.items) {
+      if (item.existingId) {
+        const node = store.nodes.get(item.existingId);
+        if (!item.selected || !node) continue;
+        const patch: Partial<ItemContent> = {};
+        for (const k of ['description', 'definition', 'explanation', 'examples', 'applications', 'prerequisites', 'references'] as const) {
+          if (!node[k].length && item[k].length) Object.assign(patch, { [k]: item[k] });
+        }
+        if (Object.keys(patch).length) { tx.update(node.id, patch); count++; }
+        continue;
+      }
       const parent = real.get(item.parent);
       if (!item.selected || !parent || !item.title.trim()) continue;
       const existing = store.children(parent).find((c) => normalize(c.title) === normalize(item.title));
       if (existing) { real.set(item.ref, existing.id); continue; }
       const { ref, parent: _p, title, selected: _s, detailed: _d, ...content } = item;
-      real.set(ref, tx.add(parent, { title, ...content }));
+      // createdAt crescente mantém a ordem proposta (básico -> avançado)
+      real.set(ref, tx.add(parent, { title, ...content, createdAt: now + count }));
       count++;
     }
     for (const l of job.links) {

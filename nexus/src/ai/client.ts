@@ -59,7 +59,9 @@ export function errorMessage(e: unknown): string {
   if (e instanceof Anthropic.PermissionDeniedError) return 'Sua chave não tem acesso a este modelo.';
   if (e instanceof Anthropic.RateLimitError) return 'Limite de uso atingido. Aguarde um pouco e continue.';
   if (e instanceof Anthropic.APIConnectionError) return 'Sem conexão com a API. Você pode continuar depois.';
-  if (e instanceof Anthropic.APIError) return `A API respondeu com erro ${e.status ?? ''}. Tente novamente.`;
+  if (e instanceof Anthropic.APIError && e.status === 400) return 'A API recusou o pedido (erro 400). Se anexou um arquivo, ele pode ser grande demais ou estar protegido.';
+  if (e instanceof Anthropic.APIError && !e.status) return 'A API interrompeu a resposta. Aguarde um pouco e continue.';
+  if (e instanceof Anthropic.APIError) return `A API respondeu com erro ${e.status}. Tente novamente.`;
   if (e instanceof SyntaxError) return 'A resposta da IA veio inválida. Tente novamente.';
   return e instanceof Error ? e.message : 'Erro inesperado.';
 }

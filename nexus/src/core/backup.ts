@@ -25,10 +25,19 @@ export function importBackup(store: Store, raw: unknown): { added: number; merge
   const byParent = new Map<string, MapNode[]>();
   for (const n of incoming) {
     const key = n.id === ROOT_ID ? '' : typeof n.parentId === 'string' ? n.parentId : ROOT_ID;
-    byParent.set(key, [...(byParent.get(key) ?? []), n]);
+    const siblings = byParent.get(key);
+    if (siblings) siblings.push(n); else byParent.set(key, [n]);
   }
   const map = new Map<string, string>([[ROOT_ID, ROOT_ID]]);
   let added = 0, merged = 0;
+  const now = Date.now();
+  // títulos já presentes sob cada pai (evita reordenar os irmãos a cada item)
+  const titles = new Map<string, Map<string, string>>();
+  const titlesOf = (parent: string) => {
+    let t = titles.get(parent);
+    if (!t) titles.set(parent, (t = new Map(store.children(parent).map((c) => [normalize(c.title), c.id]))));
+    return t;
+  };
   store.run('Importar backup', (tx) => {
     const queue = [ROOT_ID];
     for (let i = 0; i < queue.length; i++) {
@@ -39,7 +48,8 @@ export function importBackup(store: Store, raw: unknown): { added: number; merge
         const content = emptyContent();
         for (const k of ['description', 'definition', 'explanation', 'notes'] as const) content[k] = str(n[k]);
         for (const k of ['examples', 'applications', 'prerequisites', 'references'] as const) content[k] = list(n[k]);
-        const existing = store.nodes.get(n.id) ?? store.children(parent).find((c) => normalize(c.title) === normalize(n.title));
+        const title = normalize(n.title);
+        const existing = store.nodes.get(n.id) ?? store.nodes.get(titlesOf(parent).get(title) ?? '');
         if (existing) {
           const patch: Partial<MapNode> = {};
           for (const k of Object.keys(content) as Array<keyof typeof content>) {
@@ -50,8 +60,12 @@ export function importBackup(store: Store, raw: unknown): { added: number; merge
           merged++;
         } else {
           const pos = n.pos && Number.isFinite(n.pos.x) && Number.isFinite(n.pos.y) ? { pos: { x: n.pos.x, y: n.pos.y } } : {};
+          const id = uid();
+          titlesOf(parent).set(title, id);
           map.set(n.id, tx.add(parent, {
-            ...content, ...pos, id: uid(), title: str(n.title),
+            ...content, ...pos, id, title: str(n.title),
+            // mantém a ordem original entre irmãos
+            createdAt: Number.isFinite(n.createdAt) ? n.createdAt : now + i,
             collapsed: !!n.collapsed, mastery: Math.min(5, Math.max(0, Math.round(Number(n.mastery) || 0))),
             status: STATUSES.includes(n.status) ? n.status : 'novo',
           }));
