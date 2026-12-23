@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/../../../nexus"
+export ANDROID_HOME="${ANDROID_HOME:-/opt/android-sdk}" JAVA_HOME="${JAVA_HOME:-/usr/lib/jvm/java-21-openjdk-amd64}"
+tmp="$(mktemp -d)"
+if [ ! -d "$ANDROID_HOME/platforms/android-37.0" ]; then
+  curl -sSfL -o "$tmp/ct.zip" https://dl.google.com/android/repository/commandlinetools-linux-17093898_latest.zip
+  unzip -qo "$tmp/ct.zip" -d "$tmp"
+  mkdir -p "$ANDROID_HOME/cmdline-tools"
+  [ -d "$ANDROID_HOME/cmdline-tools/latest" ] || mv "$tmp/cmdline-tools" "$ANDROID_HOME/cmdline-tools/latest"
+  proxy=()
+  if [ -n "${HTTPS_PROXY:-}" ]; then
+    hp="${HTTPS_PROXY#*://}"; hp="${hp%/}"
+    proxy=(--proxy=http "--proxy_host=${hp%:*}" "--proxy_port=${hp##*:}")
+  fi
+  sdk="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+  yes | "$sdk" "${proxy[@]}" --licenses >/dev/null 2>&1 || true
+  "$sdk" "${proxy[@]}" platform-tools "platforms;android-37.0" "build-tools;37.0.0" >/dev/null
+fi
+[ -d node_modules ] || npm ci
+npm run build
+# o Capacitor CLI exige Node 24+
+PATH="/opt/node24/bin:$PATH" npx cap sync android
+# espelho oficial do Maven Central no Google: evita o erro 429
+cat > "$tmp/mirror.gradle" <<'G'
+def mirror = 'https://maven-central.storage-download.googleapis.com/maven2/'
+def fix = { repos -> repos.configureEach { r -> if (r instanceof MavenArtifactRepository && r.url.toString().startsWith('https://repo.maven.apache.org')) r.url = uri(mirror) } }
+beforeSettings { s -> fix(s.pluginManagement.repositories) }
+allprojects { fix(buildscript.repositories); fix(repositories) }
+G
+(cd android && ./gradlew --no-daemon -q -I "$tmp/mirror.gradle" assembleRelease)
+apk="$PWD/android/app/build/outputs/apk/release/app-release-unsigned.apk"
+if [ -z "${KEYSTORE:-}" ]; then echo "Compilado sem assinatura: $apk"; exit 0; fi
+: "${PW:?defina PW com a senha da chave}"
+export PW
+tools="$ANDROID_HOME/build-tools/37.0.0"
+out="$PWD/NEXUS.apk"
+"$tools/zipalign" -f -p 4 "$apk" "$tmp/aligned.apk"
+"$tools/apksigner" sign --ks "$KEYSTORE" --ks-pass env:PW --out "$out" "$tmp/aligned.apk"
+"$tools/apksigner" verify "$out"
+echo "APK assinado: $out"
