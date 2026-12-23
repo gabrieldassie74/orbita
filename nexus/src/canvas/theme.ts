@@ -1,7 +1,7 @@
 /** Cores e fonte do canvas. Espelham os tokens de src/ui/styles.css (ver docs/DESIGN.md). */
 export const theme = {
-  bg: '#0b0d10',
-  grid: '#1a1f26',
+  bg: '#080a14',
+  grid: '#39456b',
   edge: '#56647a',
   edgeStrong: '#6b9dff',
   crossRelated: '#8b96a8',
@@ -19,5 +19,7 @@ export const theme = {
   badgeBg: '#262d38',
   badgeText: '#d5dbe5',
   font: 'system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif',
+  /** uma cor por ramificação; a família inteira herda */
+  branches: ['#5aa2ff', '#3fd6b0', '#b38cff', '#ffb454', '#ff7a9c', '#4fd1ff', '#a6e36a', '#ff8f66'],
   status: { novo: '#8b96a8', estudando: '#6b9dff', revisar: '#e0a84e', dominado: '#48c2a2' },
 };

@@ -1,5 +1,7 @@
 # NEXUS: identidade visual
 
+**2.4, "constelação"** (substitui o que abaixo disser o contrário): fundo `#080a14` com estrelas em paralaxe; uma cor por ramificação (`theme.branches`), herdada pela família; linhas curvas com luz correndo do centro; centro com brilho e dois satélites; onda no toque; barra em vidro com o botão de IA em destaque. O movimento de ambiente para após 20 s sem toque e com "reduzir movimento".
+
 Escura, sóbria e mínima. Grafite como base, azul só para foco e ação. O mapa é o protagonista; os controles flutuam e não competem com ele.
 
 ## Paleta

@@ -38,6 +38,8 @@ export const DESCEND_RATIO = 2.5;
 const LONG_PRESS = 450;
 const DURATION = 380;
 const INTRO = 1000;
+/** o ambiente para de se mexer depois deste tempo sem toque, para poupar bateria */
+const AWAKE = 20000;
 /** espera a tela de abertura do Android sair */
 const INTRO_DELAY = 250;
 /** faixas cobertas pela interface */
@@ -157,6 +159,9 @@ export class CanvasView {
   private expandedAt = 1;
   private fit: Camera | null = null;
   private labels: Labels = [];
+  private touched = performance.now();
+  private ambient: ReturnType<typeof setTimeout> | undefined;
+  private tap: { x: number; y: number; start: number } | null = null;
   private anim: { start: number; ms: number; from: Map<string, Shown> } | null = null;
   private camAnim: { start: number; from: Camera; to: Camera } | null = null;
   private frame = 0;
@@ -246,6 +251,7 @@ export class CanvasView {
     this.observer.disconnect();
     if (this.dprQuery) this.dprQuery.onchange = null;
     cancelAnimationFrame(this.frame);
+    clearTimeout(this.ambient);
     this.frame = -1;
   }
 
@@ -314,13 +320,19 @@ export class CanvasView {
     if (this.size.width) {
       const dpr = window.devicePixelRatio || 1;
       this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const moving = !this.reducedMotion() && now - this.touched < AWAKE && !document.hidden;
+      const t = this.tap ? (now - this.tap.start) / 450 : 1;
+      if (t >= 1) this.tap = null;
       this.labels = draw(this.ctx, {
+        time: moving ? now : 0, ripple: this.tap ? { x: this.tap.x, y: this.tap.y, t: Math.max(0, t) } : null,
         size: this.size, camera: this.camera, nodes: this.dimmed(this.fading()), links: this.scene.links,
         linkAlpha, focusId: this.focusId, openId: this.expanded,
         heldId: this.press && (this.press.mode === 'held' || this.press.mode === 'drag') ? this.press.id : null,
       });
     }
-    if (this.anim || this.camAnim) this.invalidate();
+    clearTimeout(this.ambient);
+    if (this.anim || this.camAnim || this.tap) this.invalidate();
+    else if (!this.reducedMotion() && now - this.touched < AWAKE) this.ambient = setTimeout(() => this.invalidate(), 33);
   }
 
   private resize() {
@@ -374,6 +386,7 @@ export class CanvasView {
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     const p = this.point(e);
     this.camAnim = null;
+    this.touched = performance.now();
     this.canvas.focus({ preventScroll: true });
     try { this.canvas.setPointerCapture(e.pointerId); } catch { /* ponteiro já solto */ }
     this.pointers.set(e.pointerId, p);
@@ -477,6 +490,7 @@ export class CanvasView {
     this.invalidate();
     if (cancelled) return;
 
+    if (press.mode === 'tap' && press.id && !this.reducedMotion()) this.tap = { ...press.start, start: performance.now() };
     if (press.mode === 'tap') {
       if (this.connectMode) this.cb.onConnectTarget(press.id);
       else if (press.id === this.focusId) this.cb.onOpen(press.id);

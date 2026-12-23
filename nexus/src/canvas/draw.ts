@@ -17,6 +17,10 @@ export interface Frame {
   openId?: string | null;
   /** nó segurado / sendo arrastado */
   heldId: string | null;
+  /** relógio das animações de ambiente; 0 quando paradas */
+  time?: number;
+  /** onda do último toque, de 0 a 1 */
+  ripple?: { x: number; y: number; t: number } | null;
 }
 
 export type Measure = (s: string) => number;
@@ -74,19 +78,57 @@ function labelLines(ctx: CanvasRenderingContext2D, text: string, width: number, 
   return lines;
 }
 
+/** cor da ramificação de cada nó: a do filho do centro de que ele descende */
+function branchColors(f: Frame): Map<string, string> {
+  const colors = new Map<string, string>();
+  let i = 0;
+  for (const [id, n] of f.nodes) if (n.item.depth === 1) colors.set(id, theme.branches[i++ % theme.branches.length]!);
+  for (const depth of [2, 3]) {
+    for (const [id, n] of f.nodes) if (n.item.depth === depth) colors.set(id, colors.get(n.item.node.parentId!) ?? theme.accent);
+  }
+  return colors;
+}
+
+const glows = new Map<string, HTMLCanvasElement>();
+/** brilho desenhado uma vez por cor e reaproveitado: gradiente por nó a cada quadro pesaria */
+function glow(color: string): HTMLCanvasElement {
+  let c = glows.get(color);
+  if (!c) {
+    c = document.createElement('canvas');
+    c.width = c.height = 64;
+    const g = c.getContext('2d')!;
+    const fill = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    fill.addColorStop(0, `${color}88`);
+    fill.addColorStop(0.45, `${color}2e`);
+    fill.addColorStop(1, `${color}00`);
+    g.fillStyle = fill;
+    g.fillRect(0, 0, 64, 64);
+    glows.set(color, c);
+  }
+  return c;
+}
+const halo = (ctx: CanvasRenderingContext2D, color: string, x: number, y: number, r: number) =>
+  ctx.drawImage(glow(color), x - r, y - r, r * 2, r * 2);
+
+/** ponto de controle de uma curva leve entre dois nós */
+const bend = (a: { x: number; y: number }, b: { x: number; y: number }) =>
+  ({ x: (a.x + b.x) / 2 - (b.y - a.y) * 0.07, y: (a.y + b.y) / 2 + (b.x - a.x) * 0.07 });
+
 export function draw(ctx: CanvasRenderingContext2D, f: Frame): Labels {
   const { size, camera } = f;
   ctx.globalAlpha = 1;
   ctx.fillStyle = theme.bg;
   ctx.fillRect(0, 0, size.width, size.height);
-  drawGrid(ctx, f);
+  drawStars(ctx, f);
 
   const pts = new Map<string, { x: number; y: number; r: number; alpha: number }>();
   for (const [id, n] of f.nodes) {
     const p = toScreen(camera, size, n.x, n.y);
     pts.set(id, { x: p.x, y: p.y, r: Math.max(4, n.r * camera.zoom), alpha: n.alpha });
   }
+  const colors = branchColors(f);
 
+  const sparks: Array<{ a: { x: number; y: number }; c: { x: number; y: number }; b: { x: number; y: number }; color: string; alpha: number; seed: number }> = [];
   for (const link of f.links) {
     const a = pts.get(link.from);
     const b = pts.get(link.to);
@@ -95,15 +137,33 @@ export function draw(ctx: CanvasRenderingContext2D, f: Frame): Labels {
         (a.y < 0 && b.y < 0) || (a.y > size.height && b.y > size.height)) continue;
     ctx.globalAlpha = Math.min(a.alpha, b.alpha, f.linkAlpha);
     if (link.kind === 'arvore') {
-      ctx.strokeStyle = link.from === f.focusId || link.to === f.focusId ? theme.edgeStrong : theme.edge;
-      ctx.lineWidth = 1.5;
+      const trunk = link.from === f.focusId;
+      const color = colors.get(link.to) ?? theme.edge;
+      const c = bend(a, b);
+      ctx.strokeStyle = color;
+      ctx.lineWidth = trunk ? 2.6 : 1.5;
+      if (!trunk) ctx.globalAlpha *= 0.7;
       ctx.beginPath();
       ctx.moveTo(a.x, a.y);
-      ctx.lineTo(b.x, b.y);
+      ctx.quadraticCurveTo(c.x, c.y, b.x, b.y);
       ctx.stroke();
+      if (trunk && f.time) sparks.push({ a, c, b, color, alpha: Math.min(a.alpha, b.alpha), seed: sparks.length * 0.37 });
     } else {
       drawCross(ctx, a, b, link.kind);
     }
+  }
+
+  // luz correndo do centro para as ramificações
+  for (const s of sparks) {
+    const t = (f.time! / 2600 + s.seed) % 1;
+    const u = 1 - t;
+    const x = u * u * s.a.x + 2 * u * t * s.c.x + t * t * s.b.x;
+    const y = u * u * s.a.y + 2 * u * t * s.c.y + t * t * s.b.y;
+    ctx.globalAlpha = s.alpha * Math.sin(Math.PI * t);
+    halo(ctx, s.color, x, y, 9);
+    ctx.fillStyle = '#ffffff';
+    circle(ctx, x, y, 1.6);
+    ctx.fill();
   }
 
   // foco por último, para ficar por cima
@@ -113,7 +173,14 @@ export function draw(ctx: CanvasRenderingContext2D, f: Frame): Labels {
     const p = pts.get(id)!;
     const margin = p.r + 90;
     if (p.x < -margin || p.x > size.width + margin || p.y < -margin || p.y > size.height + margin) continue;
-    drawNode(ctx, f, id, n, p.x, p.y, p.r);
+    drawNode(ctx, f, id, n, p.x, p.y, p.r, colors.get(id));
+  }
+  if (f.ripple) {
+    ctx.globalAlpha = 1 - f.ripple.t;
+    ctx.strokeStyle = theme.accent;
+    ctx.lineWidth = 2;
+    circle(ctx, f.ripple.x, f.ripple.y, 8 + f.ripple.t * 46);
+    ctx.stroke();
   }
   const labels = drawLabels(ctx, f, pts);
   ctx.globalAlpha = 1;
@@ -195,13 +262,17 @@ function drawLabels(ctx: CanvasRenderingContext2D, f: Frame, pts: Map<string, { 
   return drawn;
 }
 
-function drawGrid(ctx: CanvasRenderingContext2D, { size, camera }: Frame) {
-  let step = 80 * camera.zoom;
-  while (step < 36) step *= 2;
-  const o = toScreen(camera, size, 0, 0);
-  ctx.fillStyle = theme.grid;
-  for (let x = ((o.x % step) + step) % step; x < size.width; x += step) {
-    for (let y = ((o.y % step) + step) % step; y < size.height; y += step) ctx.fillRect(x - 1, y - 1, 2, 2);
+/** céu fixo com paralaxe: cada camada acompanha o mapa numa fração do movimento */
+function drawStars(ctx: CanvasRenderingContext2D, { size, camera, time = 0 }: Frame) {
+  for (const [depth, count, dot] of [[0.06, 46, 1], [0.14, 28, 1.6]] as const) {
+    ctx.fillStyle = theme.grid;
+    for (let i = 0; i < count; i++) {
+      const wrap = (v: number, m: number) => ((v % m) + m) % m;
+      const x = wrap(i * 137.508 + depth * 900 - camera.x * camera.zoom * depth, size.width);
+      const y = wrap(i * 263.31 + i * i * 7.7 - camera.y * camera.zoom * depth, size.height);
+      ctx.globalAlpha = 0.55 + 0.45 * Math.sin(time / 900 + i * 2.4);
+      ctx.fillRect(x, y, dot, dot);
+    }
   }
 }
 
@@ -238,31 +309,70 @@ function circle(ctx: CanvasRenderingContext2D, x: number, y: number, r: number) 
   ctx.arc(x, y, r, 0, Math.PI * 2);
 }
 
-function drawNode(ctx: CanvasRenderingContext2D, f: Frame, id: string, n: Shown, x: number, y: number, r: number) {
+function drawNode(ctx: CanvasRenderingContext2D, f: Frame, id: string, n: Shown, x: number, y: number, r: number, color = theme.accent) {
   const { node, hidden } = n.item;
   const zoom = f.camera.zoom;
   const isFocus = id === f.focusId;
   ctx.globalAlpha = n.alpha;
 
-  ctx.fillStyle = isFocus ? theme.focusFill : node.parentId === null ? theme.rootFill : theme.nodeFill;
+  const main = isFocus || node.parentId === null;
+  const tint = main ? theme.accent : n.item.depth < 0 ? theme.nodeStroke : color;
+  // brilho em volta do centro e das filhas; netas ficam limpas
+  if (main) halo(ctx, theme.accent, x, y, r * (2.4 + 0.15 * Math.sin((f.time ?? 0) / 700)));
+  else if (n.item.depth === 1 || id === f.openId) halo(ctx, tint, x, y, r * 2);
+  ctx.fillStyle = main ? theme.rootFill : theme.nodeFill;
   circle(ctx, x, y, r);
   ctx.fill();
-  ctx.lineWidth = isFocus || id === f.heldId ? 3 : 1.5;
-  ctx.strokeStyle = id === f.heldId ? theme.accent : isFocus ? theme.focusStroke : theme.nodeStroke;
+  if (!main) {
+    const a = ctx.globalAlpha;
+    ctx.globalAlpha = a * 0.22;
+    ctx.fillStyle = tint;
+    ctx.fill();
+    ctx.globalAlpha = a;
+  }
+  ctx.lineWidth = isFocus || id === f.heldId ? 3 : 2;
+  ctx.strokeStyle = id === f.heldId ? '#ffffff' : main ? theme.focusStroke : tint;
   ctx.stroke();
+  // reflexo no alto: dá volume sem gradiente
+  if (r >= 9) {
+    ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(x, y, r * 0.68, Math.PI * 1.1, Math.PI * 1.55);
+    ctx.stroke();
+  }
+  if (isFocus) {
+    // dois satélites girando em torno do centro
+    const turn = (f.time ?? 0) / 3200;
+    ctx.strokeStyle = 'rgba(107,157,255,0.35)';
+    ctx.lineWidth = 1;
+    circle(ctx, x, y, r + 11);
+    ctx.stroke();
+    ctx.fillStyle = theme.text;
+    for (const a of [turn, turn + Math.PI]) {
+      circle(ctx, x + Math.cos(a) * (r + 11), y + Math.sin(a) * (r + 11), 2.2);
+      ctx.fill();
+    }
+  } else if (n.item.depth === 1 && r >= 14) {
+    ctx.fillStyle = theme.text;
+    ctx.font = font(Math.round(Math.min(22, r * 0.85)), 700);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText([...node.title.trim()][0]?.toUpperCase() ?? '', x, y + 1);
+  }
 
   // anel: cor = status, arco = domínio (0 a 5)
   const ring = r + 4;
-  const color = theme.status[node.status];
+  const status = theme.status[node.status];
   ctx.lineWidth = Math.max(1.5, Math.min(3, 3 * zoom));
-  ctx.strokeStyle = color;
+  ctx.strokeStyle = status;
   if (node.mastery > 0) {
     ctx.beginPath();
     ctx.arc(x, y, ring, -Math.PI / 2, -Math.PI / 2 + (Math.min(5, node.mastery) / 5) * Math.PI * 2);
     ctx.stroke();
   }
   if (node.status !== 'novo') {
-    ctx.fillStyle = color;
+    ctx.fillStyle = status;
     circle(ctx, x - ring * 0.71, y - ring * 0.71, Math.max(2.5, 4 * Math.min(1, zoom)));
     ctx.fill();
   }
