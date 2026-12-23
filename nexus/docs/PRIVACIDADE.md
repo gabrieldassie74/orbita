@@ -15,7 +15,8 @@ Notas e textos das fichas não são enviados. A retenção pela Anthropic segue 
 Exportar ou copiar backup entrega o mapa (com notas, sem a chave) ao destino que você escolher.
 
 ## Proteções
-Permissão única: INTERNET. Backup e transferência automática do Android desativados. Logs do Capacitor
+Permissão única: INTERNET. Backup e transferência automática do Android desativados. No Android a chave é cifrada pelo Keystore;
+capturas de tela e a prévia nos apps recentes são bloqueadas. Logs do Capacitor
 desligados; APK de entrega sem depuração. Sem texto claro. Política de conteúdo restringe conexões à Anthropic.
 Sem HTML montado a partir de texto. Importação nunca apaga. Nada da IA entra sem aprovação.
 
@@ -25,9 +26,9 @@ cópia do backup ficava no cache; FileProvider amplo; consentimento valia para s
 perdia a geração; transferência entre aparelhos; delimitação do prompt; validação da resposta da IA.
 
 ## Riscos que continuam
-- A chave da API é guardada sem criptografia própria. Use uma chave dedicada, com limite de gasto.
-- "Copiar backup" coloca as notas na área de transferência, que outros apps podem ler em alguns aparelhos.
-- O conteúdo aparece na tela de apps recentes (capturas de tela não são bloqueadas).
-- `npm audit`: 5 alertas altos em ferramentas de compilação (@capacitor/cli); nenhum no que vai para o app.
+- Nada disto foi executado em um aparelho: cifragem da chave, bloqueio de tela e cópia sensível só compilaram.
+- A chave é cifrada pelo Keystore, mas o próprio app (ou um aparelho com root) consegue usá-la. Prefira uma chave
+  dedicada, com limite de gasto.
+- O texto copiado por "Copiar backup" fica na área de transferência (marcado como sensível).
 - Documentos hostis podem induzir a IA a sugerir conteúdo falso; revise a prévia.
 - Uma versão publicada em github.io dividiria a origem com outros sites; lá o app recusa salvar a chave.

@@ -372,13 +372,14 @@ export class CanvasView {
       this.cb.onOpen(press.id!);
     } else if (press.mode === 'drag') {
       const n = this.nodes.get(press.id!)!;
-      // só filhos do foco são arrastáveis, e o foco está em (0,0)
-      this.cb.onMoved(press.id!, { x: n.x, y: n.y });
+      // pos é relativa ao pai; o foco está em (0,0). Neto usa metade da escala (ver layout.ts)
+      const parent = n.item.depth === 2 ? this.nodes.get(n.item.node.parentId!) : undefined;
+      this.cb.onMoved(press.id!, parent ? { x: (n.x - parent.x) * 2, y: (n.y - parent.y) * 2 } : { x: n.x, y: n.y });
     }
   }
 
   /** Só os filhos diretos do foco: é a única posição manual que o layout usa nesta cena. */
-  private movable(id: string) { return this.nodes.get(id)?.item.node.parentId === this.focusId && this.nodes.get(id)!.item.depth === 1; }
+  private movable(id: string) { const d = this.nodes.get(id)?.item.depth; return d === 1 || d === 2; }
 
   private startDrag(press: Press) {
     // encerra a transição para os nós não voltarem durante o arraste

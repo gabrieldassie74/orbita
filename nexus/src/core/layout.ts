@@ -8,7 +8,9 @@ export interface Scene {
 }
 
 export const RADIUS = [46, 34, 16];
-export const MAX_CHILDREN = 18;
+export const MAX_CHILDREN = 8;
+/** acima disso os netos não são desenhados: os nomes dos filhos ficariam ilegíveis */
+export const MAX_WITH_GRANDCHILDREN = 5;
 
 /**
  * Cena contextual: o foco fica em (0,0), filhos em anéis ao redor, netos pequenos
@@ -46,12 +48,15 @@ export function buildScene(store: Store, focusId: string, page = 0): Scene {
       links.push({ from: focusId, to: child.id, kind: 'arvore' });
 
       const grand = store.children(child.id);
-      const shown = child.collapsed ? [] : grand.slice(0, 7);
+      const shown = child.collapsed || kids.length > MAX_WITH_GRANDCHILDREN ? [] : grand.slice(0, 5);
       items.get(child.id)!.hidden = grand.length - shown.length;
       const out = Math.atan2(y, x);
       shown.forEach((g, j) => {
         const a = out + (j - (shown.length - 1) / 2) * 0.42;
-        place(g, x + Math.cos(a) * 96, y + Math.sin(a) * 96, 2, RADIUS[2]!);
+        // posição manual é relativa ao pai na escala de filho; como neto, metade
+        const gx = g.pos ? g.pos.x * 0.5 : Math.cos(a) * 96;
+        const gy = g.pos ? g.pos.y * 0.5 : Math.sin(a) * 96;
+        place(g, x + gx, y + gy, 2, RADIUS[2]!);
         links.push({ from: child.id, to: g.id, kind: 'arvore' });
       });
     }

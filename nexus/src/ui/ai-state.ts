@@ -4,6 +4,7 @@ import { applyJob, newJob, orphaned, runJob } from '../ai/engine';
 import type { Attachment, Job, Progress, ProposalItem, ProposalLink } from '../ai/types';
 import type { Database } from '../core/db';
 import type { Store } from '../core/store';
+import { isAndroid, Secure, type Sealed } from './secure';
 
 export const MAX_FILE_BYTES = 20 * 1024 * 1024;
 export const MAX_TEXT_BYTES = 1024 * 1024;
@@ -71,8 +72,13 @@ export class AiController {
 
   load(): Promise<void> {
     return (this.loading ??= (async () => {
-      const config = await this.db.get<AiConfig>('meta', 'ai');
-      if (config) this.config = { apiKey: config.apiKey ?? '', model: MODELS.some((m) => m.id === config.model) ? config.model : MODELS[0].id };
+      const config = await this.db.get<AiConfig & { sealed?: Sealed }>('meta', 'ai');
+      let apiKey = config?.apiKey ?? '';
+      if (config?.sealed) apiKey = await Secure.open(config.sealed).then((r) => r.text, () => {
+        this.error = 'Não foi possível ler a chave guardada. Informe-a de novo em Ajustes.';
+        return '';
+      });
+      if (config) this.config = { apiKey, model: MODELS.some((m) => m.id === config.model) ? config.model : MODELS[0].id };
       this.draft = (await this.db.get<string>('meta', 'aiDraft')) ?? '';
       this.job = (await this.db.get<Job>('meta', 'job')) ?? null;
     })());
@@ -87,7 +93,11 @@ export class AiController {
   async saveConfig(config: AiConfig) {
     const next = { apiKey: config.apiKey.trim(), model: config.model };
     if (next.apiKey && sharedOrigin()) throw new Error('Neste endereço a chave ficaria exposta a outros sites. Use o aplicativo Android.');
-    await this.db.write({ meta: [['ai', next]] });
+    // no Android a chave só vai para o disco cifrada pelo Keystore
+    const stored = isAndroid() && next.apiKey
+      ? { apiKey: '', model: next.model, sealed: await Secure.seal({ text: next.apiKey }) }
+      : next;
+    await this.db.write({ meta: [['ai', stored]] });
     this.config = next;
     if (!next.apiKey) this.cancel();
     this.emit();

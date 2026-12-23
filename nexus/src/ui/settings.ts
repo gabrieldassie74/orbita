@@ -6,6 +6,7 @@ import { exportBackup, importBackup } from '../core/backup';
 import { aiController } from './ai-state';
 import type { App } from './app';
 import { h, sheet, toast } from './dom';
+import { isAndroid, Secure } from './secure';
 
 const MAX_BACKUP_BYTES = 50 * 1024 * 1024;
 
@@ -93,7 +94,8 @@ export function openSettings(app: App): void {
   async function copy(fallback: HTMLElement) {
     const json = backupJson();
     try {
-      await navigator.clipboard.writeText(json);
+      if (isAndroid()) await Secure.copySensitive({ text: json });
+      else await navigator.clipboard.writeText(json);
       toast('Backup copiado');
     } catch {
       const area = h('textarea', { rows: 6, readOnly: true });
@@ -173,7 +175,7 @@ export function openSettings(app: App): void {
       h('p', {}, 'Só há envio para fora quando você usa a IA: o comando, os títulos do ramo escolhido e o caminho até ele, os itens sugeridos e o arquivo que você anexar vão para a API da Anthropic, com a sua chave. Notas pessoais e textos das fichas nunca são enviados.'),
       h('p', {}, 'O histórico de desfazer guarda textos que você já excluiu.'),
       h('button', { class: 'btn', onclick: () => app.store.clearHistory().then(() => toast('Histórico apagado'), fail) }, 'Apagar histórico de desfazer'),
-      h('p', {}, 'A chave fica no armazenamento local do app, sem criptografia própria. Não a salve em um aparelho compartilhado e remova-a quando quiser.'),
+      h('p', {}, 'No Android a chave é cifrada pelo sistema (Keystore); no navegador ela fica sem criptografia própria. Não a salve em um aparelho compartilhado e remova-a quando quiser.'),
       h('p', {}, 'Desinstalar o app ou limpar os dados do navegador apaga o mapa: exporte backups.'));
   }
 
