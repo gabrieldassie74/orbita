@@ -11,9 +11,9 @@ export const RADIUS = [46, 34, 16];
 export const MAX_CHILDREN = 8;
 /** um único círculo de netos em volta de cada filho; acima disso aparece o "+n" */
 export const MAX_GRANDCHILDREN = 9;
-const ORBIT = 84;
+const ORBIT = 140;
 /** ramificações abertas pela aproximação: meio círculo para fora da família */
-const OPEN_ORBIT = 80;
+const OPEN_ORBIT = 130;
 const OPEN_R = 10;
 
 /**
@@ -44,7 +44,7 @@ export function buildScene(store: Store, focusId: string, page = 0, expanded: st
   // com pai, o topo fica livre para a linha até ele
   const gap = parent ? 0.7 : 0;
   const spread = reach && kids.length > 1 ? (reach + 10) / Math.sin((2 * Math.PI - gap) / kids.length / 2) : 0;
-  const radius = Math.max(190, spread, reach + RADIUS[0]! + 40);
+  const radius = Math.max(240, spread, reach + RADIUS[0]! + 60);
   families.forEach(({ child, grand, shown }, i) => {
     const angle = -Math.PI / 2 + gap / 2 + ((i + 0.5) / kids.length) * (2 * Math.PI - gap);
     const x = child.pos?.x ?? Math.cos(angle) * radius;

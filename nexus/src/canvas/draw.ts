@@ -136,7 +136,7 @@ function drawLabels(ctx: CanvasRenderingContext2D, f: Frame, pts: Map<string, { 
     const isFocus = id === f.focusId;
     const must = isFocus || id === f.heldId;
     // nível de detalhe: rótulos pequenos somem com o mapa afastado
-    if (!must && zoom < (depth === 1 ? 0.3 : 0.45)) continue;
+    if (!must && zoom < (depth === 1 ? 0.2 : 0.3)) continue;
     if (x < -r || x > size.width + r || y < -r - 60 || y > size.height + r + 60) continue;
     const px = Math.round(isFocus ? clamp(16 * zoom, 13, 19) : depth === 1 ? clamp(14 * zoom, 11, 16) : clamp(12 * zoom, 10, 14));
     ctx.globalAlpha = n.alpha;

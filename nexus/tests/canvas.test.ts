@@ -89,5 +89,9 @@ describe('aproximar abre a ramificação mirada', () => {
     expect(at(264)).toBe('neto');
     expect(at(0, (id) => id === 'foco')).toBeNull();
     expect(at(600)).toBeNull();
+    // entre duas, fica com a aberta até a outra ficar claramente mais perto
+    const two = (keep: string) => zoomTarget(nodes, { x: 140, y: 0, zoom: 2 }, size, 180, 370, () => true, keep);
+    expect(two('filho')).toBe('filho');
+    expect(two('neto')).toBe('neto');
   });
 });

@@ -120,7 +120,7 @@ describe('mapa', () => {
       const step = Math.hypot(around[1]!.x - around[0]!.x, around[1]!.y - around[0]!.y);
       around.forEach((p, i) => {
         const next = around[(i + 1) % around.length]!;
-        expect(Math.hypot(p.x - c.x, p.y - c.y)).toBeCloseTo(84);
+        expect(Math.hypot(p.x - c.x, p.y - c.y)).toBeCloseTo(140);
         expect(Math.hypot(next.x - p.x, next.y - p.y)).toBeCloseTo(step);
       });
       // há netos nos quatro lados do filho
@@ -172,7 +172,7 @@ describe('abrir ramificação no lugar', () => {
     const g = depois.items.get(neto)!;
     for (const n of store.children(neto).slice(0, MAX_GRANDCHILDREN)) {
       const p = depois.items.get(n.id)!;
-      expect(Math.hypot(p.x - g.x, p.y - g.y)).toBeCloseTo(80);
+      expect(Math.hypot(p.x - g.x, p.y - g.y)).toBeCloseTo(130);
     }
   });
 });

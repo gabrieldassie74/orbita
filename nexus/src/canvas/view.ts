@@ -37,16 +37,20 @@ type Point = { x: number; y: number };
 export const clampZoom = (z: number) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, z));
 
 /** Ramificação (filha ou neta) mais próxima dos dedos que tem o que abrir. */
-export function zoomTarget(nodes: Iterable<[string, { x: number; y: number; r: number; item: { depth: number; node?: { parentId: string | null } } }]>, camera: Camera, size: Size, px: number, py: number, canOpen: (id: string) => boolean): string | null {
+export function zoomTarget(nodes: Iterable<[string, { x: number; y: number; r: number; item: { depth: number; node?: { parentId: string | null } } }]>, camera: Camera, size: Size, px: number, py: number, canOpen: (id: string) => boolean, keep: string | null = null): string | null {
   let best: string | null = null;
-  let score = OPEN_REACH;
+  let score = Infinity;
   for (const [key, n] of nodes) {
     // o que já foi aberto conta como a própria ramificação
     const id = n.item.depth === 3 ? n.item.node!.parentId! : key;
     if (n.item.depth < 1 || !canOpen(id)) continue;
     const p = toScreen(camera, size, n.x, n.y);
     const s = Math.hypot(p.x - px, p.y - py) - n.r * camera.zoom;
-    if (s < score) { best = id; score = s; }
+    // a que já está aberta tem folga, para não ficar piscando entre duas
+    const mine = id === keep;
+    if (s >= (mine ? OPEN_REACH * 1.5 : OPEN_REACH)) continue;
+    const rank = s - (mine ? 60 : 0);
+    if (rank < score) { best = id; score = rank; }
   }
   return best;
 }
@@ -114,9 +118,6 @@ interface Press {
   start: Point;
   mode: 'tap' | 'held' | 'pan' | 'drag' | 'pinch';
   timer?: ReturnType<typeof setTimeout>;
-  /** pinça: zoom no começo e ponto entre os dedos */
-  zoom?: number;
-  mid?: Point;
   /** nó e netos arrastados, com as posições originais */
   group?: Array<{ id: string; x: number; y: number }>;
 }
@@ -226,7 +227,7 @@ export class CanvasView {
   private reducedMotion() { return matchMedia('(prefers-reduced-motion: reduce)').matches; }
 
   private focusFit() {
-    return fitCamera(this.scene.items.values(), this.size, { around: { x: 0, y: 0 }, minZoom: 0.45, maxZoom: 1.1 });
+    return fitCamera([...this.scene.items.values()].filter((p) => p.depth < 3), this.size, { around: { x: 0, y: 0 }, minZoom: 0.35, maxZoom: 1.1 });
   }
 
   private load(focusId: string, page: number, from: Map<string, Shown> | null) {
@@ -351,7 +352,6 @@ export class CanvasView {
       clearTimeout(this.press.timer);
       this.revertDrag();
       this.press.mode = 'pinch';
-      this.press.zoom = this.camera.zoom;
       this.invalidate();
     }
   }
@@ -367,7 +367,7 @@ export class CanvasView {
       this.pointers.set(e.pointerId, p);
       const after = this.pair();
       this.camera = pinch(this.camera, this.size, before.mid, after.mid, before.dist > 0 ? after.dist / before.dist : 1);
-      press.mid = after.mid;
+      this.follow(after.mid, after.dist < before.dist);
       this.invalidate();
       return;
     }
@@ -391,6 +391,8 @@ export class CanvasView {
     } else {
       // pan incremental (também serve ao dedo que sobra depois da pinça)
       this.camera = { ...this.camera, x: this.camera.x - (p.x - last.x) / this.camera.zoom, y: this.camera.y - (p.y - last.y) / this.camera.zoom };
+      // arrastando: vale o que está no meio da área livre
+      this.follow({ x: this.size.width / 2, y: (INSETS.top + this.size.height - INSETS.bottom) / 2 });
     }
     this.invalidate();
   }
@@ -406,11 +408,7 @@ export class CanvasView {
     this.invalidate();
     if (cancelled) return;
 
-    if (press.mode === 'pinch') {
-      if (this.connectMode) return;
-      if (press.mid && this.camera.zoom > press.zoom!) this.openAt(press.mid);
-      else if (this.expanded && this.camera.zoom < press.zoom! && this.camera.zoom < this.openedAt * CLOSE_RATIO) this.expand(null);
-    } else if (press.mode === 'tap') {
+    if (press.mode === 'tap') {
       if (this.connectMode) this.cb.onConnectTarget(press.id);
       else if (press.id === this.focusId) this.cb.onOpen(press.id);
       else if (press.id) this.cb.onSelect(press.id);
@@ -424,18 +422,28 @@ export class CanvasView {
     }
   }
 
-  private openAt(p: Point) {
-    if (this.camera.zoom < this.focusFit().zoom * OPEN_RATIO) return;
+  /**
+   * Com a tela aproximada, abre o que está perto de `p` e fecha o que ficou longe.
+   * `leaving`: os dedos estão afastando, então nada novo se abre.
+   */
+  private follow(p: Point, leaving = false) {
+    if (this.connectMode) return;
+    const min = this.focusFit().zoom * OPEN_RATIO;
+    if (this.expanded && (this.camera.zoom < min * 0.9 || this.camera.zoom < this.openedAt * CLOSE_RATIO)) return this.expand(null);
+    if (leaving || this.camera.zoom < min) return;
     const id = zoomTarget(this.nodes, this.camera, this.size, p.x, p.y,
-      (n) => n === this.expanded || this.store.children(n).some((c) => !this.nodes.has(c.id)));
-    if (id && id !== this.expanded) this.expand(id);
+      (n) => n === this.expanded || this.store.children(n).some((c) => !this.nodes.has(c.id)), this.expanded);
+    if (id !== this.expanded) this.expand(id);
+    else if (id) this.openedAt = Math.max(this.openedAt, this.camera.zoom);
   }
 
-  /** abre (ou recolhe) uma ramificação no lugar, sem mover a câmera */
+  /** abre (ou recolhe) uma ramificação no lugar, sem mover a câmera nem soltar o dedo */
   private expand(id: string | null) {
     this.expanded = id;
     this.openedAt = this.camera.zoom;
-    this.refresh();
+    const from = this.reducedMotion() ? null : new Map([...this.nodes].map(([k, n]) => [k, { ...n }]));
+    this.load(this.focusId, this._page, from);
+    this.invalidate();
   }
 
   /** Só os filhos diretos do foco: é a única posição manual que o layout usa nesta cena. */
