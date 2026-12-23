@@ -2,7 +2,7 @@
  * Lembrança (cai com o tempo, curva do FSRS), compreensão em etapas e status derivado.
  * Os campos antigos (mastery 0 a 5 e status) continuam guardados no nó, sem uso na tela.
  */
-import type { MapNode } from './types';
+import { ROOT_ID, type MapNode } from './types';
 
 export type Stage = 'novo' | 'aprendendo' | 'firmando' | 'consolidado' | 'esfriando';
 export const STAGE_NAMES: Record<Stage, string> = {
@@ -106,3 +106,8 @@ const HABIT_WORDS = new Set(('treino treinar academia musculacao correr corrida 
 export const suggestsHabit = (title: string) =>
   // só a primeira palavra: "Ciclo da água" é assunto de estudo, "Beber água" é rotina
   HABIT_WORDS.has(title.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase().split(/[^a-z]+/).find(Boolean) ?? '');
+
+/** Ramo que sai direto do EU: serve para organizar. Não pede lembrança, a não ser que já tenha sido revisado. */
+export function isOrganizer(node: MapNode): boolean {
+  return node.parentId === ROOT_ID && !node.habit && !node.reviewedAt && !node.understanding;
+}

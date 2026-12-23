@@ -82,6 +82,19 @@ const { preparar } = require('./comum.cjs');
       assert.doesNotMatch(await caminho(), /Arte|Pintura/);
     });
 
+    await caso('ramo que só organiza não pede lembrança', async () => {
+      await irPara('Corpo');
+      await t.criar(['Sono']);
+      await irPara('Corpo');
+      await botao('Ficha');
+      const ficha = p.locator('.sheet-body');
+      assert.match(await ficha.innerText(), /organiza os itens/);
+      assert.equal(await p.getByRole('button', { name: 'Lembrei', exact: true }).count(), 0);
+      await botao('Revisar este também');
+      assert.equal(await p.getByRole('button', { name: 'Lembrei', exact: true }).count(), 1);
+      await t.fecharPaineis();
+    });
+
     await caso('comentário da IA só aparece em item de refeição', async () => {
       await irPara('Refeições');
       await botao('Ficha');

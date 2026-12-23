@@ -2,7 +2,7 @@ import { commentMeal, errorMessage, isMeal } from '../ai/client';
 import { theme } from '../canvas/theme';
 import { aiController } from './ai-state';
 import { COLOR_NAMES, colorIndexer } from '../core/colors';
-import { suggestsHabit, doneToday, recallNow, streak, toggleToday, review, stageOf, STAGE_NAMES, UNDERSTANDING } from '../core/learning';
+import { suggestsHabit, doneToday, recallNow, streak, toggleToday, review, isOrganizer, stageOf, STAGE_NAMES, UNDERSTANDING } from '../core/learning';
 import { ROOT_ID, type Edge, type EdgeKind, type MapNode, type NodeContent } from '../core/types';
 import type { App } from './app';
 import { h, sheet, toast } from './dom';
@@ -335,18 +335,24 @@ export function openNodeSheet(app: App, id: string, startConnect: (fromId: strin
       meal && meal.text === mealText(node) && h('p', { role: 'status', style: 'white-space:pre-wrap' }, meal.comment));
   };
 
-  /** o EU não se aprende: mostra como estão os itens dos ramos */
+  // "também quero revisar este": vale enquanto a ficha está aberta; depois de revisar, o registro mantém
+  let reviewToo = false;
+
+  /** o EU e os ramos que só organizam não se aprendem: mostram como estão os itens de dentro */
   const summary = () => {
-    const items = [...store.nodes.values()].filter((n) => n.parentId !== null && !n.habit);
+    const inside = store.subtree(id).filter((n) => n.id !== id);
+    const items = inside.filter((n) => !n.habit && !isOrganizer(n));
     const counts = new Map<string, number>();
     for (const n of items) counts.set(stageOf(n), (counts.get(stageOf(n)) ?? 0) + 1);
-    const habits = [...store.nodes.values()].filter((n) => n.parentId !== null && n.habit);
+    const habits = inside.filter((n) => n.habit);
     return h('div', { class: 'stack' },
       h('h3', {}, 'Resumo dos ramos'),
       !items.length && !habits.length && h('p', { class: 'muted' }, 'Nenhum ramo ainda.'),
       ...(Object.keys(STAGE_NAMES) as (keyof typeof STAGE_NAMES)[])
         .filter((stage) => counts.has(stage)).map((stage) => h('p', {}, `${STAGE_NAMES[stage]}: ${counts.get(stage)}`)),
-      !!habits.length && h('p', {}, `Rotinas feitas hoje: ${habits.filter((n) => doneToday(n)).length} de ${habits.length}`));
+      !!habits.length && h('p', {}, `Rotinas feitas hoje: ${habits.filter((n) => doneToday(n)).length} de ${habits.length}`),
+      id !== ROOT_ID && h('p', { class: 'muted' }, 'Este ramo organiza os itens, então não pede revisão.'),
+      id !== ROOT_ID && h('button', { class: 'btn', type: 'button', onclick: () => { reviewToo = true; render(); } }, 'Revisar este também'));
   };
 
   const progress = (node: MapNode) => {
@@ -426,7 +432,7 @@ export function openNodeSheet(app: App, id: string, startConnect: (fromId: strin
         }, editing ? 'Concluir' : 'Editar')),
       editing ? editView(node) : readView(node),
       // no modo de edição ficam só os campos, para não redesenhar enquanto se digita
-      ...(editing ? [] : [...(node.parentId === null ? [] : [colors(node)]), node.parentId === null ? summary() : progress(node), ...(isMeal(store.path(id).map((n) => n.title)) ? [mealComment(node)] : []), ...(node.parentId === null ? [] : [kind(node)]), connections(node), actions(node)])));
+      ...(editing ? [] : [...(node.parentId === null ? [] : [colors(node)]), node.parentId === null || (!reviewToo && isOrganizer(node)) ? summary() : progress(node), ...(isMeal(store.path(id).map((n) => n.title)) ? [mealComment(node)] : []), ...(node.parentId === null ? [] : [kind(node)]), connections(node), actions(node)])));
   };
 
   unsubscribe = store.subscribe(() => {
