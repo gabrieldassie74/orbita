@@ -18,7 +18,7 @@ export interface ViewCallbacks {
 
 // ---------- partes puras ----------
 
-export const MIN_ZOOM = 0.1;
+export const MIN_ZOOM = 0.05;
 export const MAX_ZOOM = 3;
 export const SLOP = 8;
 export const MIN_HIT = 24;
@@ -246,7 +246,7 @@ export class CanvasView {
   private reducedMotion() { return matchMedia('(prefers-reduced-motion: reduce)').matches; }
 
   private focusFit() {
-    return this.fit ??= fitCamera([...this.scene.items.values()].filter((p) => p.depth < 3), this.size, { around: { x: 0, y: 0 }, minZoom: 0.24, maxZoom: 1.1 });
+    return this.fit ??= fitCamera([...this.scene.items.values()].filter((p) => p.depth < 3), this.size, { around: { x: 0, y: 0 }, minZoom: 0.16, maxZoom: 1.1 });
   }
 
   private load(focusId: string, page: number, from: Map<string, Shown> | null) {

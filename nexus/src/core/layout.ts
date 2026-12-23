@@ -11,12 +11,18 @@ export const RADIUS = [46, 34, 16];
 export const MAX_CHILDREN = 8;
 /** um único círculo de netos em volta de cada filho; acima disso aparece o "+n" */
 export const MAX_GRANDCHILDREN = 9;
-const ORBIT = 140;
+const ORBIT = 230;
 /** ramificações abertas pela aproximação: meio círculo para fora da família */
-const OPEN_ORBIT = 130;
+const OPEN_ORBIT = 220;
+/** respiro mínimo entre os círculos de duas famílias vizinhas */
+const FAMILY_GAP = 80;
 const OPEN_R = 10;
 
 export const clampPage = (page: number, total: number) => Math.max(0, Math.min(page, Math.ceil(total / MAX_CHILDREN) - 1));
+
+type Point = { x: number; y: number };
+const turn = (a: Point, b: Point, c: Point) => Math.sign((b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x));
+const crosses = (a: Point, b: Point, c: Point, d: Point) => turn(a, b, c) * turn(a, b, d) < 0 && turn(c, d, a) * turn(c, d, b) < 0;
 
 /**
  * Cena contextual: o foco fica em (0,0), filhos em anéis ao redor, netos pequenos
@@ -46,12 +52,14 @@ export function buildScene(store: Store, focusId: string, page = 0, expanded: st
   const reach = families.some((f) => f.grand.length) ? ORBIT + RADIUS[2]! : 0;
   // com pai, o topo fica livre para a linha até ele
   const gap = parent ? 0.7 : 0;
-  const spread = reach && kids.length > 1 ? (reach + 10) / Math.sin((2 * Math.PI - gap) / kids.length / 2) : 0;
-  const radius = Math.max(240, spread, reach + RADIUS[0]! + 60);
+  const spread = reach && kids.length > 1 ? (reach + FAMILY_GAP) / Math.sin((2 * Math.PI - gap) / kids.length / 2) : 0;
+  const radius = Math.max(360, spread, reach + RADIUS[0]! + 120);
   families.forEach(({ child, grand, shown }, i) => {
     const angle = -Math.PI / 2 + gap / 2 + ((i + 0.5) / kids.length) * (2 * Math.PI - gap);
-    const x = child.pos?.x ?? Math.cos(angle) * radius;
-    const y = child.pos?.y ?? Math.sin(angle) * radius;
+    // posição movida à mão vale, mas nunca mais perto do que o espaçamento pede
+    const push = child.pos && reach ? Math.max(1, radius / (Math.hypot(child.pos.x, child.pos.y) || 1)) : 1;
+    const x = child.pos ? child.pos.x * push : Math.cos(angle) * radius;
+    const y = child.pos ? child.pos.y * push : Math.sin(angle) * radius;
     place(child, x, y, 1, RADIUS[1]!);
     links.push({ from: focusId, to: child.id, kind: 'arvore' });
     items.get(child.id)!.hidden = grand.length - shown.length;
@@ -85,6 +93,7 @@ export function buildScene(store: Store, focusId: string, page = 0, expanded: st
     const list = more.slice(0, MAX_GRANDCHILDREN);
     open.hidden = more.length - list.length;
     const others = [...items.values()];
+    const lines = links.map((l) => [items.get(l.from)!, items.get(l.to)!] as const);
     // mesma distância para todas: a menor que não cobre ninguém (ou a que cobre menos)
     let best: Array<{ x: number; y: number }> = [];
     let worst = Infinity;
@@ -95,7 +104,9 @@ export function buildScene(store: Store, focusId: string, page = 0, expanded: st
           const a = out + turn + ((j + 0.5) / list.length - 0.5) * Math.PI * span;
           return { x: open.x + Math.cos(a) * dist, y: open.y + Math.sin(a) * dist };
         });
-        const hits = at.filter((p) => others.some((o) => Math.hypot(o.x - p.x, o.y - p.y) < o.r + OPEN_R + 4)).length;
+        const hits = at.filter((p) => others.some((o) => Math.hypot(o.x - p.x, o.y - p.y) < o.r + OPEN_R + 4)
+          // nem a linha até ela pode cruzar outra linha
+          || lines.some(([a, b]) => a !== open && b !== open && crosses(open, p, a, b))).length;
         if (hits < worst) { best = at; worst = hits; }
         if (!hits) break search;
       }
