@@ -66,7 +66,7 @@ function blanks(existing: MapNode, content: ReturnType<typeof emptyContent>): Pa
 export function importBackup(store: Store, raw: unknown): { added: number; merged: number; orphans: number } {
   const data = raw as Partial<Backup>;
   if (data?.app !== 'nexus' || data.version !== 1 || !Array.isArray(data.nodes) || !Array.isArray(data.edges)) {
-    throw new Error('Este arquivo não é um backup do NEXUS');
+    throw new Error('Este arquivo não é um backup da Teia');
   }
   if (data.nodes.length > MAX_NODES || data.edges.length > MAX_NODES * 3) throw new Error(`Backup grande demais (máximo de ${MAX_NODES} assuntos)`);
   const incoming = data.nodes.filter((n) => n && typeof n.id === 'string' && str(n.title).trim());

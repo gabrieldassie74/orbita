@@ -23,7 +23,7 @@ const DETAIL_SCHEMA = obj({
   items: many({ ref: S, definition: S, explanation: S, examples: A, applications: A, prerequisites: A, references: A }),
 });
 
-const SYSTEM = `Você constrói mapas de conhecimento no aplicativo NEXUS, em português do Brasil.
+const SYSTEM = `Você constrói mapas de conhecimento no aplicativo Teia, em português do Brasil.
 Priorize precisão, relevância e organização progressiva (do fundamental ao avançado); não infle a estrutura.
 Nunca repita um assunto que já existe no mapa; aprofunde ou complete lacunas.
 Referências: cite apenas obras ou fontes que você tem segurança de que existem, sem inventar links.

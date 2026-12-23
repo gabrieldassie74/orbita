@@ -70,7 +70,7 @@ public class SecurePlugin extends Plugin {
 
     @PluginMethod
     public void copySensitive(PluginCall call) {
-        ClipData clip = ClipData.newPlainText("NEXUS", call.getString("text", ""));
+        ClipData clip = ClipData.newPlainText("Teia", call.getString("text", ""));
         PersistableBundle extras = new PersistableBundle();
         // ClipDescription.EXTRA_IS_SENSITIVE (Android 13+): não mostra a prévia do conteúdo
         extras.putBoolean("android.content.extra.IS_SENSITIVE", true);

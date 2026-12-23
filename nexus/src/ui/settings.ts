@@ -56,7 +56,7 @@ export function openSettings(app: App): void {
 
   async function saveFile(fallback: HTMLElement) {
     const json = backupJson();
-    const name = `nexus-backup-${new Date().toLocaleDateString('sv')}`;
+    const name = `teia-backup-${new Date().toLocaleDateString('sv')}`;
     // alguns navegadores só compartilham .txt, não .json
     const candidates = [
       new File([json], `${name}.json`, { type: 'application/json' }),
@@ -66,7 +66,7 @@ export function openSettings(app: App): void {
       try {
         await clearExports();
         const { uri } = await Filesystem.writeFile({ path: `export/${candidates[0]!.name}`, data: json, directory: Directory.Cache, encoding: Encoding.UTF8, recursive: true });
-        await Share.share({ title: 'Backup do NEXUS', files: [uri] });
+        await Share.share({ title: 'Backup da Teia', files: [uri] });
       } catch {
         fallback.textContent = 'O arquivo não foi salvo. Tente de novo ou use "Copiar backup".';
       }
@@ -75,7 +75,7 @@ export function openSettings(app: App): void {
     for (const file of candidates) {
       if (!navigator.canShare?.({ files: [file] })) continue;
       try {
-        await navigator.share({ files: [file], title: 'Backup do NEXUS' });
+        await navigator.share({ files: [file], title: 'Backup da Teia' });
         return;
       } catch (e) {
         if (e instanceof Error && e.name === 'AbortError') return;
@@ -171,7 +171,7 @@ export function openSettings(app: App): void {
   function privacySection() {
     return h('section', { class: 'stack' },
       h('h3', {}, 'Privacidade'),
-      h('p', {}, 'Seu mapa fica guardado neste aparelho. O NEXUS não tem conta nem servidor próprio.'),
+      h('p', {}, 'Seu mapa fica guardado neste aparelho. A Teia não tem conta nem servidor próprio.'),
       h('p', {}, 'Só há envio para fora quando você usa a IA: o comando, os títulos do ramo escolhido e o caminho até ele, os itens sugeridos e o arquivo que você anexar vão para a API da Anthropic, com a sua chave. Notas pessoais e textos das fichas não vão nessas gerações; só o botão “Comentário da IA”, em itens de refeição, envia o nome, a descrição e as anotações daquele item, quando você toca.'),
       h('p', {}, 'O histórico de desfazer guarda textos que você já excluiu.'),
       h('button', { class: 'btn', onclick: () => app.store.clearHistory().then(() => toast('Histórico apagado'), fail) }, 'Apagar histórico de desfazer'),

@@ -153,6 +153,6 @@ async function start() {
 
 start().catch(() => {
   document.body.replaceChildren(Object.assign(document.createElement('p'), {
-    className: 'fatal', textContent: 'Não foi possível abrir o NEXUS. Feche outras abas do app e tente de novo. Seus dados não foram apagados.',
+    className: 'fatal', textContent: 'Não foi possível abrir a Teia. Feche outras abas do app e tente de novo. Seus dados não foram apagados.',
   }));
 });
