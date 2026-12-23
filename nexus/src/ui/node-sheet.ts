@@ -290,6 +290,20 @@ export function openNodeSheet(app: App, id: string, startConnect: (fromId: strin
       }, done ? '✓ Feito hoje (toque para desfazer)' : 'Fiz hoje'));
   };
 
+  /** o EU não se aprende: mostra como estão os itens dos ramos */
+  const summary = () => {
+    const items = [...store.nodes.values()].filter((n) => n.parentId !== null && !n.habit);
+    const counts = new Map<string, number>();
+    for (const n of items) counts.set(stageOf(n), (counts.get(stageOf(n)) ?? 0) + 1);
+    const habits = [...store.nodes.values()].filter((n) => n.parentId !== null && n.habit);
+    return h('div', { class: 'stack' },
+      h('h3', {}, 'Resumo dos ramos'),
+      !items.length && !habits.length && h('p', { class: 'muted' }, 'Nenhum ramo ainda.'),
+      ...(Object.keys(STAGE_NAMES) as (keyof typeof STAGE_NAMES)[])
+        .filter((stage) => counts.has(stage)).map((stage) => h('p', {}, `${STAGE_NAMES[stage]}: ${counts.get(stage)}`)),
+      !!habits.length && h('p', {}, `Rotinas feitas hoje: ${habits.filter((n) => doneToday(n)).length} de ${habits.length}`));
+  };
+
   const progress = (node: MapNode) => {
     if (node.habit) return habitProgress(node);
     const recall = recallNow(node);
@@ -367,7 +381,7 @@ export function openNodeSheet(app: App, id: string, startConnect: (fromId: strin
         }, editing ? 'Concluir' : 'Editar')),
       editing ? editView(node) : readView(node),
       // no modo de edição ficam só os campos, para não redesenhar enquanto se digita
-      ...(editing ? [] : [...(node.parentId === null ? [] : [colors(node)]), progress(node), ...(node.parentId === null ? [] : [kind(node)]), connections(node), actions(node)])));
+      ...(editing ? [] : [...(node.parentId === null ? [] : [colors(node)]), node.parentId === null ? summary() : progress(node), ...(node.parentId === null ? [] : [kind(node)]), connections(node), actions(node)])));
   };
 
   unsubscribe = store.subscribe(() => {
