@@ -3,7 +3,17 @@ const net = require('node:net');
 const path = require('node:path');
 const { chromium } = require('playwright');
 
-const app = path.resolve(__dirname, '../../../nexus');
+const fs = require('node:fs');
+
+// projeto: NEXUS_DIR, ou procurando a partir da pasta atual
+function findApp() {
+  const is = (dir) => { try { return JSON.parse(fs.readFileSync(path.join(dir, 'capacitor.config.json'), 'utf8')).appId === 'app.nexus.mapa'; } catch { return false; } };
+  if (process.env.NEXUS_DIR) return path.resolve(process.env.NEXUS_DIR);
+  for (let d = process.cwd(); ; d = path.dirname(d)) {
+    for (const c of [d, path.join(d, 'nexus')]) if (is(c)) return c;
+    if (d === path.dirname(d)) throw new Error('Projeto NEXUS não encontrado. Rode dentro do repositório ou defina NEXUS_DIR.');
+  }
+}
 const freePort = () => new Promise((ok) => { const s = net.createServer().listen(0, () => { const { port } = s.address(); s.close(() => ok(port)); }); });
 
 function sse(out) {
@@ -19,6 +29,7 @@ function sse(out) {
 }
 
 async function abrir() {
+  const app = findApp();
   const port = await freePort();
   const server = spawn(process.execPath, [path.join(app, 'node_modules/vite/bin/vite.js'), 'preview', '--port', String(port), '--strictPort', '--host', '127.0.0.1'], { cwd: app, stdio: 'ignore' });
   let browser;

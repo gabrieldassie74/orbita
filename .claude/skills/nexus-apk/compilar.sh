@@ -1,6 +1,20 @@
 #!/usr/bin/env bash
 set -euo pipefail
-cd "$(dirname "$0")/../../../nexus"
+# projeto: NEXUS_DIR, ou procurando a partir da pasta atual (o script pode estar instalado em qualquer lugar)
+dir="${NEXUS_DIR:-}"
+if [ -z "$dir" ]; then
+  d="$PWD"
+  while :; do
+    for c in "$d" "$d/nexus"; do
+      if grep -q '"appId": *"app.nexus.mapa"' "$c/capacitor.config.json" 2>/dev/null; then dir="$c"; break 2; fi
+    done
+    [ "$d" = / ] && break
+    d="$(dirname "$d")"
+  done
+fi
+[ -n "$dir" ] || { echo "Projeto NEXUS não encontrado. Rode dentro do repositório ou defina NEXUS_DIR." >&2; exit 1; }
+[ -z "${KEYSTORE:-}" ] || KEYSTORE="$(realpath "$KEYSTORE")"
+cd "$dir"
 export ANDROID_HOME="${ANDROID_HOME:-/opt/android-sdk}" JAVA_HOME="${JAVA_HOME:-/usr/lib/jvm/java-21-openjdk-amd64}"
 tmp="$(mktemp -d)"
 if [ ! -d "$ANDROID_HOME/platforms/android-37.0" ]; then
