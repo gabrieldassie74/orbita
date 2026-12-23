@@ -1,5 +1,5 @@
 import { theme } from '../canvas/theme';
-import { COLOR_NAMES } from '../core/colors';
+import { COLOR_NAMES, colorIndexer } from '../core/colors';
 import { suggestsHabit, doneToday, recallNow, streak, toggleToday, review, stageOf, STAGE_NAMES, UNDERSTANDING } from '../core/learning';
 import { ROOT_ID, type Edge, type EdgeKind, type MapNode, type NodeContent } from '../core/types';
 import type { App } from './app';
@@ -257,13 +257,16 @@ export function openNodeSheet(app: App, id: string, startConnect: (fromId: strin
       onclick: () => mutate('Alterar cor', (tx) => tx.update(id, patch)),
     }, ...(dot ? [h('span', { class: 'dot', style: `background:${dot}` })] : []), label);
     const varied = store.path(id).slice(1).reduce((v, n) => n.pattern ?? v, false);
+    // "uma cor só" deixa de ser verdade quando algum ramo de dentro tem outra cor
+    const at = colorIndexer(store);
+    const custom = !varied && [...store.nodes.values()].some((n) => at(n.id) !== at(id) && store.path(n.id).some((p) => p.id === id));
     return h('div', { class: 'stack' },
       h('h3', {}, 'Cor do ramo'),
       h('div', { class: 'row' },
         chip('Automática', node.color === undefined, { color: undefined }),
         ...COLOR_NAMES.map((name, i) => chip(name, node.color === i, { color: i }, theme.branches[i]))),
       h('div', { class: 'row' },
-        chip('Uma cor só', !varied, { pattern: false }),
+        custom ? h('span', { class: 'chip on' }, 'Personalizado') : chip('Uma cor só', !varied, { pattern: false }),
         chip('Cores variadas', varied, { pattern: true })));
   };
 
