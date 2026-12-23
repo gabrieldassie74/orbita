@@ -40,7 +40,7 @@ export function claudeAsk({ apiKey, model }: AiConfig): Ask {
       messages: [{ role: 'user', content }],
       output_config: { effort: 'medium', format: { type: 'json_schema', schema } },
       ...(fallback ? { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' as const } : {}),
-    }, { signal });
+    }, { signal, maxRetries: attachment ? 0 : 2 });
     let chars = 0;
     stream.on('text', (delta) => onText?.((chars += delta.length)));
     const message = await stream.finalMessage();

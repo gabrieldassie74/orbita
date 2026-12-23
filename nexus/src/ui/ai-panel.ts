@@ -1,3 +1,4 @@
+import { MODELS } from '../ai/client';
 import { setSelected } from '../ai/engine';
 import type { ProposalItem } from '../ai/types';
 import type { App } from './app';
@@ -91,7 +92,7 @@ export function openAiPanel(app: App, targetId: string): void {
   }
 
   function form() {
-    const text = h('textarea', { rows: 4, oninput: () => { ai.draft = text.value; sync(); } });
+    const text = h('textarea', { rows: 4, oninput: () => { ai.setDraft(text.value); sync(); } });
     text.value = ai.draft;
     const send = h('button', {
       class: 'btn primary',
@@ -106,16 +107,15 @@ export function openAiPanel(app: App, targetId: string): void {
     return h('div', { class: 'stack' },
       h('label', { class: 'field' }, h('span', {}, 'O que a IA deve fazer neste ramo?'), text),
       h('div', { class: 'row' }, ...SUGGESTIONS.map((s) =>
-        h('button', { class: 'chip', type: 'button', onclick: () => { text.value = ai.draft = s; sync(); } }, s))),
-      fileField('Anexar documento (opcional: .pdf, .txt, .md, até 20 MB)'),
+        h('button', { class: 'chip', type: 'button', onclick: () => { text.value = s; ai.setDraft(s); sync(); } }, s))),
+      fileField('Anexar documento (opcional: .pdf até 20 MB; .txt ou .md até 1 MB)'),
       h('p', { class: 'muted' }, 'Nada entra no mapa sem a sua aprovação. Suas notas pessoais não são enviadas.'),
       send);
   }
 
-  /** Pede consentimento antes do primeiro envio e sempre que houver arquivo. */
+  /** Pede consentimento antes de todo envio, mostrando ramo, modelo e conteúdo. */
   function confirmSend(command: string, go: () => void) {
     const file = ai.attachment;
-    if (ai.consented && !file) { go(); return; }
     const box = sheet('O que sai do seu aparelho');
     box.body.append(h('div', { class: 'stack' },
       h('p', {}, 'Serão enviados à API da Anthropic, com a sua chave:'),
@@ -124,13 +124,14 @@ export function openAiPanel(app: App, targetId: string): void {
         h('li', {}, `os títulos do ramo selecionado e o caminho até ele (${pathOf(ai.job?.targetId ?? targetId)}), indicando quais itens ainda não têm conteúdo`),
         h('li', {}, 'os itens sugeridos pela própria IA, nas etapas seguintes'),
         file && h('li', {}, `o arquivo “${file.name}” inteiro (reenviado em cada etapa, o que aumenta o custo)`)),
-      h('p', {}, h('strong', {}, 'Suas notas pessoais nunca são enviadas.')),
+      h('p', {}, h('strong', {}, 'Suas notas pessoais e os textos das fichas nunca são enviados.')),
+      h('p', {}, `Modelo: ${MODELS.find((m) => m.id === ai.config.model)?.label}. No Opus e no Sonnet, se ele recusar, outro modelo da Anthropic pode receber o mesmo conteúdo.`),
       h('p', {}, 'O uso é cobrado de você pela Anthropic, na conta da chave.'),
       h('div', { class: 'row' },
         h('button', { class: 'btn', onclick: box.close }, 'Cancelar'),
         h('button', {
           class: 'btn primary',
-          onclick: () => { box.close(); safely(ai.consent()); go(); },
+          onclick: () => { box.close(); go(); },
         }, 'Concordo e enviar'))));
   }
 

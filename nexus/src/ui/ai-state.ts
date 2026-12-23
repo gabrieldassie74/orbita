@@ -6,6 +6,9 @@ import type { Database } from '../core/db';
 import type { Store } from '../core/store';
 
 export const MAX_FILE_BYTES = 20 * 1024 * 1024;
+export const MAX_TEXT_BYTES = 1024 * 1024;
+/** páginas *.github.io da mesma conta dividem o armazenamento: não guardar chave lá */
+const sharedOrigin = () => typeof location !== 'undefined' && location.hostname.endsWith('.github.io');
 
 /** `off` marca uma ligação que o usuário desmarcou; fica salva junto com o job. */
 export type PanelLink = ProposalLink & { off?: boolean };
@@ -27,6 +30,7 @@ export async function readAttachment(file: File): Promise<Attachment> {
   const mediaType = mediaTypeFor(file.name);
   if (!mediaType) throw new Error('Formato não aceito. Use .pdf, .txt ou .md.');
   if (file.size > MAX_FILE_BYTES) throw new Error('O arquivo passa de 20 MB.');
+  if (mediaType === 'text/plain' && file.size > MAX_TEXT_BYTES) throw new Error('Arquivos de texto podem ter até 1 MB.');
   if (!file.size) throw new Error('O arquivo está vazio.');
   const data = mediaType === 'application/pdf' ? toBase64(new Uint8Array(await file.arrayBuffer())) : await file.text();
   return { name: file.name, mediaType, data };
@@ -52,8 +56,6 @@ export const hasContent = (i: ProposalItem) => CONTENT_FIELDS.some((k) => i[k].l
 export class AiController {
   job: Job | null = null;
   config: AiConfig = { apiKey: '', model: MODELS[0].id };
-  /** já concordou alguma vez com o envio de texto (arquivos pedem sempre) */
-  consented = false;
   running = false;
   progress: Progress | null = null;
   error: string | null = null;
@@ -71,7 +73,7 @@ export class AiController {
     return (this.loading ??= (async () => {
       const config = await this.db.get<AiConfig>('meta', 'ai');
       if (config) this.config = { apiKey: config.apiKey ?? '', model: MODELS.some((m) => m.id === config.model) ? config.model : MODELS[0].id };
-      this.consented = (await this.db.get<boolean>('meta', 'aiConsent')) === true;
+      this.draft = (await this.db.get<string>('meta', 'aiDraft')) ?? '';
       this.job = (await this.db.get<Job>('meta', 'job')) ?? null;
     })());
   }
@@ -84,15 +86,16 @@ export class AiController {
 
   async saveConfig(config: AiConfig) {
     const next = { apiKey: config.apiKey.trim(), model: config.model };
+    if (next.apiKey && sharedOrigin()) throw new Error('Neste endereço a chave ficaria exposta a outros sites. Use o aplicativo Android.');
     await this.db.write({ meta: [['ai', next]] });
     this.config = next;
     if (!next.apiKey) this.cancel();
     this.emit();
   }
 
-  async consent() {
-    this.consented = true;
-    await this.db.write({ meta: [['aiConsent', true]] });
+  setDraft(text: string) {
+    this.draft = text;
+    this.db.write({ meta: [['aiDraft', text]] }).catch(() => {});
   }
 
   /** Grava o job atual (após edições e marcações na prévia). */
@@ -104,6 +107,7 @@ export class AiController {
   start(targetId: string, command: string): Promise<void> {
     if (this.job || this.running) return Promise.resolve();
     this.job = newJob(targetId, command, this.attachment?.name ?? null);
+    this.job.sourceSize = this.attachment?.data.length;
     return this.run();
   }
 
@@ -114,6 +118,11 @@ export class AiController {
     this.error = null;
     if (!this.config.apiKey) { this.error = 'Configure sua chave de API em Ajustes.'; this.emit(); return; }
     if (job.source && !this.attachment) { this.error = 'Selecione o arquivo novamente para continuar.'; this.emit(); return; }
+    if (job.source && job.sourceSize !== undefined && this.attachment!.data.length !== job.sourceSize) {
+      this.error = 'Este não é o mesmo arquivo do início. Selecione o original ou descarte a geração.';
+      this.emit();
+      return;
+    }
     const abort = (this.abort = new AbortController());
     this.running = true;
     this.progress = null;
@@ -175,12 +184,20 @@ export class AiController {
       off();
     }
     if (changed) {
-      // limpa antes de esperar o disco, para um segundo toque não aplicar de novo
+      this.running = true; // um segundo toque não aplica de novo
+      try {
+        await this.store.flush();
+      } catch (e) {
+        // não gravou: desfaz e mantém a geração para tentar outra vez
+        this.store.undo();
+        throw e;
+      } finally {
+        this.running = false;
+      }
       this.job = null;
       this.attachment = null;
-      this.draft = '';
+      this.setDraft('');
       this.error = null;
-      await this.store.flush();
       await this.persist();
       this.emit();
     }

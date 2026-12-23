@@ -9,6 +9,12 @@ import { h, sheet, toast } from './dom';
 
 const MAX_BACKUP_BYTES = 50 * 1024 * 1024;
 
+/** apaga cópias de backup deixadas no cache por uma exportação anterior */
+export async function clearExports() {
+  if (!Capacitor.isNativePlatform()) return;
+  await Filesystem.rmdir({ path: 'export', directory: Directory.Cache, recursive: true }).catch(() => {});
+}
+
 export function openSettings(app: App): void {
   const ai = aiController(app);
   const panel = sheet('Ajustes', { tall: true });
@@ -57,7 +63,8 @@ export function openSettings(app: App): void {
     ];
     if (Capacitor.isNativePlatform()) {
       try {
-        const { uri } = await Filesystem.writeFile({ path: candidates[0]!.name, data: json, directory: Directory.Cache, encoding: Encoding.UTF8 });
+        await clearExports();
+        const { uri } = await Filesystem.writeFile({ path: `export/${candidates[0]!.name}`, data: json, directory: Directory.Cache, encoding: Encoding.UTF8, recursive: true });
         await Share.share({ title: 'Backup do NEXUS', files: [uri] });
       } catch {
         fallback.textContent = 'O arquivo não foi salvo. Tente de novo ou use "Copiar backup".';
@@ -119,9 +126,9 @@ export function openSettings(app: App): void {
       } catch {
         throw new Error('O conteúdo não é um JSON válido. O backup pode estar incompleto.');
       }
-      const { added, merged } = importBackup(app.store, raw);
+      const { added, merged, orphans } = importBackup(app.store, raw);
       await app.store.flush();
-      result.textContent = `Importação concluída: ${added} itens acrescentados, ${merged} já existentes mesclados.`;
+      result.textContent = `Importação concluída: ${added} itens acrescentados, ${merged} já existentes mesclados.${orphans ? ` ${orphans} sem pai no arquivo foram colocados sob EU.` : ''}`;
       // sem mudança não há o que desfazer: desfazer apagaria outra ação
       toast('Backup importado', changed ? { label: 'Desfazer', run: () => { app.store.undo(); } } : undefined);
     } catch (e) {
@@ -163,7 +170,9 @@ export function openSettings(app: App): void {
     return h('section', { class: 'stack' },
       h('h3', {}, 'Privacidade'),
       h('p', {}, 'Seu mapa fica guardado neste aparelho. O NEXUS não tem conta nem servidor próprio.'),
-      h('p', {}, 'Só há envio para fora quando você usa a IA: o comando, os títulos do ramo escolhido e o caminho até ele, os itens sugeridos e o arquivo que você anexar vão para a API da Anthropic, com a sua chave. Notas pessoais nunca são enviadas.'),
+      h('p', {}, 'Só há envio para fora quando você usa a IA: o comando, os títulos do ramo escolhido e o caminho até ele, os itens sugeridos e o arquivo que você anexar vão para a API da Anthropic, com a sua chave. Notas pessoais e textos das fichas nunca são enviados.'),
+      h('p', {}, 'O histórico de desfazer guarda textos que você já excluiu.'),
+      h('button', { class: 'btn', onclick: () => app.store.clearHistory().then(() => toast('Histórico apagado'), fail) }, 'Apagar histórico de desfazer'),
       h('p', {}, 'A chave fica no armazenamento local do app, sem criptografia própria. Não a salve em um aparelho compartilhado e remova-a quando quiser.'),
       h('p', {}, 'Desinstalar o app ou limpar os dados do navegador apaga o mapa: exporte backups.'));
   }

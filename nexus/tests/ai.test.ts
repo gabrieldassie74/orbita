@@ -56,7 +56,7 @@ describe('aplicar depois de o mapa mudar', () => {
   it('mantém a ordem proposta, avisa destino excluído e importa na mesma ordem', async () => {
     const store = await Store.load(await Database.open('ai-order'));
     const job = newJob(ROOT_ID, 'x');
-    await runJob(store, job, async ({ prompt }) => prompt.includes('<mapa>')
+    await runJob(store, job, async ({ prompt }) => prompt.includes('Em nodes')
       ? { summary: '', links: [], nodes: ['Zebra', 'Meio', 'Abelha'].map((title, i) => ({ ref: `n${i}`, parent: 'x0', title, description: '' })) }
       : { items: [] });
     expect(orphaned(store, job)).toEqual([]);
@@ -71,8 +71,8 @@ describe('aplicar depois de o mapa mudar', () => {
 
   it('aprofunda assunto existente sem sobrescrever', async () => {
     const store = await Store.load(await Database.open('ai-deep'));
-    const id = store.run('x', (t) => t.add(ROOT_ID, { title: 'Frações', definition: 'minha' }));
-    const ask: Ask = async ({ prompt }) => prompt.includes('Em nodes')
+    const id = store.run('x', (t) => t.add(ROOT_ID, { title: 'Frações', definition: 'minha', description: 'PRIVADO', notes: 'PRIVADO' }));
+    const ask: Ask = async ({ prompt }) => (expect(prompt).not.toContain('PRIVADO'), prompt.includes('Em nodes'))
       ? { summary: '', deepen: ['x0'], nodes: [], links: [] }
       : { items: [detail('x0')] };
     const job = newJob(id, 'Aprofunde');

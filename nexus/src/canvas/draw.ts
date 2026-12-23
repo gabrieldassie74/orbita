@@ -21,7 +21,7 @@ export type Measure = (s: string) => number;
 
 /** Quebra o título em até maxLines linhas; o excesso vira reticências. */
 export function wrapLabel(text: string, maxWidth: number, maxLines: number, measure: Measure): string[] {
-  const words = text.trim().split(/\s+/).filter(Boolean);
+  const words = text.slice(0, 200).trim().split(/\s+/).filter(Boolean);
   const lines: string[] = [];
   let line = '';
   let cut = false;

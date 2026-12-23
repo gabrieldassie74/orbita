@@ -1,6 +1,7 @@
 {
   "appId": "app.nexus.mapa",
   "appName": "NEXUS",
+  "loggingBehavior": "none",
   "webDir": "dist",
   "backgroundColor": "#0b0d10",
   "android": { "allowMixedContent": false, "webContentsDebuggingEnabled": false }

@@ -9,7 +9,7 @@ import type { App } from './ui/app';
 import { h, popSheet, toast } from './ui/dom';
 import { openAddChild, openNodeSheet } from './ui/node-sheet';
 import { openSearch } from './ui/search';
-import { openSettings } from './ui/settings';
+import { clearExports, openSettings } from './ui/settings';
 
 async function start() {
   const db = await Database.open();
@@ -111,13 +111,14 @@ async function start() {
     if (prev) focus(store.nodes.has(prev) ? prev : ROOT_ID, false);
   });
   addEventListener('keydown', (e) => {
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !(e.target as HTMLElement).matches('input,textarea')) {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !(e.target as HTMLElement).matches('input,textarea') && !document.querySelector('.sheet-wrap')) {
       e.preventDefault();
       if (e.shiftKey) store.redo(); else store.undo();
     }
     if (e.key === 'Escape') document.querySelector<HTMLButtonElement>('.sheet-wrap:last-of-type .sheet-head button')?.click();
   });
 
+  clearExports();
   view.show(focusId);
   render();
   navigator.storage?.persist?.().catch(() => {});

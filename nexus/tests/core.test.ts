@@ -89,4 +89,16 @@ describe('mapa', () => {
     expect(performance.now() - t0).toBeLessThan(500);
     expect(scene.items.size).toBeLessThanOrEqual(1 + MAX_CHILDREN * 8);
   });
+
+  it('backup restaura raiz e irmãos homônimos, traz órfãos e corta título gigante', async () => {
+    const a = (await fresh()).store;
+    a.run('x', (t) => { t.update(ROOT_ID, { notes: 'raiz' }); t.add(ROOT_ID, { title: 'Ideias', notes: '1' }); t.add(ROOT_ID, { title: 'ideias', notes: '2' }); });
+    const file = JSON.parse(JSON.stringify(exportBackup(a)));
+    file.nodes.push({ id: 'o', parentId: 'sumiu', title: 'x'.repeat(9000) });
+    const b = (await fresh()).store;
+    expect(importBackup(b, file)).toEqual({ added: 3, merged: 0, orphans: 1 });
+    expect(b.nodes.get(ROOT_ID)!.notes).toBe('raiz');
+    expect(b.children(ROOT_ID).map((n) => n.notes).sort()).toEqual(['', '1', '2']);
+    expect(Math.max(...b.children(ROOT_ID).map((n) => n.title.length))).toBe(200);
+  });
 });

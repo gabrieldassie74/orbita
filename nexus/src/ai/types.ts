@@ -21,6 +21,8 @@ export interface Job {
   command: string;
   /** nome do arquivo quando é importação; o conteúdo não é guardado no job */
   source: string | null;
+  /** tamanho do conteúdo, para conferir se o arquivo reanexado é o mesmo */
+  sourceSize?: number;
   phase: 'estrutura' | 'detalhes' | 'pronto';
   summary: string;
   items: ProposalItem[];

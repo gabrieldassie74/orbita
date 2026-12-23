@@ -2,6 +2,9 @@ import type { Database } from './db';
 import { emptyContent, ROOT_ID, type Change, type Edge, type EdgeKind, type HistoryEntry, type MapNode } from './types';
 
 const HISTORY_LIMIT = 200;
+/** título gigante travaria o desenho a cada abertura */
+export const MAX_TITLE = 200;
+const cut = (s: string) => s.trim().slice(0, MAX_TITLE).trim();
 export const uid = () => crypto.randomUUID();
 export const normalize = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/\s+/g, ' ').trim();
 
@@ -26,7 +29,7 @@ export class Tx {
 
   add(parentId: string, data: NewNode): string {
     if (!this.store.nodes.has(parentId)) throw new Error('Nó pai não existe mais');
-    const title = data.title.trim();
+    const title = cut(data.title);
     if (!title) throw new Error('O nome não pode ficar vazio');
     const now = Date.now();
     const id = data.id ?? uid();
@@ -41,6 +44,7 @@ export class Tx {
     const node = this.store.nodes.get(id);
     if (!node) return;
     if (patch.title !== undefined && !patch.title.trim()) throw new Error('O nome não pode ficar vazio');
+    if (patch.title !== undefined) patch = { ...patch, title: cut(patch.title) };
     this.setNode(id, { ...node, ...patch, updatedAt: Date.now() });
   }
 
@@ -161,7 +165,7 @@ export class Store {
     const root = this.nodes.get(id);
     if (!root) return [];
     const out = [root];
-    for (let i = 0; i < out.length; i++) out.push(...this.children(out[i]!.id));
+    for (let i = 0; i < out.length; i++) for (const child of this.children(out[i]!.id)) out.push(child);
     return out;
   }
 
@@ -228,8 +232,22 @@ export class Store {
   }
 
   private persist(w: Parameters<Database['write']>[0]) {
-    this.queue = this.queue.then(() => this.db.write(w)).catch((e) => this.onSaveError(e));
+    this.queue = this.queue.then(() => this.db.write(w)).catch((e) => { this.failed = true; this.onSaveError(e); });
   }
-  /** resolve quando tudo que foi pedido já está no disco */
-  flush() { return this.queue; }
+  private failed = false;
+  /** resolve quando tudo está no disco; rejeita se alguma gravação falhou */
+  async flush() {
+    await this.queue;
+    if (this.failed) { this.failed = false; throw new Error('Não foi possível salvar no aparelho.'); }
+  }
+
+  /** Apaga o histórico de desfazer (que guarda textos já excluídos). O mapa não muda. */
+  clearHistory() {
+    const seqs = [...this.undoStack, ...this.redoStack].map((h) => [h.seq, null] as [number, null]);
+    this.undoStack = [];
+    this.redoStack = [];
+    this.persist({ history: seqs, meta: [['cursor', this.seq]] });
+    this.emit();
+    return this.flush();
+  }
 }
