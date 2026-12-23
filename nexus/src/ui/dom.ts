@@ -17,6 +17,9 @@ export function h<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Attrs = 
 
 interface Open { el: HTMLElement; onClose?: () => void; closing?: boolean }
 const stack: Open[] = [];
+/** onde e quando foi o último toque: serve para reconhecer o toque duplo que abre um painel */
+let lastDown = { x: -999, y: -999, t: -999 };
+globalThis.addEventListener?.('pointerdown', (e: PointerEvent) => { lastDown = { x: e.clientX, y: e.clientY, t: e.timeStamp }; }, true);
 
 /**
  * Painel inferior. O botão voltar do Android fecha o do topo (via history).
@@ -37,6 +40,19 @@ export function sheet(title: string, opts: { onClose?: () => void; tall?: boolea
         h('h2', {}, title),
         h('button', { class: 'icon-btn', 'aria-label': 'Fechar', onclick: close }, '✕')),
       body));
+  // o toque que abriu o painel (no mapa) não pode apertar o que surgiu debaixo do dedo:
+  // só vale o clique de um toque que começou dentro do painel (detail 0 = teclado)
+  // e o segundo toque de um toque duplo, logo que o painel surge, também não
+  const origin = lastDown;
+  let pressed = false;
+  let typed = false; // quem já digitou no painel está usando o painel
+  el.addEventListener('input', () => { typed = true; }, true);
+  el.addEventListener('pointerdown', (e) => {
+    pressed = typed || !(e.timeStamp - origin.t < 350 && Math.hypot(e.clientX - origin.x, e.clientY - origin.y) < 30);
+  }, true);
+  el.addEventListener('click', (e) => {
+    if (!pressed && e.detail !== 0) { e.stopImmediatePropagation(); e.preventDefault(); }
+  }, true);
   document.body.append(el);
   stack.push({ el, onClose: opts.onClose });
   history.pushState({ nexus: stack.length }, '');
