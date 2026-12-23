@@ -116,7 +116,7 @@ export function draw(ctx: CanvasRenderingContext2D, f: Frame): Labels {
   const pts = new Map<string, { x: number; y: number; r: number; alpha: number }>();
   for (const [id, n] of f.nodes) {
     const p = toScreen(camera, size, n.x, n.y);
-    pts.set(id, { x: p.x, y: p.y, r: Math.max(4, n.r * camera.zoom), alpha: n.alpha });
+    pts.set(id, { x: p.x, y: p.y, r: Math.max(n.item.depth >= 2 ? 3 : 4, n.r * camera.zoom), alpha: n.alpha });
   }
 
   for (const link of f.links) {
@@ -190,7 +190,7 @@ function drawLabels(ctx: CanvasRenderingContext2D, f: Frame, pts: Map<string, { 
     const isFocus = id === f.focusId;
     const must = isFocus || id === f.heldId;
     // nível de detalhe: rótulos pequenos somem com o mapa afastado
-    if (!must && zoom < (depth === 1 || depth < 0 ? 0.08 : depth === 2 && crowded && id !== f.openId && node.parentId !== openFamily ? 0.4 : 0.18)) continue;
+    if (!must && zoom < (depth === 1 || depth < 0 ? 0.03 : depth === 2 && crowded && id !== f.openId && node.parentId !== openFamily ? 0.4 : 0.18)) continue;
     if (x < -r || x > size.width + r || y < -r - 60 || y > size.height + r + 60) continue;
     const px = Math.round(isFocus ? clamp(16 * zoom, 13, 19) : depth === 1 ? clamp(14 * zoom, 11, 16) : clamp(12 * zoom, 10, 14));
     ctx.globalAlpha = n.alpha;

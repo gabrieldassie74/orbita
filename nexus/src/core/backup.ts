@@ -15,10 +15,10 @@ const STATUSES: Status[] = ['novo', 'estudando', 'revisar', 'dominado'];
 function progressToAdd(mine: MapNode, theirs: MapNode): Partial<MapNode> {
   const out: Partial<MapNode> = {};
   const habit = habitOf(theirs);
-  if (habit.habit && (mine.habit || (!mine.reviewedAt && !mine.understanding))) {
-    const done = [...new Set([...(mine.done ?? []), ...habit.done!])].sort();
-    if (!mine.habit || done.length !== (mine.done?.length ?? 0)) Object.assign(out, { habit: true, done });
-  }
+  // dias cumpridos só se somam
+  const done = [...new Set([...(mine.done ?? []), ...(habit.done ?? [])])].sort();
+  if (done.length !== (mine.done?.length ?? 0)) out.done = done;
+  if (habit.habit && mine.habit === undefined && !mine.reviewedAt && !mine.understanding) out.habit = true;
   const color = colorOf(theirs);
   if (mine.color === undefined && color.color !== undefined) out.color = color.color;
   if (mine.pattern === undefined && color.pattern) out.pattern = true;

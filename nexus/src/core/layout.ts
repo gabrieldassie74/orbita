@@ -66,18 +66,24 @@ export function buildScene(store: Store, focusId: string, page = 0, expanded: st
     const grand = store.children(child.id);
     return { child, grand, shown: child.collapsed && child.id !== expanded && !grand.some((g) => g.id === expanded) ? [] : grand.slice(0, MAX_GRANDCHILDREN) };
   });
-  // quem tem bisnetas reserva, desde já, o espaço onde elas vão abrir: assim nenhuma família invade a vizinha
-  const deeper = families.some((f) => f.grand.some((g) => store.children(g.id).length));
-  const reach = families.some((f) => f.grand.length) ? ORBIT + (deeper ? OPEN_MAX + OPEN_R : RADIUS[2]!) : 0;
+  // só a família que tem bisnetas reserva o espaço onde elas vão abrir
+  const sized = families.map((f) => {
+    const opens = f.grand.some((g) => store.children(g.id).length);
+    return { ...f, opens, reach: f.grand.length ? ORBIT + (opens ? OPEN_MAX + OPEN_R : RADIUS[2]!) : 0 };
+  });
+  const reach = Math.max(0, ...sized.map((f) => f.reach));
+  const deeper = sized.some((f) => f.opens);
   // com pai, o topo fica livre para a linha até ele
   const gap = parent ? 0.7 : 0;
-  const spread = reach && kids.length > 1 ? (reach + FAMILY_GAP) / Math.sin((2 * Math.PI - gap) / kids.length / 2) : 0;
+  // o raio é o que o par de vizinhas mais largo pede para não se invadir
+  const widest = Math.max(0, ...sized.map((f, i) => (f.reach + sized[(i + 1) % sized.length]!.reach) / 2));
+  const spread = reach && kids.length > 1 ? (widest + FAMILY_GAP) / Math.sin((2 * Math.PI - gap) / kids.length / 2) : 0;
   const radius = Math.max(360, spread, reach + RADIUS[0]! + 120);
-  families.forEach(({ child, grand, shown }, i) => {
+  sized.forEach(({ child, grand, shown, opens, reach: own }, i) => {
     const angle = -Math.PI / 2 + gap / 2 + ((i + 0.5) / kids.length) * (2 * Math.PI - gap);
     // posição movida à mão vale, mas nunca mais perto do que o espaçamento pede
     // (só quem tem netas é afastado, e só o bastante para o círculo não cobrir o centro)
-    const push = child.pos && grand.length ? Math.max(1, (reach + RADIUS[0]! + 20) / (Math.hypot(child.pos.x, child.pos.y) || 1)) : 1;
+    const push = child.pos && grand.length ? Math.max(1, (own + RADIUS[0]! + 20) / (Math.hypot(child.pos.x, child.pos.y) || 1)) : 1;
     const x = child.pos ? child.pos.x * push : Math.cos(angle) * radius;
     const y = child.pos ? child.pos.y * push : Math.sin(angle) * radius;
     place(child, x, y, 1, RADIUS[1]!);
@@ -86,7 +92,7 @@ export function buildScene(store: Store, focusId: string, page = 0, expanded: st
     // mesma distância e mesmo espaçamento; a abertura fica voltada para a linha até o centro
     const back = Math.atan2(-y, -x);
     // quem vai abrir bisnetas precisa de folga dos dois lados dessa linha
-    const wedge = deeper && shown.length > 4 ? 1.2 : 0;
+    const wedge = opens && shown.length > 4 ? 1.2 : 0;
     shown.forEach((g, j) => {
       const a = back + wedge / 2 + ((j + 0.5) / shown.length) * (2 * Math.PI - wedge);
       place(g, x + Math.cos(a) * ORBIT, y + Math.sin(a) * ORBIT, 2, RADIUS[2]!);
@@ -114,32 +120,33 @@ export function buildScene(store: Store, focusId: string, page = 0, expanded: st
     const more = store.children(open.node.id).filter((n) => !items.has(n.id));
     const list = more.slice(0, MAX_GRANDCHILDREN);
     open.hidden = more.length - list.length;
-    const others = [...items.values()];
-    const lines = links.map((l) => [items.get(l.from)!, items.get(l.to)!] as const);
+    // só o que está ao alcance entra na conta: a busca fica rápida no mapa cheio
+    const others = [...items.values()].filter((o) => Math.hypot(o.x - open.x, o.y - open.y) < OPEN_MAX + 100);
+    const lines = links.map((l) => [items.get(l.from)!, items.get(l.to)!] as const).filter(([a, b]) => toSegment(open, a, b) < OPEN_MAX + 60);
     // mesma distância para todas, sem sair do espaço da família: nada encosta nem cruza
+    // se nem assim couberem todas, abre menos: o resto fica no "+n"
     let best: Point[] = [];
-    let worst = Infinity;
-    search: for (const dist of [OPEN_ORBIT, 360, 390, OPEN_MAX]) {
+    for (let count = list.length; count && !best.length; count--) search: for (const dist of [OPEN_ORBIT, 360, 390, OPEN_MAX]) {
       // meio círculo para fora; sem espaço, fecha, abre ou gira um pouco
       for (const span of [1.3, 1.15, 1.45, 1, 0.85]) {
         for (const spin of [0, 0.3, -0.3, 0.6, -0.6, 0.9, -0.9, 1.2, -1.2, 1.5, -1.5]) {
-          const at = list.map((_, j) => {
-            const a = out + spin + ((j + 0.5) / list.length - 0.5) * Math.PI * span;
+          const at = Array.from({ length: count }, (_, j) => {
+            const a = out + spin + ((j + 0.5) / count - 0.5) * Math.PI * span;
             return { x: open.x + Math.cos(a) * dist, y: open.y + Math.sin(a) * dist };
           });
           let hits = 0;
           at.forEach((p, j) => {
             if (j && Math.hypot(p.x - at[j - 1]!.x, p.y - at[j - 1]!.y) < APART) hits++;
-            if (others.some((o) => o !== open && (Math.hypot(o.x - p.x, o.y - p.y) < o.r + OPEN_R + CLEAR || toSegment(o, open, p) < o.r + CLEAR / 2))) hits++;
+            if (others.some((o) => o !== open && (Math.hypot(o.x - p.x, o.y - p.y) < o.r + OPEN_R + 2 * CLEAR || toSegment(o, open, p) < o.r + CLEAR / 2))) hits++;
             // nem a linha até ela pode cruzar outra linha, nem ela encostar numa linha
             if (lines.some(([a, b]) => toSegment(p, a, b) < OPEN_R + CLEAR / 2 || (a !== open && b !== open && crosses(open, p, a, b)))) hits++;
           });
-          if (hits < worst) { best = at; worst = hits; }
-          if (!hits) break search;
+          if (!hits) { best = at; break search; }
         }
       }
     }
-    list.forEach((n, j) => {
+    open.hidden = more.length - best.length;
+    list.slice(0, best.length).forEach((n, j) => {
       place(n, best[j]!.x, best[j]!.y, 3, OPEN_R);
       links.push({ from: open.node.id, to: n.id, kind: 'arvore' });
     });

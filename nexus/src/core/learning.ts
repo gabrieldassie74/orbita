@@ -92,9 +92,10 @@ export function toggleToday(node: MapNode, now = Date.now()): string[] {
 }
 
 export function habitOf(n: Partial<MapNode>): Pick<MapNode, 'habit' | 'done'> {
-  if (n.habit !== true) return {};
+  // os dias ficam guardados mesmo que o tipo tenha sido trocado para "aprender"
+  if (n.habit !== true && !n.done?.length) return {};
   const days = Array.isArray(n.done) ? n.done.filter((d) => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d)) : [];
-  return { habit: true, done: [...new Set(days)].sort().slice(-1000) };
+  return { habit: n.habit === true, done: [...new Set(days)].sort().slice(-1000) };
 }
 
 /** nomes que costumam ser algo para fazer todo dia; a lista fica no aparelho, nada é enviado */
@@ -103,4 +104,5 @@ const HABIT_WORDS = new Set(('treino treinar academia musculacao correr corrida 
   'remedio vitamina escovar arrumar limpar praticar').split(' '));
 
 export const suggestsHabit = (title: string) =>
-  title.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase().split(/[^a-z]+/).some((w) => HABIT_WORDS.has(w));
+  // só a primeira palavra: "Ciclo da água" é assunto de estudo, "Beber água" é rotina
+  HABIT_WORDS.has(title.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase().split(/[^a-z]+/).find(Boolean) ?? '');

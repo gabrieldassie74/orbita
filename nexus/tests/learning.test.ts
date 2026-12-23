@@ -50,7 +50,8 @@ describe('hábito', () => {
   });
   it('limpa o que vem de um backup', () => {
     expect(habitOf({ habit: true, done: ['2026-03-02', 'x', '2026-03-02'] })).toEqual({ habit: true, done: ['2026-03-02'] });
-    expect(habitOf({ done: ['2026-03-02'] })).toEqual({});
+    expect(habitOf({ done: ['2026-03-02'] })).toEqual({ habit: false, done: ['2026-03-02'] });
+    expect(habitOf({})).toEqual({});
   });
 });
 

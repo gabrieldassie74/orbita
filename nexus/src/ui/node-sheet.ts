@@ -266,6 +266,12 @@ export function openNodeSheet(app: App, id: string, startConnect: (fromId: strin
         chip('Cores variadas', !!node.pattern, { pattern: true })));
   };
 
+  /** corrige o tipo depois de criado; nada do que já foi registrado se perde */
+  const kind = (node: MapNode) => h('div', { class: 'row' }, ...([[false, 'Aprender'], [true, 'Fazer']] as const).map(([value, name]) => h('button', {
+    class: !!node.habit === value ? 'chip on' : 'chip', type: 'button', 'aria-pressed': String(!!node.habit === value),
+    onclick: () => mutate('Alterar tipo', (tx) => tx.update(id, { habit: value })),
+  }, name)));
+
   const habitProgress = (node: MapNode) => {
     const days = streak(node);
     const done = doneToday(node);
@@ -360,7 +366,7 @@ export function openNodeSheet(app: App, id: string, startConnect: (fromId: strin
         }, editing ? 'Concluir' : 'Editar')),
       editing ? editView(node) : readView(node),
       // no modo de edição ficam só os campos, para não redesenhar enquanto se digita
-      ...(editing ? [] : [...(node.parentId === ROOT_ID ? [colors(node)] : []), progress(node), connections(node), actions(node)])));
+      ...(editing ? [] : [...(node.parentId === ROOT_ID ? [colors(node)] : []), progress(node), ...(node.parentId === null ? [] : [kind(node)]), connections(node), actions(node)])));
   };
 
   unsubscribe = store.subscribe(() => {
