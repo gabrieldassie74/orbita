@@ -10,15 +10,18 @@ export interface Scene {
 export const RADIUS = [46, 34, 16];
 export const MAX_CHILDREN = 8;
 /** netos visíveis em volta de cada filho; acima disso aparece o "+n" */
-export const MAX_GRANDCHILDREN = 24;
-const PER_ORBIT = 12;
-const ORBIT = [72, 112];
+export const MAX_GRANDCHILDREN = 27;
+const PER_ORBIT = 9;
+const ORBIT = [84, 124, 164];
+/** deslocamento de cada círculo, em passos: nenhum neto cai sobre a linha até o centro */
+const SHIFT = [0.5, 0.25, 0.75];
+const orbitOf = (i: number) => Math.floor(i / PER_ORBIT);
 
-/** distância do filho até o neto i de n: até 12 num círculo, o resto num segundo */
-function orbit(i: number, n: number) {
-  const ring = i < PER_ORBIT ? 0 : 1;
-  const count = ring ? n - PER_ORBIT : Math.min(n, PER_ORBIT);
-  const angle = -Math.PI / 2 + ((i - ring * PER_ORBIT + 0.5 + ring * 0.5) / count) * 2 * Math.PI;
+/** posição do neto i de n em volta do filho; `back` é a direção da linha até o centro */
+function orbit(i: number, n: number, back: number) {
+  const ring = orbitOf(i);
+  const count = Math.min(n - ring * PER_ORBIT, PER_ORBIT);
+  const angle = back + ((i - ring * PER_ORBIT + SHIFT[ring]!) / count) * 2 * Math.PI;
   return { x: Math.cos(angle) * ORBIT[ring]!, y: Math.sin(angle) * ORBIT[ring]! };
 }
 
@@ -46,7 +49,7 @@ export function buildScene(store: Store, focusId: string, page = 0): Scene {
     const grand = store.children(child.id);
     return { child, grand, shown: child.collapsed ? [] : grand.slice(0, MAX_GRANDCHILDREN) };
   });
-  const reach = Math.max(0, ...families.map((f) => (f.shown.length ? (f.shown.length > PER_ORBIT ? ORBIT[1]! : ORBIT[0]!) + RADIUS[2]! : 0)));
+  const reach = Math.max(0, ...families.map((f) => (f.shown.length ? ORBIT[orbitOf(f.shown.length - 1)]! + RADIUS[2]! : 0)));
   const spread = reach && kids.length > 1 ? (reach + 10) / Math.sin(Math.PI / kids.length) : 0;
   const radius = Math.max(190, spread, reach + RADIUS[0]! + 40);
   // com pai, o topo fica livre para a linha até ele
@@ -59,7 +62,7 @@ export function buildScene(store: Store, focusId: string, page = 0): Scene {
     links.push({ from: focusId, to: child.id, kind: 'arvore' });
     items.get(child.id)!.hidden = grand.length - shown.length;
     shown.forEach((g, j) => {
-      const at = orbit(j, shown.length);
+      const at = orbit(j, shown.length, Math.atan2(-y, -x));
       // posição manual é relativa ao pai na escala de filho; como neto, metade
       place(g, x + (g.pos ? g.pos.x * 0.5 : at.x), y + (g.pos ? g.pos.y * 0.5 : at.y), 2, RADIUS[2]!);
       links.push({ from: child.id, to: g.id, kind: 'arvore' });

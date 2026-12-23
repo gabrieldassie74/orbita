@@ -123,4 +123,24 @@ describe('mapa', () => {
     const all = [...items.values()].filter((p) => p.depth >= 0);
     for (const a of all) for (const b of all) if (a !== b) expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThan(a.r + b.r);
   });
+
+  it('nenhum neto cobre a linha entre o filho e o centro', async () => {
+    const { store } = await fresh();
+    for (const [kidsCount, n] of [[1, 9], [4, 10], [7, 18], [8, 27]] as const) {
+      const top = store.run('x', (t) => {
+        const top = t.add(ROOT_ID, { title: `t${kidsCount}-${n}` });
+        for (let i = 0; i < kidsCount; i++) { const k = t.add(top, { title: `f${i}` }); for (let j = 0; j < n; j++) t.add(k, { title: `n${j}` }); }
+        return top;
+      });
+      const { items } = buildScene(store, top);
+      for (const kid of store.children(top)) {
+        const c = items.get(kid.id)!;
+        for (const g of store.children(kid.id)) {
+          const p = items.get(g.id)!;
+          const along = Math.max(0, Math.min(1, (p.x * c.x + p.y * c.y) / (c.x * c.x + c.y * c.y)));
+          expect(Math.hypot(p.x - along * c.x, p.y - along * c.y)).toBeGreaterThan(p.r);
+        }
+      }
+    }
+  });
 });
