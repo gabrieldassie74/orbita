@@ -1,16 +1,12 @@
 # NEXUS: andamento
 
-## Concluído e testado (testes automatizados e Chromium em 360 px)
-- Dados com salvamento atômico, desfazer/refazer, busca, backup sem sobrescrever
-- Canvas com zoom, arraste, toque, navegação por níveis
-- Ficha do nó, conexões, mover, excluir ramo
-- IA com consentimento, prévia, aprovação seletiva e retomada (API simulada)
-- Ajustes, exportação e importação
+## Feito
+- App, IA com prévia, importação, backup; 21 testes e fluxos no Chromium (360 px)
+- Revisão final e duas auditorias, com correções (docs/PRIVACIDADE.md)
+- APK release compila e é assinado; lint sem erros (na versão debug)
 
-## Em andamento
-- Revisão de design, revisão final, auditoria de segurança
-
-## Falta
-- Compilar o APK (depende de liberar dl.google.com)
-- Testar a IA com chave real
-- Testar em um aparelho Android
+## Pendente
+- Nada testado em aparelho Android (botão voltar, exportação, gestos) nem com chave real
+- Chave sem criptografia; área de transferência e tela de recentes expostas
+- Mapa denso: com muitos filhos, alguns rótulos só aparecem ao aproximar
+- Arrastar manualmente só funciona nos filhos diretos do nó central
