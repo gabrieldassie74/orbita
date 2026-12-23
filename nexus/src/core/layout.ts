@@ -16,6 +16,8 @@ const ORBIT = 140;
 const OPEN_ORBIT = 130;
 const OPEN_R = 10;
 
+export const clampPage = (page: number, total: number) => Math.max(0, Math.min(page, Math.ceil(total / MAX_CHILDREN) - 1));
+
 /**
  * Cena contextual: o foco fica em (0,0), filhos em anéis ao redor, netos pequenos
  * junto de cada filho e o pai acima. Nunca monta o mapa inteiro.
@@ -30,7 +32,8 @@ export function buildScene(store: Store, focusId: string, page = 0, expanded: st
   place(focus, 0, 0, 0, RADIUS[0]!);
 
   const all = store.children(focusId);
-  const start = Math.min(page * MAX_CHILDREN, Math.max(0, all.length - 1));
+  // excluir o último de uma página não pode deixar a tela numa página que não existe
+  const start = clampPage(page, all.length) * MAX_CHILDREN;
   const kids = all.slice(start, start + MAX_CHILDREN);
   items.get(focusId)!.hidden = all.length - kids.length;
 
@@ -38,9 +41,9 @@ export function buildScene(store: Store, focusId: string, page = 0, expanded: st
   // os netos de cada filho; o anel dos filhos abre o quanto for preciso para os círculos não se cruzarem
   const families = kids.map((child) => {
     const grand = store.children(child.id);
-    return { child, grand, shown: child.collapsed && child.id !== expanded ? [] : grand.slice(0, MAX_GRANDCHILDREN) };
+    return { child, grand, shown: child.collapsed && child.id !== expanded && !grand.some((g) => g.id === expanded) ? [] : grand.slice(0, MAX_GRANDCHILDREN) };
   });
-  const reach = families.some((f) => f.shown.length && !f.child.collapsed) ? ORBIT + RADIUS[2]! : 0;
+  const reach = families.some((f) => f.grand.length) ? ORBIT + RADIUS[2]! : 0;
   // com pai, o topo fica livre para a linha até ele
   const gap = parent ? 0.7 : 0;
   const spread = reach && kids.length > 1 ? (reach + 10) / Math.sin((2 * Math.PI - gap) / kids.length / 2) : 0;
@@ -61,21 +64,6 @@ export function buildScene(store: Store, focusId: string, page = 0, expanded: st
     });
   });
 
-  // o neto aproximado mostra as próximas dele, sem mexer no resto do mapa
-  const open = expanded ? items.get(expanded) : undefined;
-  if (open?.depth === 2) {
-    const family = items.get(open.node.parentId!)!;
-    const out = Math.atan2(open.y - family.y, open.x - family.x);
-    const more = store.children(open.node.id);
-    const list = more.slice(0, MAX_GRANDCHILDREN);
-    open.hidden = more.length - list.length;
-    list.forEach((n, j) => {
-      const a = out + ((j + 0.5) / list.length - 0.5) * Math.PI;
-      place(n, open.x + Math.cos(a) * OPEN_ORBIT, open.y + Math.sin(a) * OPEN_ORBIT, 3, OPEN_R);
-      links.push({ from: open.node.id, to: n.id, kind: 'arvore' });
-    });
-  }
-
   if (parent) {
     const top = Math.min(-330, ...[...items.values()].map((p) => p.y - 110));
     place(parent, 0, top, -1, RADIUS[2]!);
@@ -88,6 +76,35 @@ export function buildScene(store: Store, focusId: string, page = 0, expanded: st
   [...new Set(outside)].slice(0, 8).forEach((id, i, list) => {
     place(store.nodes.get(id)!, (i - (list.length - 1) / 2) * 110, bottom, -1, RADIUS[2]!);
   });
+  // o neto aproximado mostra as próximas dele, sem mexer no resto do mapa
+  const open = expanded ? items.get(expanded) : undefined;
+  if (open?.depth === 2) {
+    const family = items.get(open.node.parentId!)!;
+    const out = Math.atan2(open.y - family.y, open.x - family.x);
+    const more = store.children(open.node.id).filter((n) => !items.has(n.id));
+    const list = more.slice(0, MAX_GRANDCHILDREN);
+    open.hidden = more.length - list.length;
+    const others = [...items.values()];
+    // mesma distância para todas: a menor que não cobre ninguém (ou a que cobre menos)
+    let best: Array<{ x: number; y: number }> = [];
+    let worst = Infinity;
+    search: for (let dist = OPEN_ORBIT; dist <= OPEN_ORBIT * 3.5; dist += 30) {
+      // meio círculo para fora; sem espaço, abre mais, fecha mais ou gira um pouco
+      for (const [span, turn] of [[1, 0], [1.4, 0], [0.7, 0], [1, 0.6], [1, -0.6], [0.7, 0.9], [0.7, -0.9]] as const) {
+        const at = list.map((_, j) => {
+          const a = out + turn + ((j + 0.5) / list.length - 0.5) * Math.PI * span;
+          return { x: open.x + Math.cos(a) * dist, y: open.y + Math.sin(a) * dist };
+        });
+        const hits = at.filter((p) => others.some((o) => Math.hypot(o.x - p.x, o.y - p.y) < o.r + OPEN_R + 4)).length;
+        if (hits < worst) { best = at; worst = hits; }
+        if (!hits) break search;
+      }
+    }
+    list.forEach((n, j) => {
+      place(n, best[j]!.x, best[j]!.y, 3, OPEN_R);
+      links.push({ from: open.node.id, to: n.id, kind: 'arvore' });
+    });
+  }
   const seen = new Set<string>();
   for (const id of items.keys()) {
     for (const e of store.edgesOf(id)) {

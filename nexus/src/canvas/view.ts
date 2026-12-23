@@ -1,4 +1,4 @@
-import { buildScene, MAX_CHILDREN, type Scene } from '../core/layout';
+import { buildScene, clampPage, MAX_GRANDCHILDREN, MAX_CHILDREN, type Scene } from '../core/layout';
 import type { Store } from '../core/store';
 import { ROOT_ID } from '../core/types';
 import { toScreen, toWorld, type Camera, type Size } from './camera';
@@ -49,14 +49,14 @@ export function zoomTarget(nodes: Iterable<[string, { x: number; y: number; r: n
   for (const [key, n] of nodes) {
     // o que já foi aberto conta como a própria ramificação
     const id = n.item.depth === 3 ? n.item.node!.parentId! : key;
-    if (n.item.depth < 1 || !canOpen(id)) continue;
+    if (n.item.depth < 1) continue;
     const p = toScreen(camera, size, n.x, n.y);
     const s = Math.hypot(p.x - px, p.y - py) - n.r * camera.zoom;
     // a que já está aberta tem folga, para não ficar piscando entre duas
     const mine = id === keep;
     if (s >= (mine ? OPEN_REACH * 1.5 : OPEN_REACH)) continue;
     const rank = s - (mine ? 60 : 0);
-    if (rank < score) { best = id; score = rank; }
+    if (rank < score && canOpen(id)) { best = id; score = rank; }
   }
   return best;
 }
@@ -126,6 +126,12 @@ interface Press {
   timer?: ReturnType<typeof setTimeout>;
   /** um nível por gesto */
   climbed?: boolean;
+  /** abertura dos dedos, se estão afastando, e se o afastar já recolheu algo */
+  span?: number;
+  mid?: Point;
+  pending?: number;
+  out?: boolean;
+  closed?: boolean;
   /** nó e netos arrastados, com as posições originais */
   group?: Array<{ id: string; x: number; y: number }>;
 }
@@ -141,6 +147,7 @@ export class CanvasView {
   private _page = 0;
   private expanded: string | null = null;
   private openedAt = 1;
+  private fit: Camera | null = null;
   private anim: { start: number; ms: number; from: Map<string, Shown> } | null = null;
   private camAnim: { start: number; from: Camera; to: Camera } | null = null;
   private frame = 0;
@@ -235,12 +242,13 @@ export class CanvasView {
   private reducedMotion() { return matchMedia('(prefers-reduced-motion: reduce)').matches; }
 
   private focusFit() {
-    return fitCamera([...this.scene.items.values()].filter((p) => p.depth < 3), this.size, { around: { x: 0, y: 0 }, minZoom: 0.35, maxZoom: 1.1 });
+    return this.fit ??= fitCamera([...this.scene.items.values()].filter((p) => p.depth < 3), this.size, { around: { x: 0, y: 0 }, minZoom: 0.24, maxZoom: 1.1 });
   }
 
   private load(focusId: string, page: number, from: Map<string, Shown> | null) {
     this.focusId = focusId;
-    this._page = Math.max(0, page);
+    this._page = clampPage(page, this.store.children(focusId).length);
+    this.fit = null;
     this.scene = buildScene(this.store, focusId, this._page, this.expanded);
     this.nodes = new Map();
     for (const [id, p] of this.scene.items) {
@@ -295,8 +303,8 @@ export class CanvasView {
       const dpr = window.devicePixelRatio || 1;
       this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       draw(this.ctx, {
-        size: this.size, camera: this.camera, nodes: this.fading(), links: this.scene.links,
-        linkAlpha, focusId: this.focusId,
+        size: this.size, camera: this.camera, nodes: this.dimmed(this.fading()), links: this.scene.links,
+        linkAlpha, focusId: this.focusId, openId: this.expanded,
         heldId: this.press && (this.press.mode === 'held' || this.press.mode === 'drag') ? this.press.id : null,
       });
     }
@@ -309,6 +317,7 @@ export class CanvasView {
     if (!width || !height) return;
     const dpr = window.devicePixelRatio || 1;
     this.size = { width, height };
+    this.fit = null;
     const w = Math.round(width * dpr);
     const h = Math.round(height * dpr);
     if (this.canvas.width !== w || this.canvas.height !== h) {
@@ -360,6 +369,7 @@ export class CanvasView {
       clearTimeout(this.press.timer);
       this.revertDrag();
       this.press.mode = 'pinch';
+      this.forgetSpan(this.press);
       this.invalidate();
     }
   }
@@ -375,7 +385,10 @@ export class CanvasView {
       this.pointers.set(e.pointerId, p);
       const after = this.pair();
       this.camera = pinch(this.camera, this.size, before.mid, after.mid, before.dist > 0 ? after.dist / before.dist : 1);
-      this.follow(after.mid, after.dist < before.dist);
+      // cada dedo chega num evento: o sentido é avaliado uma vez por quadro
+      press.mid = after.mid;
+      press.span ??= before.dist;
+      press.pending ||= requestAnimationFrame(() => this.sense(press));
       this.invalidate();
       return;
     }
@@ -405,13 +418,35 @@ export class CanvasView {
     this.invalidate();
   }
 
+  /** os dedos estão abrindo ou fechando? Só muda com folga, para um arrasto não contar */
+  private sense(press: Press) {
+    cancelAnimationFrame(press.pending ?? 0);
+    press.pending = 0;
+    if (this.press !== press || this.pointers.size < 2 || press.span === undefined) return;
+    const { dist } = this.pair();
+    if (press.out ? dist > press.span + 12 : dist < press.span - 12) { press.out = !press.out; press.span = dist; if (!press.out) press.closed = false; }
+    else press.span = press.out ? Math.min(press.span, dist) : Math.max(press.span, dist);
+    this.follow(press.mid!, !!press.out);
+  }
+
+  /** entrou ou saiu um dedo: a distância do par anterior não vale mais */
+  private forgetSpan(press: Press) {
+    press.span = undefined;
+    press.out = false;
+  }
+
   private up(e: PointerEvent, cancelled: boolean) {
+    if (this.press?.pending) this.sense(this.press);
     if (!this.pointers.delete(e.pointerId)) return;
     const press = this.press;
     if (!press) return;
-    if (this.pointers.size) return; // o dedo restante continua em 'pinch'/pan
+    if (this.pointers.size) return this.forgetSpan(press); // o dedo restante continua em 'pinch'/pan
     clearTimeout(press.timer);
     if (cancelled) this.revertDrag();
+    const faded = this.fading();
+    if (faded !== this.nodes) this.anim = { start: performance.now(), ms: DURATION, from: new Map([...faded].map(([k, n]) => [k, { ...n }])) };
+    // depois de subir, o mapa não pode ficar minúsculo num canto
+    if (press.climbed && this.camera.zoom < this.focusFit().zoom * CLIMB_RATIO) this.moveCamera(this.focusFit(), !this.reducedMotion());
     this.press = null;
     this.invalidate();
     if (cancelled) return;
@@ -424,9 +459,8 @@ export class CanvasView {
       this.cb.onOpen(press.id!);
     } else if (press.mode === 'drag') {
       const n = this.nodes.get(press.id!)!;
-      // pos é relativa ao pai; o foco está em (0,0). Neto usa metade da escala (ver layout.ts)
-      const parent = n.item.depth === 2 ? this.nodes.get(n.item.node.parentId!) : undefined;
-      this.cb.onMoved(press.id!, parent ? { x: (n.x - parent.x) * 2, y: (n.y - parent.y) * 2 } : { x: n.x, y: n.y });
+      // só filhos diretos são arrastáveis, e o foco está em (0,0)
+      this.cb.onMoved(press.id!, { x: n.x, y: n.y });
     }
   }
 
@@ -436,12 +470,19 @@ export class CanvasView {
    */
   private follow(p: Point, leaving = false) {
     if (this.connectMode) return;
-    const min = this.focusFit().zoom * OPEN_RATIO;
-    if (leaving && this.press && !this.press.climbed && this.camera.zoom < this.focusFit().zoom * CLIMB_RATIO) this.climb();
-    if (this.expanded && (this.camera.zoom < min * 0.9 || this.camera.zoom < this.openedAt * CLOSE_RATIO)) return this.expand(null);
-    if (leaving || this.camera.zoom < min) return;
+    const fit = this.focusFit().zoom;
+    if (leaving && this.press && !this.press.climbed && this.camera.zoom < fit * CLIMB_RATIO) this.climb();
+    const enough = fit * OPEN_RATIO;
+    if (this.expanded && (this.camera.zoom < enough * 0.9 || this.camera.zoom < this.openedAt * CLOSE_RATIO)) {
+      if (this.press) this.press.closed = true;
+      return this.expand(null);
+    }
+    if (leaving || this.press?.closed || this.camera.zoom < enough) return;
     const id = zoomTarget(this.nodes, this.camera, this.size, p.x, p.y,
-      (n) => n === this.expanded || this.store.children(n).some((c) => !this.nodes.has(c.id)), this.expanded);
+      (n) => n === this.expanded
+        // filha recolhida com uma neta aberta continua sendo um alvo
+        || (!!this.expanded && this.store.nodes.get(this.expanded)?.parentId === n && !!this.store.nodes.get(n)?.collapsed)
+        || this.store.children(n).slice(0, MAX_GRANDCHILDREN).some((c) => !this.nodes.has(c.id)), this.expanded);
     if (id !== this.expanded) this.expand(id);
     else if (id) this.openedAt = Math.max(this.openedAt, this.camera.zoom);
   }
@@ -455,7 +496,8 @@ export class CanvasView {
     const page = Math.floor(siblings.findIndex((n) => n.id === child) / MAX_CHILDREN);
     const next = buildScene(this.store, parent, page).items.get(child);
     const now = this.nodes.get(child);
-    if (!next || !now) return;
+    // durante a abertura as bolinhas ainda têm tamanho zero
+    if (!next || !now || this.anim?.ms === INTRO || !(now.r > 0)) return;
     this.press!.climbed = true;
     // a ramificação que era o centro fica no mesmo ponto da tela e do mesmo tamanho
     const k = now.r / next.r;
@@ -471,9 +513,17 @@ export class CanvasView {
 
   /** enquanto os dedos afastam, as ramificações menores vão sumindo junto */
   private fading(): Map<string, Shown> {
-    if (this.press?.mode !== 'pinch' || this.press.climbed || !this.store.nodes.get(this.focusId)?.parentId) return this.nodes;
+    if (this.press?.mode !== 'pinch' || !this.press.out || this.press.climbed || this.connectMode || !this.store.nodes.get(this.focusId)?.parentId) return this.nodes;
     const k = Math.min(1, Math.max(0.1, (this.camera.zoom / this.focusFit().zoom - CLIMB_RATIO) / (1 - CLIMB_RATIO)));
     return k === 1 ? this.nodes : new Map([...this.nodes].map(([id, n]) => [id, n.item.depth >= 2 ? { ...n, alpha: n.alpha * k } : n]));
+  }
+
+  /** com um ramo aberto, o resto fica apagado para ele ser lido */
+  private dimmed(nodes: Map<string, Shown>): Map<string, Shown> {
+    const open = this.expanded ? nodes.get(this.expanded) : undefined;
+    if (!open || open.item.depth !== 2) return nodes;
+    const branch = (id: string, n: Shown) => id === this.expanded || id === open.item.node.parentId || n.item.node.parentId === this.expanded;
+    return new Map([...nodes].map(([id, n]) => [id, branch(id, n) ? n : { ...n, alpha: n.alpha * 0.35 }]));
   }
 
   /** abre (ou recolhe) uma ramificação no lugar, sem mover a câmera nem soltar o dedo */
@@ -489,6 +539,7 @@ export class CanvasView {
   private movable(id: string) { const d = this.nodes.get(id)?.item.depth; return d === 1; }
 
   private startDrag(press: Press) {
+    if (this.expanded) this.expand(null);
     // encerra a transição para os nós não voltarem durante o arraste
     this.anim = null;
     for (const n of this.nodes.values()) { n.x = n.item.x; n.y = n.item.y; n.r = n.item.r; n.alpha = 1; }
@@ -526,6 +577,7 @@ export class CanvasView {
     const p = this.point(e);
     const delta = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? this.size.height : 1);
     this.camera = zoomAt(this.camera, this.size, p.x, p.y, Math.exp(-delta * (e.ctrlKey ? 0.01 : 0.0015)));
+    this.follow(p, delta > 0);
     this.invalidate();
   }
 

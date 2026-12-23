@@ -42,7 +42,10 @@ async function abrir() {
       await new Promise((r) => setTimeout(r, 200));
     }
     browser = await chromium.launch();
-    const pagina = await browser.newPage({ viewport: { width: 360, height: 740 }, hasTouch: true });
+    // Oppo A60: 720x1604 px, supondo densidade 2 (360x802 pontos). CPU 4x mais lenta imita o Snapdragon 680.
+    const pagina = await browser.newPage({ viewport: { width: 360, height: 802 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+    const cdp = await pagina.context().newCDPSession(pagina);
+    await cdp.send('Emulation.setCPUThrottlingRate', { rate: Number(process.env.NEXUS_CPU || 4) });
     const erros = [];
     pagina.on('pageerror', (e) => erros.push(e.message));
     pagina.on('console', (m) => m.type() === 'error' && erros.push(m.text()));

@@ -13,6 +13,8 @@ export interface Frame {
   links: Scene['links'];
   linkAlpha: number;
   focusId: string;
+  /** ramificação aberta pela aproximação */
+  openId?: string | null;
   /** nó segurado / sendo arrastado */
   heldId: string | null;
 }
@@ -129,6 +131,9 @@ function drawLabels(ctx: CanvasRenderingContext2D, f: Frame, pts: Map<string, { 
   const { size, camera: { zoom } } = f;
   const rank = ([id, n]: [string, Shown]) => id === f.focusId || id === f.heldId ? 0 : n.item.depth === 1 ? 1 : n.item.depth < 0 ? 2 : 3;
   const placed: Box[] = [];
+  const openFamily = f.openId ? f.nodes.get(f.openId)?.item.node.parentId : undefined;
+  // mapa cheio visto de longe: os nomes das netas só entram ao aproximar
+  const crowded = [...f.nodes.values()].filter((n) => n.item.depth === 2).length > 24;
   for (const entry of [...f.nodes].sort((a, b) => rank(a) - rank(b))) {
     const [id, n] = entry;
     const { node, depth } = n.item;
@@ -136,7 +141,7 @@ function drawLabels(ctx: CanvasRenderingContext2D, f: Frame, pts: Map<string, { 
     const isFocus = id === f.focusId;
     const must = isFocus || id === f.heldId;
     // nível de detalhe: rótulos pequenos somem com o mapa afastado
-    if (!must && zoom < (depth === 1 ? 0.2 : 0.3)) continue;
+    if (!must && zoom < (depth === 1 || depth < 0 ? 0.2 : depth === 2 && crowded && id !== f.openId && node.parentId !== openFamily ? 0.5 : 0.3)) continue;
     if (x < -r || x > size.width + r || y < -r - 60 || y > size.height + r + 60) continue;
     const px = Math.round(isFocus ? clamp(16 * zoom, 13, 19) : depth === 1 ? clamp(14 * zoom, 11, 16) : clamp(12 * zoom, 10, 14));
     ctx.globalAlpha = n.alpha;

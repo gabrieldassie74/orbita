@@ -1,6 +1,6 @@
 ---
 name: nexus-testar-tela
-description: Testa o NEXUS no Chromium em tela de celular (360x740, toque), com a API da Anthropic simulada. Use para conferir uma mudança de interface, tirar captura, reproduzir um bug visual ou testar o fluxo da IA sem chave real.
+description: Testa o NEXUS no Chromium em tela de celular (360x802, como o Oppo A60, toque), com a API da Anthropic simulada. Use para conferir uma mudança de interface, tirar captura, reproduzir um bug visual ou testar o fluxo da IA sem chave real.
 ---
 
 # Testar telas do NEXUS

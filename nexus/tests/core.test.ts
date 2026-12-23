@@ -176,3 +176,32 @@ describe('abrir ramificação no lugar', () => {
     }
   });
 });
+
+describe('correções da revisão', () => {
+  it('excluir o último de uma página mostra a página anterior inteira', async () => {
+    const { store } = await fresh();
+    store.run('x', (t) => { for (let i = 0; i < 8; i++) t.add(ROOT_ID, { title: `f${i}` }); });
+    const scene = buildScene(store, ROOT_ID, 1);
+    expect(scene.items.size).toBe(9);
+    expect(scene.items.get(ROOT_ID)!.hidden).toBe(0);
+  });
+
+  it('filha recolhida segue aberta com a neta, sem empurrar pai nem cobrir ninguém', async () => {
+    const { store } = await fresh();
+    const { top, filha, neta } = store.run('x', (t) => {
+      const top = t.add(ROOT_ID, { title: 'topo' });
+      const kids = Array.from({ length: 8 }, (_, i) => t.add(top, { title: `f${i}` }));
+      let neta = '';
+      for (const k of kids) for (let j = 0; j < 9; j++) { const g = t.add(k, { title: `n${j}` }); neta ||= g; }
+      for (let i = 0; i < 9; i++) t.add(neta, { title: `b${i}` });
+      t.update(kids[0]!, { collapsed: true });
+      return { top, filha: kids[0]!, neta };
+    });
+    const antes = buildScene(store, top, 0, filha);
+    const depois = buildScene(store, top, 0, neta);
+    expect(depois.items.has(neta)).toBe(true);
+    for (const [id, p] of antes.items) expect([depois.items.get(id)!.x, depois.items.get(id)!.y]).toEqual([p.x, p.y]);
+    const novas = store.children(neta).map((n) => depois.items.get(n.id)!);
+    for (const n of novas) for (const p of antes.items.values()) expect(Math.hypot(n.x - p.x, n.y - p.y)).toBeGreaterThanOrEqual(n.r + p.r);
+  });
+});
