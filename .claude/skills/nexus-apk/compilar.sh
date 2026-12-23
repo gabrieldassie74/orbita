@@ -32,6 +32,8 @@ if [ ! -d "$ANDROID_HOME/platforms/android-37.0" ]; then
   "$sdk" "${proxy[@]}" platform-tools "platforms;android-37.0" "build-tools;37.0.0" >/dev/null
 fi
 [ -d node_modules ] || npm ci
+# trava: não gera APK se algum teste falhar (inclui o de ramificações se encostando)
+npm test
 npm run build
 # o Capacitor CLI exige Node 24+
 PATH="/opt/node24/bin:$PATH" npx cap sync android

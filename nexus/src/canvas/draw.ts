@@ -136,7 +136,9 @@ export function draw(ctx: CanvasRenderingContext2D, f: Frame): Labels {
       if (!trunk) ctx.globalAlpha *= 0.7;
       ctx.beginPath();
       ctx.moveTo(a.x, a.y);
-      ctx.quadraticCurveTo(c.x, c.y, b.x, b.y);
+      // só o tronco é curvo; as outras são retas, como o teste de espaçamento mede
+      if (trunk) ctx.quadraticCurveTo(c.x, c.y, b.x, b.y);
+      else ctx.lineTo(b.x, b.y);
       ctx.stroke();
     } else {
       drawCross(ctx, a, b, link.kind);
@@ -218,6 +220,8 @@ function drawLabels(ctx: CanvasRenderingContext2D, f: Frame, pts: Map<string, { 
         }
         if (covered < cost) { cost = covered; best = b; }
       }
+      // nome de neta ou bisneta só aparece se não encostar em nenhuma bolinha
+      if (depth >= 2 && cost > 0) best = null;
       if (!best && must) best = box(y + r + 8);
     }
     if (!best) continue;

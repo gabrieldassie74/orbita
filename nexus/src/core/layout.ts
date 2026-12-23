@@ -17,12 +17,25 @@ const OPEN_ORBIT = 220;
 /** respiro mínimo entre os círculos de duas famílias vizinhas */
 const FAMILY_GAP = 80;
 const OPEN_R = 10;
+/** folga mínima entre as bordas de duas bolinhas abertas */
+const CLEAR = 30;
+
+/** até onde as bisnetas de cada filho podem chegar (reach negativo: para baixo) */
+const childTops = (items: Map<string, Placed>, reach: number) =>
+  reach ? [...items.values()].filter((p) => p.depth === 1).map((p) => p.y - reach - Math.sign(reach) * 110) : [];
 
 export const clampPage = (page: number, total: number) => Math.max(0, Math.min(page, Math.ceil(total / MAX_CHILDREN) - 1));
 
 type Point = { x: number; y: number };
 const turn = (a: Point, b: Point, c: Point) => Math.sign((b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x));
 const crosses = (a: Point, b: Point, c: Point, d: Point) => turn(a, b, c) * turn(a, b, d) < 0 && turn(c, d, a) * turn(c, d, b) < 0;
+
+/** distância de um ponto a um trecho de linha */
+function toSegment(p: Point, a: Point, b: Point): number {
+  const dx = b.x - a.x, dy = b.y - a.y;
+  const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy || 1)));
+  return Math.hypot(p.x - a.x - dx * t, p.y - a.y - dy * t);
+}
 
 /**
  * Cena contextual: o foco fica em (0,0), filhos em anéis ao redor, netos pequenos
@@ -49,7 +62,9 @@ export function buildScene(store: Store, focusId: string, page = 0, expanded: st
     const grand = store.children(child.id);
     return { child, grand, shown: child.collapsed && child.id !== expanded && !grand.some((g) => g.id === expanded) ? [] : grand.slice(0, MAX_GRANDCHILDREN) };
   });
-  const reach = families.some((f) => f.grand.length) ? ORBIT + RADIUS[2]! : 0;
+  // quem tem bisnetas reserva, desde já, o espaço onde elas vão abrir: assim nenhuma família invade a vizinha
+  const deeper = families.some((f) => f.grand.some((g) => store.children(g.id).length));
+  const reach = families.some((f) => f.grand.length) ? ORBIT + (deeper ? OPEN_ORBIT + OPEN_R : RADIUS[2]!) : 0;
   // com pai, o topo fica livre para a linha até ele
   const gap = parent ? 0.7 : 0;
   const spread = reach && kids.length > 1 ? (reach + FAMILY_GAP) / Math.sin((2 * Math.PI - gap) / kids.length / 2) : 0;
@@ -74,14 +89,14 @@ export function buildScene(store: Store, focusId: string, page = 0, expanded: st
   });
 
   if (parent) {
-    const top = Math.min(-330, ...[...items.values()].map((p) => p.y - 110));
+    const top = Math.min(-330, ...[...items.values()].map((p) => p.y - 110), ...childTops(items, deeper ? reach : 0));
     place(parent, 0, top, -1, RADIUS[2]!);
     links.push({ from: parent.id, to: focusId, kind: 'arvore' });
   }
 
   // ligações cruzadas: desenha entre visíveis; vizinhos de fora do foco entram abaixo
   const outside = store.edgesOf(focusId).map((e) => (e.from === focusId ? e.to : e.from)).filter((id) => !items.has(id));
-  const bottom = Math.max(330, ...[...items.values()].map((p) => p.y + 110));
+  const bottom = Math.max(330, ...[...items.values()].map((p) => p.y + 110), ...childTops(items, deeper ? -reach : 0));
   [...new Set(outside)].slice(0, 8).forEach((id, i, list) => {
     place(store.nodes.get(id)!, (i - (list.length - 1) / 2) * (reach ? 320 : 110), bottom, -1, RADIUS[2]!);
   });
@@ -95,21 +110,27 @@ export function buildScene(store: Store, focusId: string, page = 0, expanded: st
     open.hidden = more.length - list.length;
     const others = [...items.values()];
     const lines = links.map((l) => [items.get(l.from)!, items.get(l.to)!] as const);
-    // mesma distância para todas: a menor que não cobre ninguém (ou a que cobre menos)
-    let best: Array<{ x: number; y: number }> = [];
+    // mesma distância para todas, sem sair do espaço da família: nada encosta nem cruza
+    let best: Point[] = [];
     let worst = Infinity;
-    search: for (let dist = OPEN_ORBIT; dist <= OPEN_ORBIT * 3.5; dist += 30) {
-      // meio círculo para fora; sem espaço, abre mais, fecha mais ou gira um pouco
-      for (const [span, turn] of [[1, 0], [1.4, 0], [0.7, 0], [1, 0.6], [1, -0.6], [0.7, 0.9], [0.7, -0.9]] as const) {
-        const at = list.map((_, j) => {
-          const a = out + turn + ((j + 0.5) / list.length - 0.5) * Math.PI * span;
-          return { x: open.x + Math.cos(a) * dist, y: open.y + Math.sin(a) * dist };
-        });
-        const hits = at.filter((p) => others.some((o) => Math.hypot(o.x - p.x, o.y - p.y) < o.r + OPEN_R + 4)
-          // nem a linha até ela pode cruzar outra linha
-          || lines.some(([a, b]) => a !== open && b !== open && crosses(open, p, a, b))).length;
-        if (hits < worst) { best = at; worst = hits; }
-        if (!hits) break search;
+    search: for (const dist of [OPEN_ORBIT, 190, 160, 130]) {
+      // meio círculo para fora; sem espaço, fecha, abre ou gira um pouco
+      for (const span of [1, 0.8, 1.2, 0.65, 0.5]) {
+        for (const spin of [0, 0.3, -0.3, 0.6, -0.6, 0.9, -0.9]) {
+          const at = list.map((_, j) => {
+            const a = out + spin + ((j + 0.5) / list.length - 0.5) * Math.PI * span;
+            return { x: open.x + Math.cos(a) * dist, y: open.y + Math.sin(a) * dist };
+          });
+          let hits = 0;
+          at.forEach((p, j) => {
+            if (j && Math.hypot(p.x - at[j - 1]!.x, p.y - at[j - 1]!.y) < 2 * OPEN_R + CLEAR) hits++;
+            if (others.some((o) => o !== open && (Math.hypot(o.x - p.x, o.y - p.y) < o.r + OPEN_R + CLEAR || toSegment(o, open, p) < o.r + CLEAR / 2))) hits++;
+            // nem a linha até ela pode cruzar outra linha, nem ela encostar numa linha
+            if (lines.some(([a, b]) => toSegment(p, a, b) < OPEN_R + CLEAR / 2 || (a !== open && b !== open && crosses(open, p, a, b)))) hits++;
+          });
+          if (hits < worst) { best = at; worst = hits; }
+          if (!hits) break search;
+        }
       }
     }
     list.forEach((n, j) => {
