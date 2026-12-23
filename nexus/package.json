@@ -7,7 +7,8 @@
     "build": "tsc --noEmit && vite build",
     "test": "vitest run",
     "teste:toque": "node e2e/toque.cjs",
-    "teste:visual": "node e2e/visual.cjs"
+    "teste:visual": "node e2e/visual.cjs",
+    "teste:aparelhos": "node e2e/aparelhos.cjs"
   },
   "license": "UNLICENSED",
   "dependencies": {

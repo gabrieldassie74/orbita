@@ -28,7 +28,7 @@ function sse(out) {
   return events.map((e) => `event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`).join('');
 }
 
-async function abrir() {
+async function abrir(aparelho = {}) {
   const app = findApp();
   const port = await freePort();
   const server = spawn(process.execPath, [path.join(app, 'node_modules/vite/bin/vite.js'), 'preview', '--port', String(port), '--strictPort', '--host', '127.0.0.1', '--bypass-lock'], { cwd: app, stdio: 'ignore' });
@@ -43,7 +43,7 @@ async function abrir() {
     }
     browser = await chromium.launch();
     // Oppo A60: 720x1604 px, supondo densidade 2 (360x802 pontos). CPU 4x mais lenta imita o Snapdragon 680.
-    const pagina = await browser.newPage({ viewport: { width: 360, height: 802 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+    const pagina = await browser.newPage({ viewport: { width: 360, height: 802 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, ...aparelho });
     const cdp = await pagina.context().newCDPSession(pagina);
     await cdp.send('Emulation.setCPUThrottlingRate', { rate: Number(process.env.NEXUS_CPU || 4) });
     const erros = [];

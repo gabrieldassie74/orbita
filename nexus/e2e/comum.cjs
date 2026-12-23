@@ -3,8 +3,8 @@ const path = require('node:path');
 process.env.NEXUS_DIR ??= path.join(__dirname, '..');
 const { abrir } = require('../../.claude/skills/nexus-testar-tela/tela.cjs');
 
-async function preparar() {
-  const t = await abrir();
+async function preparar(aparelho) {
+  const t = await abrir(aparelho);
   const p = t.pagina;
   const esperar = (ms = 700) => p.waitForTimeout(ms);
   const fechar = async () => {

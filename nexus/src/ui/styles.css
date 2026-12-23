@@ -382,6 +382,13 @@ input::file-selector-button { font: inherit; color: var(--text); background: var
 
 .dock-btn { padding-inline: 2px; }
 .dock-btn small { font-size: .68rem; }
+/* telas bem estreitas: nada de nome cortado */
+@media (max-width: 340px) {
+  .dock { left: calc(4px + var(--safe-l)); right: calc(4px + var(--safe-r)); gap: 0; padding-inline: 2px; }
+  .dock-btn { padding-inline: 0; }
+  .dock-btn small { font-size: .62rem; }
+  .sheet-body.sheet-body select { padding-inline: 6px; font-size: .85rem; }
+}
 .banner { position: absolute; left: 12px; right: 12px; bottom: calc(96px + env(safe-area-inset-bottom)); display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 12px; border-radius: 14px; background: var(--surface-3); pointer-events: auto; }
 .fatal { position: fixed; inset: 0; z-index: 99; margin: 0; padding: 32px; }
 /* o aviso sobe quando há faixa de paginação/conexão, para não cobri-la */
