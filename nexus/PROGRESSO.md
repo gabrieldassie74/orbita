@@ -28,3 +28,7 @@ Sem brilho pulsante nem luz que chame atenção e tire o foco do mapa. A decora�
 ## Depois da 4.1
 
 - Evoluir os testes: testes de toque, comparação de antes e depois, melhoria dos atuais.
+
+## Teia V1 (1.0, versionCode 36)
+
+Primeira versão oficial. Tudo até a 4.4 (NEXUS) conta como Beta. O versionCode continua subindo para instalar por cima.
