@@ -32,3 +32,7 @@ Sem brilho pulsante nem luz que chame atenção e tire o foco do mapa. A decora�
 ## Teia V1 (1.0, versionCode 36)
 
 Primeira versão oficial. Tudo até a 4.4 (NEXUS) conta como Beta. O versionCode continua subindo para instalar por cima.
+
+## 1.2 (versionCode 38)
+
+Pedida por voz (ideias da outra sessão): mapa inteiro, atalhos e painéis laterais no computador; lembrete de revisão no Android (desligado por padrão); aviso de backup; explicação na primeira abertura. A busca já existia. Botão "Reclamar" fica fora até o dono mandar o e-mail novo.

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- ícone do aviso: três pontos ligados (o Android usa só a forma) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.8" android:pathData="M12,12L5,6M12,12L19,8M12,12L11,19" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M12,8.5a3.500,3.500 0,1 0,0.010 0zM5,3.500a2.500,2.500 0,1 0,0.010 0zM19,5.500a2.500,2.500 0,1 0,0.010 0zM11,16.500a2.500,2.500 0,1 0,0.010 0z" />
+</vector>

@@ -15,7 +15,7 @@ Notas e textos das fichas não vão nas gerações. A exceção é o botão “C
 Exportar ou copiar backup entrega o mapa (com notas, sem a chave) ao destino que você escolher.
 
 ## Proteções
-Permissão única: INTERNET. Backup e transferência automática do Android desativados. No Android a chave é cifrada pelo Keystore;
+Permissões: INTERNET e, para o lembrete de revisão, POST_NOTIFICATIONS (só pedida ao ligar o lembrete), RECEIVE_BOOT_COMPLETED (remarcar após reiniciar) e WAKE_LOCK. O aviso é local, mostra só quantos itens há para revisar, sem nomes. Backup e transferência automática do Android desativados. No Android a chave é cifrada pelo Keystore;
 capturas de tela e a prévia nos apps recentes são bloqueadas. Logs do Capacitor
 desligados; APK de entrega sem depuração. Sem texto claro. Política de conteúdo restringe conexões à Anthropic.
 Sem HTML montado a partir de texto. Importação nunca apaga. Nada da IA entra sem aprovação.
@@ -27,6 +27,7 @@ perdia a geração; transferência entre aparelhos; delimitação do prompt; val
 
 ## Riscos que continuam
 - Nada disto foi executado em um aparelho: cifragem da chave, bloqueio de tela e cópia sensível só compilaram.
+- Os avisos do lembrete também só foram compilados.
 - A chave é cifrada pelo Keystore, mas o próprio app (ou um aparelho com root) consegue usá-la. Prefira uma chave
   dedicada, com limite de gasto.
 - O texto copiado por "Copiar backup" fica na área de transferência (marcado como sensível).

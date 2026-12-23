@@ -4,5 +4,6 @@
   "loggingBehavior": "none",
   "webDir": "dist",
   "backgroundColor": "#080a14",
+  "plugins": { "LocalNotifications": { "smallIcon": "ic_stat_teia" } },
   "android": { "allowMixedContent": false, "webContentsDebuggingEnabled": false }
 }

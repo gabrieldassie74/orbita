@@ -6,6 +6,8 @@ import { exportBackup, importBackup } from '../core/backup';
 import { aiController } from './ai-state';
 import type { App } from './app';
 import { h, sheet, toast } from './dom';
+import { openIntro } from './intro';
+import { canRemind, HOURS, loadReminder, reminderAllowed, saveReminder, type Reminder } from './reminders';
 import { isAndroid, Secure } from './secure';
 
 const MAX_BACKUP_BYTES = 50 * 1024 * 1024;
@@ -50,6 +52,39 @@ export function openSettings(app: App): void {
         ai.config.apiKey ? remove : null));
   }
 
+  function reminderSection(reminder: Reminder, allowed: boolean) {
+    if (!canRemind()) return h('section', { class: 'stack' }, h('h3', {}, 'Lembrete de revisão'),
+      h('p', { class: 'muted' }, 'Os avisos de revisão funcionam só no aplicativo Android.'));
+    const toggle = h('input', { type: 'checkbox', checked: reminder.on && allowed });
+    const hour = h('select', {}, ...HOURS.map((v) => h('option', { value: String(v) }, `Por volta das ${v}h`)));
+    hour.value = String(reminder.hour);
+    const save = async () => {
+      if (await saveReminder(app, { on: toggle.checked, hour: Number(hour.value) })) return toast(toggle.checked ? 'Lembrete ligado' : 'Lembrete desligado');
+      toggle.checked = false;
+      await saveReminder(app, { on: false, hour: Number(hour.value) });
+      toast('O Android não liberou as notificações da Teia');
+    };
+    toggle.addEventListener('change', () => save().catch(fail));
+    hour.addEventListener('change', () => save().catch(fail));
+    return h('section', { class: 'stack' },
+      h('h3', {}, 'Lembrete de revisão'),
+      h('label', { class: 'tree-row' }, toggle, h('span', {}, 'Avisar quando houver item para revisar')),
+      h('label', { class: 'field' }, h('span', {}, 'Horário'), hour),
+      h('p', { class: 'muted' }, 'O aviso diz só quantos itens são, sem nomes. O Android pode atrasar um pouco.'));
+  }
+
+  /** anota quando saiu a última cópia */
+  async function backedUp() {
+    await app.db.write({ meta: [['lastBackup', Date.now()]] });
+    await showLastBackup();
+  }
+  const lastInfo = h('p', { class: 'muted' });
+  async function showLastBackup() {
+    const last = await app.db.get<number>('meta', 'lastBackup');
+    const days = last ? Math.floor((Date.now() - last) / 86_400_000) : 0;
+    lastInfo.textContent = `${!last ? 'Nenhum backup feito por esta versão ainda.' : `Último backup: ${days === 0 ? 'menos de um dia atrás' : days === 1 ? 'há 1 dia' : `há ${days} dias`}.`} Antes de instalar uma versão nova, exporte um.`;
+  }
+
   function backupJson() {
     return JSON.stringify(exportBackup(app.store));
   }
@@ -67,6 +102,7 @@ export function openSettings(app: App): void {
         await clearExports();
         const { uri } = await Filesystem.writeFile({ path: `export/${candidates[0]!.name}`, data: json, directory: Directory.Cache, encoding: Encoding.UTF8, recursive: true });
         await Share.share({ title: 'Backup da Teia', files: [uri] });
+        await backedUp();
       } catch {
         fallback.textContent = 'O arquivo não foi salvo. Tente de novo ou use "Copiar backup".';
       }
@@ -76,6 +112,7 @@ export function openSettings(app: App): void {
       if (!navigator.canShare?.({ files: [file] })) continue;
       try {
         await navigator.share({ files: [file], title: 'Backup da Teia' });
+        await backedUp();
         return;
       } catch (e) {
         if (e instanceof Error && e.name === 'AbortError') return;
@@ -88,7 +125,10 @@ export function openSettings(app: App): void {
     link.click();
     link.remove();
     setTimeout(() => URL.revokeObjectURL(url), 30_000);
-    fallback.textContent = 'Download solicitado. Se o arquivo não aparecer, use "Copiar backup".';
+    // sem confirmação de que o arquivo saiu: não conta como backup
+    // o navegador não diz se o arquivo foi salvo: quem confirma é a pessoa
+    const confirm = h('button', { class: 'btn small', onclick: () => backedUp().then(() => fallback.replaceChildren('Backup anotado.'), fail) }, 'O arquivo foi salvo');
+    fallback.replaceChildren('Download solicitado. Se o arquivo não aparecer, use "Copiar backup". ', confirm);
   }
 
   async function copy(fallback: HTMLElement) {
@@ -97,6 +137,7 @@ export function openSettings(app: App): void {
       if (isAndroid()) await Secure.copySensitive({ text: json });
       else await navigator.clipboard.writeText(json);
       toast('Backup copiado');
+      await backedUp();
     } catch {
       const area = h('textarea', { rows: 6, readOnly: true });
       area.value = json;
@@ -162,6 +203,7 @@ export function openSettings(app: App): void {
         h('button', { class: 'btn primary', onclick: () => saveFile(exportInfo).catch(fail) }, 'Exportar backup'),
         h('button', { class: 'btn', onclick: () => copy(exportInfo).catch(fail) }, 'Copiar backup')),
       exportInfo,
+      lastInfo,
       h('label', { class: 'field' }, h('span', {}, 'Importar de um arquivo'), file),
       h('label', { class: 'field' }, h('span', {}, 'Ou colar o backup'), pasted),
       h('button', { class: 'btn', onclick: () => { if (pasted.value.trim()) confirmImport(pasted.value, importInfo); } }, 'Importar texto colado'),
@@ -172,7 +214,7 @@ export function openSettings(app: App): void {
     return h('section', { class: 'stack' },
       h('h3', {}, 'Privacidade'),
       h('p', {}, 'Seu mapa fica guardado neste aparelho. A Teia não tem conta nem servidor próprio.'),
-      h('p', { class: 'muted' }, 'Teia 1.1. As versões anteriores, com o nome NEXUS, eram Beta.'),
+      h('p', { class: 'muted' }, 'Teia 1.2. As versões anteriores, com o nome NEXUS, eram Beta.'),
       h('p', {}, 'Só há envio para fora quando você usa a IA: o comando, os títulos do ramo escolhido e o caminho até ele, os itens sugeridos e o arquivo que você anexar vão para a API da Anthropic, com a sua chave. Notas pessoais e textos das fichas não vão nessas gerações; só o botão “Comentário da IA”, em itens de refeição, envia o nome, a descrição e as anotações daquele item, quando você toca.'),
       h('p', {}, 'O histórico de desfazer guarda textos que você já excluiu.'),
       h('button', { class: 'btn', onclick: () => app.store.clearHistory().then(() => toast('Histórico apagado'), fail) }, 'Apagar histórico de desfazer'),
@@ -180,9 +222,14 @@ export function openSettings(app: App): void {
       h('p', {}, 'Desinstalar o app ou limpar os dados do navegador apaga o mapa: exporte backups.'));
   }
 
-  function render() {
-    panel.body.replaceChildren(aiSection(), backupSection(), privacySection());
+  let reminder: Reminder = { on: false, hour: 19 };
+  async function render() {
+    reminder = await loadReminder(app);
+    const allowed = await reminderAllowed();
+    await showLastBackup();
+    panel.body.replaceChildren(aiSection(), backupSection(), reminderSection(reminder, allowed),
+      h('button', { class: 'btn', onclick: () => openIntro(app) }, 'Como usar a Teia'), privacySection());
   }
 
-  ai.load().then(render, fail);
+  ai.load().then(render).catch(fail);
 }

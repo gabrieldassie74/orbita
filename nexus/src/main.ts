@@ -8,6 +8,10 @@ import { openAiPanel } from './ui/ai-panel';
 import type { App } from './ui/app';
 import { h, popSheet, toast } from './ui/dom';
 import { openAddChild, openNodeSheet } from './ui/node-sheet';
+import { backupOverdue } from './core/reminders';
+import { isDesktop, openIntro } from './ui/intro';
+import { openOverview } from './ui/overview';
+import { syncReminders } from './ui/reminders';
 import { openSearch } from './ui/search';
 import { clearExports, openSettings } from './ui/settings';
 
@@ -95,6 +99,7 @@ async function start() {
       ...path.map((n) => h('button', { onclick: () => focus(n.id), 'aria-current': n.id === focusId ? 'page' : undefined }, n.title)));
     const pages = Math.ceil(store.children(focusId).length / MAX_CHILDREN);
     const top = h('div', { class: 'topbar' }, crumbs,
+      isDesktop() && h('button', { class: 'icon-btn', 'aria-label': 'Mapa inteiro', title: 'Mapa inteiro (M)', onclick: () => openOverview(app) }, '⛶'),
       h('button', { class: 'icon-btn', 'aria-label': 'Buscar', onclick: () => app.openSearch() }, '⌕'),
       h('button', { class: 'icon-btn', 'aria-label': 'Ajustes', onclick: () => app.openSettings() }, '⚙'));
     const banner = connecting
@@ -143,12 +148,37 @@ async function start() {
       if (e.shiftKey) store.redo(); else store.undo();
     }
     if (e.key === 'Escape') document.querySelector<HTMLButtonElement>('.sheet-wrap:last-of-type .sheet-head button')?.click();
+    // atalhos de uma tecla: só no mapa, sem painel aberto e sem estar digitando
+    if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || connecting || document.querySelector('.sheet-wrap') || (e.target as HTMLElement).matches('input,textarea,select')) return;
+    const keys: Record<string, () => void> = {
+      '/': () => app.openSearch(), n: () => openAddChild(app, focusId), f: () => app.openNode(focusId),
+      i: () => app.openAi(focusId), h: () => focus(ROOT_ID), m: () => openOverview(app),
+    };
+    const run = keys[e.key.toLowerCase()];
+    if (run) { e.preventDefault(); run(); }
   });
 
   clearExports();
   view.show(focusId);
   render();
   navigator.storage?.persist?.().catch(() => {});
+
+  // avisos de revisão: refeitos ao abrir, depois de mudar o mapa e ao sair do app
+  let pending: ReturnType<typeof setTimeout> | undefined;
+  const sync = () => { clearTimeout(pending); syncReminders(app).catch(() => {}); };
+  store.subscribe(() => { clearTimeout(pending); pending = setTimeout(sync, 2000); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) sync(); });
+  sync();
+
+  if (store.nodes.size === 1) {
+    if (!(await db.get<boolean>('meta', 'intro'))) openIntro(app);
+  } else {
+    const [last, nudged] = [await db.get<number>('meta', 'lastBackup'), await db.get<number>('meta', 'backupNudge')];
+    if (backupOverdue(store.nodes.values(), last, nudged, Date.now(), store.lastChangeAt)) {
+      toast(last ? 'Faz mais de uma semana do último backup' : 'Seu mapa ainda não tem backup', { label: 'Fazer backup', run: () => app.openSettings() });
+      db.write({ meta: [['backupNudge', Date.now()]] }).catch(() => {});
+    }
+  }
 }
 
 start().catch(() => {

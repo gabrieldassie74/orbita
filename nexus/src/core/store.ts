@@ -91,6 +91,9 @@ export class Store {
   private undoStack: HistoryEntry[] = [];
   private redoStack: HistoryEntry[] = [];
   private seq = 0;
+
+  /** quando o mapa mudou pela última vez, inclusive excluir, ligar e desfazer */
+  lastChangeAt = 0;
   private listeners = new Set<() => void>();
   private queue: Promise<void> = Promise.resolve();
   /** chamado quando a gravação no aparelho falha */
@@ -116,6 +119,7 @@ export class Store {
     s.undoStack = history.filter((h) => h.seq <= cursor);
     s.redoStack = history.filter((h) => h.seq > cursor).reverse();
     s.seq = history.at(-1)?.seq ?? 0;
+    s.lastChangeAt = (await db.get<number>('meta', 'changedAt')) ?? 0;
     if (!s.nodes.has(ROOT_ID)) {
       const now = Date.now();
       const root: MapNode = { ...emptyContent(), id: ROOT_ID, parentId: null, title: 'EU', collapsed: false, mastery: 0, status: 'novo', createdAt: now, updatedAt: now };
@@ -242,6 +246,10 @@ export class Store {
   }
 
   private persist(w: Parameters<Database['write']>[0]) {
+    if (w.nodes?.length || w.edges?.length) {
+      this.lastChangeAt = Date.now();
+      w = { ...w, meta: [...(w.meta ?? []), ['changedAt', this.lastChangeAt]] };
+    }
     this.queue = this.queue.then(() => this.db.write(w)).catch((e) => { this.failed = true; this.onSaveError(e); });
   }
   private failed = false;

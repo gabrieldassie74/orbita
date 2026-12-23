@@ -53,6 +53,11 @@ async function abrir(aparelho = {}) {
     await pagina.route('https://api.anthropic.com/**', (r) => r.abort());
     await pagina.goto(url);
     await pagina.waitForSelector('.dock');
+    // mapa vazio abre a explicação: fecha, como a pessoa faria
+    if (await pagina.getByRole('button', { name: 'Começar' }).waitFor({ timeout: 2000 }).then(() => true, () => false)) {
+      await pagina.getByRole('button', { name: 'Começar' }).click();
+      await pagina.waitForTimeout(400);
+    }
 
     const criar = async (nomes) => {
       await pagina.getByRole('button', { name: 'Criar' }).click();
