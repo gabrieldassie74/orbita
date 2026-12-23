@@ -191,6 +191,8 @@ export class CanvasView {
     this.watchDpr();
     document.fonts?.ready.then(() => this.invalidate());
     this.resize();
+    // voltando ao app, redesenha: o dia pode ter virado e a lembrança caído
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) this.invalidate(); });
   }
 
   get page() { return this._page; }
@@ -340,7 +342,7 @@ export class CanvasView {
     }
     clearTimeout(this.ambient);
     if (this.anim || this.camAnim || this.tap) this.invalidate();
-    else if (!this.reducedMotion() && now - this.touched < AWAKE) this.ambient = setTimeout(() => this.invalidate(), 33);
+    else if (!this.reducedMotion() && now - this.touched < AWAKE) this.ambient = setTimeout(() => this.invalidate(), 66);
   }
 
   private resize() {

@@ -20,3 +20,7 @@ Nenhuma mudança no aplicativo é aceita nem recusada sem o consentimento do don
 ## Aprovado e implementado na 2.6
 
 Substituir domínio 0 a 5 e status por algo mais refinado: lembrança de 0 a 100% que cai com o tempo (estilo FSRS); compreensão em etapas (reconhece, explica, relaciona, aplica); status aprendendo, firmando, consolidado, esfriando.
+
+## Preferência de visual
+
+Sem brilho pulsante nem luz que chame atenção e tire o foco do mapa. A decoração de fundo (estrelas) fica.

@@ -32,6 +32,10 @@ export interface MapNode extends NodeContent {
   recall?: number;
   stability?: number;
   reviewedAt?: number;
+  /** ramo de hábito: mede constância em vez de lembrança */
+  habit?: boolean;
+  /** dias cumpridos, AAAA-MM-DD na hora local, em ordem */
+  done?: string[];
   createdAt: number;
   updatedAt: number;
 }

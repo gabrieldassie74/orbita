@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import 'fake-indexeddb/auto';
 import { Database } from '../src/core/db';
 import { Store } from '../src/core/store';
-import { learningOf, recallNow, review, stageOf, upgrade } from '../src/core/learning';
+import { exportBackup, importBackup } from '../src/core/backup';
+import { habitOf, streak, toggleToday, learningOf, recallNow, review, stageOf, upgrade } from '../src/core/learning';
 import type { MapNode } from '../src/core/types';
 
 const DAY = 86_400_000;
@@ -36,5 +37,33 @@ describe('dados de versões anteriores', () => {
     await Store.load(db);
     const [saved] = await db.all<MapNode>('nodes');
     expect([saved!.mastery, saved!.status, saved!.recall, saved!.understanding]).toEqual([3, 'revisar', 60, 0]);
+  });
+});
+
+describe('hábito', () => {
+  const at = (d: number) => new Date(2026, 2, d, 12).getTime();
+  it('conta dias seguidos e desfaz o de hoje', () => {
+    let n = node({ habit: true });
+    for (const d of [1, 3, 4]) n = node({ habit: true, done: toggleToday(n, at(d)) });
+    expect([streak(n, at(4)), streak(n, at(5)), streak(n, at(6))]).toEqual([2, 2, 0]);
+    expect(toggleToday(n, at(4))).toEqual(['2026-03-01', '2026-03-03']);
+  });
+  it('limpa o que vem de um backup', () => {
+    expect(habitOf({ habit: true, done: ['2026-03-02', 'x', '2026-03-02'] })).toEqual({ habit: true, done: ['2026-03-02'] });
+    expect(habitOf({ done: ['2026-03-02'] })).toEqual({});
+  });
+});
+
+describe('importar por cima', () => {
+  it('junta os dias do hábito e não troca o que já existe', async () => {
+    const make = async (name: string, done: string[]) => {
+      const store = await Store.load(await Database.open(name));
+      store.run('criar', (tx) => { tx.add('root', { title: 'Água', habit: true, done }); });
+      return store;
+    };
+    const old = await make('velho', ['2026-03-01', '2026-03-02']);
+    const now = await make('novo', ['2026-03-03']);
+    importBackup(now, JSON.parse(JSON.stringify(exportBackup(old))));
+    expect(now.children('root').map((n) => n.done)).toEqual([['2026-03-01', '2026-03-02', '2026-03-03']]);
   });
 });

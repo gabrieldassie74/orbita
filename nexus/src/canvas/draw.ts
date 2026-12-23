@@ -1,4 +1,4 @@
-import { recallNow, stageOf } from '../core/learning';
+import { doneToday, recallNow, stageOf, streak } from '../core/learning';
 import type { Placed, Scene } from '../core/layout';
 import type { EdgeKind } from '../core/types';
 import { toScreen, type Camera, type Size } from './camera';
@@ -119,7 +119,6 @@ export function draw(ctx: CanvasRenderingContext2D, f: Frame): Labels {
     pts.set(id, { x: p.x, y: p.y, r: Math.max(4, n.r * camera.zoom), alpha: n.alpha });
   }
 
-  const sparks: Array<{ a: { x: number; y: number }; c: { x: number; y: number }; b: { x: number; y: number }; color: string; alpha: number; seed: number }> = [];
   for (const link of f.links) {
     const a = pts.get(link.from);
     const b = pts.get(link.to);
@@ -139,23 +138,9 @@ export function draw(ctx: CanvasRenderingContext2D, f: Frame): Labels {
       ctx.moveTo(a.x, a.y);
       ctx.quadraticCurveTo(c.x, c.y, b.x, b.y);
       ctx.stroke();
-      if (trunk && f.time) sparks.push({ a, c, b, color, alpha: Math.min(a.alpha, b.alpha), seed: sparks.length * 0.37 });
     } else {
       drawCross(ctx, a, b, link.kind);
     }
-  }
-
-  // luz correndo do centro para as ramificações
-  for (const s of sparks) {
-    const t = (f.time! / 2600 + s.seed) % 1;
-    const u = 1 - t;
-    const x = u * u * s.a.x + 2 * u * t * s.c.x + t * t * s.b.x;
-    const y = u * u * s.a.y + 2 * u * t * s.c.y + t * t * s.b.y;
-    ctx.globalAlpha = s.alpha * Math.sin(Math.PI * t);
-    halo(ctx, s.color, x, y, 9);
-    ctx.fillStyle = '#ffffff';
-    circle(ctx, x, y, 1.6);
-    ctx.fill();
   }
 
   // foco por último, para ficar por cima
@@ -310,7 +295,7 @@ function drawNode(ctx: CanvasRenderingContext2D, f: Frame, id: string, n: Shown,
   const main = isFocus || node.parentId === null;
   const tint = main && !f.colorOf(id) ? theme.accent : color;
   // brilho em volta do centro e das filhas; netas ficam limpas
-  if (main) halo(ctx, tint, x, y, r * (2.4 + 0.15 * Math.sin((f.time ?? 0) / 700)));
+  if (main) halo(ctx, tint, x, y, r * 2);
   else if (n.item.depth === 1 || id === f.openId) halo(ctx, tint, x, y, r * 2);
   ctx.fillStyle = node.parentId === null ? theme.rootFill : theme.nodeFill;
   circle(ctx, x, y, r);
@@ -355,9 +340,10 @@ function drawNode(ctx: CanvasRenderingContext2D, f: Frame, id: string, n: Shown,
 
   // anel: cor = status, arco = lembrança
   const ring = r + 4;
-  const stage = stageOf(node);
-  const status = theme.status[stage];
-  const recall = recallNow(node);
+  // hábito: o anel enche com 7 dias seguidos e o ponto acende quando o de hoje foi feito
+  const stage = node.habit ? (doneToday(node) ? 'consolidado' : 'novo') : stageOf(node);
+  const status = theme.status[node.habit ? 'consolidado' : stage];
+  const recall = node.habit ? Math.min(100, (streak(node) / 7) * 100) : recallNow(node);
   ctx.lineWidth = Math.max(1.5, Math.min(3, 3 * zoom));
   ctx.strokeStyle = status;
   if (recall) {

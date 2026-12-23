@@ -1,4 +1,4 @@
-import { learningOf, upgrade } from './learning';
+import { habitOf, learningOf, upgrade } from './learning';
 import { MAX_TITLE, normalize, uid, type Store } from './store';
 import { emptyContent, ROOT_ID, type Edge, type EdgeKind, type MapNode, type Status } from './types';
 
@@ -9,6 +9,20 @@ export function exportBackup(store: Store): Backup {
 }
 
 const STATUSES: Status[] = ['novo', 'estudando', 'revisar', 'dominado'];
+
+/** progresso do arquivo que só acrescenta: nada do que já existe é trocado */
+function progressToAdd(mine: MapNode, theirs: MapNode): Partial<MapNode> {
+  const out: Partial<MapNode> = {};
+  const habit = habitOf(theirs);
+  if (habit.habit && (mine.habit || (!mine.reviewedAt && !mine.understanding))) {
+    const done = [...new Set([...(mine.done ?? []), ...habit.done!])].sort();
+    if (!mine.habit || done.length !== (mine.done?.length ?? 0)) Object.assign(out, { habit: true, done });
+  }
+  const got = imported(theirs);
+  if (!mine.reviewedAt && 'reviewedAt' in got) Object.assign(out, { reviewedAt: got.reviewedAt, stability: got.stability, recall: got.recall });
+  if (!mine.understanding && got.understanding) out.understanding = got.understanding;
+  return out;
+}
 
 /** aprendizado do arquivo, ou convertido do domínio antigo quando o backup é de versão anterior */
 function imported(n: MapNode) {
@@ -79,7 +93,7 @@ export function importBackup(store: Store, raw: unknown): { added: number; merge
       if (existing && used.has(existing.id)) existing = undefined;
       if (existing) {
         used.add(existing.id);
-        const patch = blanks(existing, content);
+        const patch = { ...blanks(existing, content), ...progressToAdd(existing, n) };
         if (Object.keys(patch).length) tx.update(existing.id, patch);
         map.set(n.id, existing.id);
         merged++;
@@ -90,6 +104,7 @@ export function importBackup(store: Store, raw: unknown): { added: number; merge
           collapsed: !!n.collapsed, mastery: Math.min(5, Math.max(0, Math.round(Number(n.mastery) || 0))),
           status: STATUSES.includes(n.status) ? n.status : 'novo',
           ...imported(n),
+          ...habitOf(n),
           createdAt: Number(n.createdAt) > 0 ? Number(n.createdAt) : Date.now(),
         }));
         added++;

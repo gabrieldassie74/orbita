@@ -1,4 +1,4 @@
-import { recallNow, review, stageOf, STAGE_NAMES, UNDERSTANDING } from '../core/learning';
+import { doneToday, recallNow, streak, toggleToday, review, stageOf, STAGE_NAMES, UNDERSTANDING } from '../core/learning';
 import { ROOT_ID, type Edge, type EdgeKind, type MapNode, type NodeContent } from '../core/types';
 import type { App } from './app';
 import { h, sheet, toast } from './dom';
@@ -56,12 +56,19 @@ export function openAddChild(app: App, parentId: string): void {
   if (!parent) return;
   const { body, close } = sheet(`Adicionar em ${parent.title}`);
   const names = h('textarea', { rows: 5, placeholder: 'Um nome por linha' });
+  let habit = false;
+  const kinds = h('div', { class: 'row' });
+  const drawKinds = () => kinds.replaceChildren(...([[false, 'Conhecimento'], [true, 'Hábito']] as const).map(([value, name]) => h('button', {
+    class: habit === value ? 'chip on' : 'chip', type: 'button', 'aria-pressed': String(habit === value),
+    onclick: () => { habit = value; drawKinds(); },
+  }, name)));
+  drawKinds();
   const add = () => {
     const titles = lines(names.value);
     if (!titles.length) return toast('Digite ao menos um nome.');
     const ok = attempt(() => app.store.run('Adicionar itens', (tx) => {
       const now = Date.now();
-      titles.forEach((title, i) => tx.add(parentId, { title, createdAt: now + i }));
+      titles.forEach((title, i) => tx.add(parentId, { title, createdAt: now + i, ...(habit ? { habit: true, done: [] } : {}) }));
       if (app.store.nodes.get(parentId)?.collapsed) tx.update(parentId, { collapsed: false });
     }));
     if (!ok) return;
@@ -71,6 +78,8 @@ export function openAddChild(app: App, parentId: string): void {
   };
   body.append(h('div', { class: 'stack' },
     h('label', { class: 'field' }, h('span', {}, 'Nomes (um por linha)'), names),
+    h('p', { class: 'muted' }, 'Tipo: conhecimento (para aprender) ou hábito (para cumprir todo dia, como beber água).'),
+    kinds,
     h('button', { class: 'btn primary', onclick: add }, 'Adicionar')));
   names.focus();
 }
@@ -113,7 +122,10 @@ export function openNodeSheet(app: App, id: string, startConnect: (fromId: strin
     if (Object.keys(patch).length) attempt(() => store.run('Editar conteúdo', (tx) => tx.update(id, patch)));
   };
 
-  const onHidden = () => { if (document.visibilityState === 'hidden') commit(); };
+  const onHidden = () => {
+    if (document.visibilityState === 'hidden') commit();
+    else if (!editing) render();
+  };
   let unsubscribe = () => {};
   const { body, close, el } = sheet(first.title, {
     tall: true,
@@ -228,7 +240,25 @@ export function openNodeSheet(app: App, id: string, startConnect: (fromId: strin
       h('button', { class: 'btn', type: 'button', onclick: openConnect }, 'Conectar'));
   };
 
+  const habitProgress = (node: MapNode) => {
+    const days = streak(node);
+    const done = doneToday(node);
+    return h('div', { class: 'stack' },
+      h('h3', {}, 'Constância'),
+      h('p', {}, days === 1 ? '1 dia seguido' : `${days} dias seguidos`),
+      h('button', {
+        class: done ? 'btn' : 'btn primary', type: 'button', 'aria-pressed': String(done),
+        onclick: () => {
+          const now = store.nodes.get(id)!;
+          // virou o dia com a ficha aberta: só atualiza, para não marcar o dia errado
+          if (doneToday(now) !== done) return render();
+          mutate('Marcar hábito', (tx) => tx.update(id, { done: toggleToday(now) }));
+        },
+      }, done ? '✓ Feito hoje (toque para desfazer)' : 'Fiz hoje'));
+  };
+
   const progress = (node: MapNode) => {
+    if (node.habit) return habitProgress(node);
     const recall = recallNow(node);
     const level = node.understanding ?? 0;
     const answer = (label: string, remembered: boolean) => h('button', {

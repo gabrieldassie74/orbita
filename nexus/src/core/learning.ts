@@ -59,3 +59,40 @@ export function learningOf(n: Partial<MapNode>): Learning {
   }
   return out;
 }
+
+/* ---------- hábito: constância ---------- */
+
+export const dayKey = (now = Date.now()) => {
+  const d = new Date(now);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+/** o dia anterior pelo calendário (não por 24 horas, que falha no horário de verão) */
+const before = (key: string) => {
+  const [y, m, d] = key.split('-').map(Number);
+  return dayKey(new Date(y!, m! - 1, d! - 1, 12).getTime());
+};
+
+export const doneToday = (node: MapNode, now = Date.now()) => !!node.done?.includes(dayKey(now));
+
+/** dias seguidos até hoje; o de hoje ainda por fazer não zera a sequência */
+export function streak(node: MapNode, now = Date.now()): number {
+  const done = new Set(node.done);
+  let day = dayKey(now);
+  if (!done.has(day)) day = before(day);
+  let n = 0;
+  for (; done.has(day); day = before(day)) n++;
+  return n;
+}
+
+/** marca o dia de hoje; tocar de novo desmarca */
+export function toggleToday(node: MapNode, now = Date.now()): string[] {
+  const today = dayKey(now);
+  const days = node.done ?? [];
+  return days.includes(today) ? days.filter((d) => d !== today) : [...days, today].sort().slice(-1000);
+}
+
+export function habitOf(n: Partial<MapNode>): Pick<MapNode, 'habit' | 'done'> {
+  if (n.habit !== true) return {};
+  const days = Array.isArray(n.done) ? n.done.filter((d) => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d)) : [];
+  return { habit: true, done: [...new Set(days)].sort().slice(-1000) };
+}

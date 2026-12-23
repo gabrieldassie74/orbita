@@ -108,6 +108,11 @@ export class Store {
     for (const e of await db.all<Edge>('edges')) s.applyEdge(e.id, e);
     const history = (await db.all<HistoryEntry>('history')).sort((a, b) => a.seq - b.seq);
     const cursor = (await db.get<number>('meta', 'cursor')) ?? 0;
+    // passos antigos também: desfazer não pode devolver um nó no formato velho
+    const stale = history.filter((h) => h.nodes.some((c) => [c.before, c.after].some((n) => n && n.understanding === undefined)));
+    const at = Date.now();
+    for (const h of stale) h.nodes = h.nodes.map((c) => ({ before: c.before && upgrade(c.before, at), after: c.after && upgrade(c.after, at) }));
+    if (stale.length) await db.write({ history: stale.map((h) => [h.seq, h]) });
     s.undoStack = history.filter((h) => h.seq <= cursor);
     s.redoStack = history.filter((h) => h.seq > cursor).reverse();
     s.seq = history.at(-1)?.seq ?? 0;
