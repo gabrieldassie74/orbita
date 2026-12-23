@@ -7,6 +7,10 @@ import { draw, type Shown } from './draw';
 export interface ViewCallbacks {
   /** toque num nó que não é o foco */
   onSelect(id: string): void;
+  /** um gesto de aproximar entrou na ramificação */
+  onZoomEnter(id: string): void;
+  /** um gesto de afastar pede para recolher o que a aproximação abriu */
+  onZoomLeave(): void;
   /** toque no foco, ou toque longo sem mover */
   onOpen(id: string): void;
   /** fim de um arraste manual; pos relativa ao pai do nó */
@@ -22,6 +26,8 @@ export const SLOP = 8;
 export const MIN_HIT = 24;
 /** zoom a partir do qual aproximar um filho ou neto entra nele */
 export const ENTER_ZOOM = 2;
+/** fração do enquadramento abaixo da qual afastar recolhe a ramificação */
+export const LEAVE_RATIO = 0.75;
 const LONG_PRESS = 450;
 const DURATION = 380;
 /** faixas cobertas pela interface */
@@ -388,6 +394,8 @@ export class CanvasView {
 
     if (press.mode === 'pinch') {
       if (press.mid && this.camera.zoom > press.zoom!) this.enterAt(press.mid);
+      // afastou de verdade: menor que no começo do gesto e que o enquadramento de chegada
+      else if (this.camera.zoom < press.zoom! && this.camera.zoom < this.focusFit().zoom * LEAVE_RATIO && !this.connectMode) this.cb.onZoomLeave();
     } else if (press.mode === 'tap') {
       if (this.connectMode) this.cb.onConnectTarget(press.id);
       else if (press.id === this.focusId) this.cb.onOpen(press.id);
@@ -405,7 +413,7 @@ export class CanvasView {
   private enterAt(p: Point) {
     if (this.connectMode) return;
     const id = zoomTarget(this.nodes, this.camera, this.size, p.x, p.y, (n) => this.store.children(n).length > 0);
-    if (id) this.cb.onSelect(id);
+    if (id) this.cb.onZoomEnter(id);
   }
 
   /** Só os filhos diretos do foco: é a única posição manual que o layout usa nesta cena. */

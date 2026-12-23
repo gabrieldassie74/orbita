@@ -20,6 +20,8 @@ async function start() {
   const saved = await db.get<string>('meta', 'focus');
   let focusId = saved && store.nodes.has(saved) ? saved : ROOT_ID;
   const trail: string[] = [];
+  /** tamanhos da trilha criados por aproximação, para o afastar desfazer só esses */
+  const zoomed: number[] = [];
   let connecting: { from: string; kind: EdgeKind; label: string } | null = null;
 
   const remember = () => { db.write({ meta: [['focus', focusId]] }).catch(() => {}); };
@@ -36,6 +38,11 @@ async function start() {
 
   const view = new CanvasView(canvas, store, {
     onSelect: (id) => focus(id),
+    onZoomEnter: (id) => { focus(id); zoomed.push(trail.length); },
+    onZoomLeave: () => {
+      // um nível por gesto; o que foi aberto por toque fica
+      if (zoomed.at(-1) === trail.length) { zoomed.pop(); history.back(); } else view.recenter();
+    },
     onOpen: (id) => app.openNode(id),
     onMoved: (id, pos) => store.run('Mover', (tx) => tx.update(id, { pos })),
     onConnectTarget: (to) => {
@@ -108,6 +115,7 @@ async function start() {
     if (popSheet()) return;
     if (e.state?.nexus) return; // entrada órfã de painel
     const prev = trail.pop();
+    while (zoomed.length && zoomed.at(-1)! > trail.length) zoomed.pop();
     if (prev) focus(store.nodes.has(prev) ? prev : ROOT_ID, false);
   });
   addEventListener('keydown', (e) => {
