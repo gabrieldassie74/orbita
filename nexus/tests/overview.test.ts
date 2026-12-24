@@ -29,4 +29,20 @@ describe('mapa inteiro', () => {
       }
     }
   });
+
+  it('vale para qualquer quantidade de ramos principais, inclusive um novo e vazio', async () => {
+    const store = await Store.load(await Database.open('mapa-n'));
+    for (let n = 1; n <= 12; n++) {
+      store.run('Criar', (tx) => { tx.add(ROOT_ID, { title: `R${n}` }); });
+      const boxes = layoutAll(store, () => 200);
+      expect(boxes.length).toBe(n + 1);
+      for (const [i, a] of boxes.entries()) {
+        for (const b of boxes.slice(i + 1)) {
+          expect(Math.abs(a.x - b.x) >= (a.w + b.w) / 2 || Math.abs(a.y - b.y) >= (a.h + b.h) / 2).toBe(true);
+        }
+      }
+      // os dois lados nunca diferem em mais de um ramo
+      expect(Math.abs(boxes.filter((b) => b.side === 1).length - boxes.filter((b) => b.side === -1).length)).toBeLessThanOrEqual(1);
+    }
+  });
 });
