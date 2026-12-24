@@ -434,3 +434,5 @@ ol { padding-left: 20px; }
 }
 .overview .sheet-body { padding: 0; }
 .overview canvas { flex: 1; width: 100%; min-height: 0; touch-action: none; cursor: grab; }
+.overview .sheet-body { position: relative; }
+.overview .overview-whole { position: absolute; right: 16px; bottom: 16px; }

@@ -40,3 +40,7 @@ Pedida por voz (ideias da outra sessão): mapa inteiro, atalhos e painéis later
 ## 1.2 no computador
 
 Instalador para Windows em `desktop/` (`npm run instalador`; precisa do `makensis`). Pedido por voz: instalável no PC, sem publicar. Não testado em Windows de verdade.
+
+## 1.2.1 (só computador)
+- "Mapa inteiro" refeito: os anéis ficavam desorganizados numa árvore grande (retorno do uso no notebook). Agora é um mapa mental com EU no meio, um item por linha, nomes em todos e botão "Ver tudo"/"Aproximar".
+- Testado no Chromium a 1366x768 e 1920x1080 com árvore de exemplo; instalador não testado no Windows.
