@@ -7,12 +7,12 @@ import { h, sheet } from './dom';
 /** menor aumento em que os nomes ainda se leem bem */
 const READABLE = 0.75;
 
-/** mapa inteiro, para tela de computador: arrastar, roda do mouse e clique */
+/** mapa inteiro: arrastar, aproximar (roda ou dois dedos) e tocar em um item */
 export function openOverview(app: App): void {
   let target: string | undefined;
   const { body, close, el } = sheet('Mapa inteiro', { tall: true, onClose: () => { removeEventListener('resize', fit); if (target) app.focus(target); } });
   el.classList.add('overview');
-  const canvas = h('canvas', { 'aria-label': 'Mapa inteiro: arraste, aproxime com a roda e clique em um item' });
+  const canvas = h('canvas', { 'aria-label': 'Mapa inteiro: arraste, aproxime e toque em um item' });
   const whole = h('button', { class: 'btn overview-whole' });
   body.append(canvas, whole);
   const ctx = canvas.getContext('2d')!;
@@ -83,31 +83,58 @@ export function openOverview(app: App): void {
   }
   whole.addEventListener('click', () => show(whole.textContent === 'Ver tudo'));
 
-  let start: { x: number; y: number; moved: boolean } | null = null;
-  canvas.addEventListener('pointerdown', (e) => { start = { x: e.clientX, y: e.clientY, moved: false }; canvas.setPointerCapture(e.pointerId); });
+  /** zoom mantendo parado o que está em (cx, cy) da tela */
+  function zoomAround(cx: number, cy: number, factor: number) {
+    const r = canvas.getBoundingClientRect();
+    const px = cx - r.left - w / 2, py = cy - r.top - ht / 2;
+    const next = Math.min(4, Math.max(Math.min(all, 0.2), zoom * factor));
+    x += px / zoom - px / next; y += py / zoom - py / next;
+    zoom = next;
+  }
+
+  // um dedo (ou o mouse) arrasta, dois dedos aproximam; soltar sem ter mexido é um toque
+  const fingers = new Map<number, { x: number; y: number }>();
+  let origin = { x: 0, y: 0 }, moved = false;
+  const middle = () => {
+    const [a, b = a] = [...fingers.values()] as [{ x: number; y: number }, { x: number; y: number }?];
+    return { x: (a!.x + b!.x) / 2, y: (a!.y + b!.y) / 2, far: Math.hypot(a!.x - b!.x, a!.y - b!.y) };
+  };
+  canvas.addEventListener('pointerdown', (e) => {
+    if (!fingers.size) { origin = { x: e.clientX, y: e.clientY }; moved = false; } else moved = true;
+    fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    canvas.setPointerCapture(e.pointerId);
+  });
   canvas.addEventListener('pointermove', (e) => {
-    if (!start) return;
-    if (!start.moved && Math.hypot(e.clientX - start.x, e.clientY - start.y) < 6) return;
-    x -= (e.clientX - start.x) / zoom; y -= (e.clientY - start.y) / zoom;
-    start = { x: e.clientX, y: e.clientY, moved: true };
+    if (!fingers.has(e.pointerId)) return;
+    if (!moved && Math.hypot(e.clientX - origin.x, e.clientY - origin.y) < 8) return;
+    moved = true;
+    const before = middle();
+    fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const after = middle();
+    x -= (after.x - before.x) / zoom; y -= (after.y - before.y) / zoom;
+    if (before.far > 0) zoomAround(after.x, after.y, after.far / before.far);
     draw();
   });
+  const release = (e: PointerEvent) => { fingers.delete(e.pointerId); };
+  canvas.addEventListener('pointercancel', release);
   canvas.addEventListener('pointerup', (e) => {
-    const tap = start && !start.moved;
-    start = null;
+    const tap = fingers.has(e.pointerId) && !moved;
+    release(e);
     if (!tap || target) return;
     const r = canvas.getBoundingClientRect();
     const px = x + (e.clientX - r.left - w / 2) / zoom, py = y + (e.clientY - r.top - ht / 2) / zoom;
-    target = boxes.find((b) => Math.abs(px - b.x) <= b.w / 2 && Math.abs(py - b.y) <= b.h / 2)?.id;
+    // a caixa fica pequena no dedo: sobra uma folga em volta dela
+    const slack = e.pointerType === 'mouse' ? 0 : 8 / zoom;
+    let best = Infinity;
+    for (const b of boxes) {
+      const off = Math.hypot(Math.max(0, Math.abs(px - b.x) - b.w / 2), Math.max(0, Math.abs(py - b.y) - b.h / 2));
+      if (off <= slack && off < best) { best = off; target = b.id; }
+    }
     if (target) close();
   });
   canvas.addEventListener('wheel', (e) => {
     e.preventDefault();
-    const r = canvas.getBoundingClientRect();
-    const px = e.clientX - r.left - w / 2, py = e.clientY - r.top - ht / 2;
-    const next = Math.min(4, Math.max(Math.min(all, 0.2), zoom * Math.exp(-e.deltaY * 0.0015)));
-    x += px / zoom - px / next; y += py / zoom - py / next;
-    zoom = next;
+    zoomAround(e.clientX, e.clientY, Math.exp(-e.deltaY * 0.0015));
     draw();
   }, { passive: false });
   addEventListener('resize', fit);

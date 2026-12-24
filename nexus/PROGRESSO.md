@@ -53,3 +53,7 @@ Instalador para Windows em `desktop/` (`npm run instalador`; precisa do `makensi
 ## 1.2.3 (só computador)
 - Botões da barra de baixo passam a ser F1 a F6, na ordem (as letras antigas continuam valendo).
 - Testado no Chromium; não testado no Windows.
+
+## 1.3 (versionCode 39)
+- Regra do dono (dita em chamada, repassada por outra sessão): mudança de funcionalidade vai também para o celular.
+- "Mapa inteiro" agora no celular (botão ⛶ no topo): arrastar, zoom com dois dedos, toque leva ao item. Roda do mouse e F1–F6 são só do computador.

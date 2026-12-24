@@ -100,7 +100,7 @@ async function start() {
       ...path.map((n) => h('button', { onclick: () => focus(n.id), 'aria-current': n.id === focusId ? 'page' : undefined }, n.title)));
     const pages = Math.ceil(store.children(focusId).length / MAX_CHILDREN);
     const top = h('div', { class: 'topbar' }, crumbs,
-      isDesktop() && h('button', { class: 'icon-btn', 'aria-label': 'Mapa inteiro', title: 'Mapa inteiro (M)', onclick: () => openOverview(app) }, '⛶'),
+      h('button', { class: 'icon-btn', 'aria-label': 'Mapa inteiro', title: 'Mapa inteiro (M)', onclick: () => openOverview(app) }, '⛶'),
       h('button', { class: 'icon-btn', 'aria-label': 'Buscar', onclick: () => app.openSearch() }, '⌕'),
       h('button', { class: 'icon-btn', 'aria-label': 'Ajustes', onclick: () => app.openSettings() }, '⚙'));
     const banner = connecting
