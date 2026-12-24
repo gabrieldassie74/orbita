@@ -88,7 +88,7 @@ async function start() {
 
   // no computador cada botão da barra mostra a tecla que faz o mesmo
   const icon = (glyph: string, label: string, key: string, onclick: () => void, extra: Record<string, unknown> = {}) =>
-    h('button', { class: 'dock-btn', onclick, ...extra }, h('span', { 'aria-hidden': 'true' }, glyph), h('small', {}, label), isDesktop() && h('kbd', {}, key));
+    h('button', { class: 'dock-btn', onclick, 'aria-keyshortcuts': isDesktop() ? key : undefined, ...extra }, h('span', { 'aria-hidden': 'true' }, glyph), h('small', {}, label), isDesktop() && h('kbd', { 'aria-hidden': 'true' }, key));
 
   // a barra de baixo pode ser recolhida; a escolha vale também na próxima vez
   let dockMin = localStorage.getItem('dockMin') === '1';
