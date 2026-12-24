@@ -110,12 +110,12 @@ async function start() {
           h('span', {}, `Grupo ${view.page + 1} de ${pages}`),
           h('button', { class: 'btn small', onclick: () => { view.show(focusId, { page: (view.page + 1) % pages, animate: true }); render(); } }, 'Próximos'));
     const dock = h('div', { class: 'dock' },
-      icon('◎', 'Início', 'H', () => focus(ROOT_ID)),
-      icon('↶', 'Desfazer', 'Ctrl+Z', () => { const l = store.undo(); if (l) toast(`Desfeito: ${l}`); }, { disabled: !store.canUndo }),
-      icon('＋', 'Criar', 'N', () => openAddChild(app, focusId)),
-      icon('✦', 'IA', 'I', () => app.openAi(focusId)),
-      icon('↷', 'Refazer', 'Ctrl+Y', () => { const l = store.redo(); if (l) toast(`Refeito: ${l}`); }, { disabled: !store.canRedo }),
-      icon('≡', 'Ficha', 'F', () => app.openNode(focusId)));
+      icon('◎', 'Início', 'F1', () => focus(ROOT_ID)),
+      icon('↶', 'Desfazer', 'F2', () => { const l = store.undo(); if (l) toast(`Desfeito: ${l}`); }, { disabled: !store.canUndo }),
+      icon('＋', 'Criar', 'F3', () => openAddChild(app, focusId)),
+      icon('✦', 'IA', 'F4', () => app.openAi(focusId)),
+      icon('↷', 'Refazer', 'F5', () => { const l = store.redo(); if (l) toast(`Refeito: ${l}`); }, { disabled: !store.canRedo }),
+      icon('≡', 'Ficha', 'F6', () => app.openNode(focusId)));
     chrome.replaceChildren(top, ...(banner ? [banner] : []), dock);
     crumbs.scrollLeft = crumbs.scrollWidth;
   }
@@ -150,13 +150,18 @@ async function start() {
       if (key === 'y' || e.shiftKey) store.redo(); else store.undo();
     }
     if (e.key === 'Escape') document.querySelector<HTMLButtonElement>('.sheet-wrap:last-of-type .sheet-head button')?.click();
+    // F5 nunca recarrega a tela: é o Refazer
+    if (/^F[1-6]$/.test(e.key)) e.preventDefault();
     // atalhos de uma tecla: só no mapa, sem painel aberto e sem estar digitando
     if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || connecting || document.querySelector('.sheet-wrap') || (e.target as HTMLElement).matches('input,textarea,select')) return;
     const keys: Record<string, () => void> = {
       '/': () => app.openSearch(), n: () => openAddChild(app, focusId), f: () => app.openNode(focusId),
       i: () => app.openAi(focusId), h: () => focus(ROOT_ID), m: () => openOverview(app),
     };
-    const run = keys[e.key.toLowerCase()];
+    // F1 a F6: os botões da barra de baixo, na mesma ordem
+    const bar = /^f[1-6]$/.test(key) ? document.querySelectorAll<HTMLButtonElement>('.dock-btn')[Number(key[1]) - 1] : undefined;
+    if (bar) return bar.click();
+    const run = keys[key];
     if (run) { e.preventDefault(); run(); }
   });
 

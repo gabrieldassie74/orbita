@@ -49,3 +49,7 @@ Instalador para Windows em `desktop/` (`npm run instalador`; precisa do `makensi
 - Roda do mouse/touchpad agora volta para o ramo de cima (um nível por giro) e entra no ramo ao aproximar; antes só o gesto de dois dedos fazia isso.
 - Barra de baixo mostra a tecla de cada botão no computador (H, Ctrl+Z, N, I, Ctrl+Y, F); Ctrl+Y passou a refazer.
 - Testado no Chromium com roda simulada; não testado no Windows nem com touchpad real.
+
+## 1.2.3 (só computador)
+- Botões da barra de baixo passam a ser F1 a F6, na ordem (as letras antigas continuam valendo).
+- Testado no Chromium; não testado no Windows.
