@@ -34,6 +34,8 @@ export const OPEN_REACH = 160;
 export const CLOSE_RATIO = 0.75;
 /** fração do enquadramento em que afastar sobe um nível */
 export const CLIMB_RATIO = 0.7;
+/** pausa que encerra um giro da roda do mouse */
+const ROLL_END = 250;
 /** quanto aproximar, numa bisneta já aberta, para a neta virar o centro */
 export const DESCEND_RATIO = 2.5;
 
@@ -256,6 +258,7 @@ export class CanvasView {
     if (this.dprQuery) this.dprQuery.onchange = null;
     cancelAnimationFrame(this.frame);
     clearTimeout(this.ambient);
+    clearTimeout(this.rollTimer);
     this.frame = -1;
   }
 
@@ -520,13 +523,14 @@ export class CanvasView {
   private follow(p: Point, leaving = false) {
     if (this.connectMode) return;
     const fit = this.focusFit().zoom;
-    if (leaving && this.press && !this.press.climbed && this.camera.zoom < fit * CLIMB_RATIO) this.climb();
+    const gesture = this.press ?? this.roll;
+    if (leaving && gesture && !gesture.climbed && this.camera.zoom < fit * CLIMB_RATIO) this.climb();
     const enough = Math.max(fit * OPEN_RATIO, OPEN_MIN);
     if (this.expanded && (this.camera.zoom < enough * 0.9 || this.camera.zoom < this.openedAt * CLOSE_RATIO)) {
-      if (this.press) this.press.closed = true;
+      if (gesture) gesture.closed = true;
       return this.expand(null);
     }
-    if (leaving || this.press?.closed || this.camera.zoom < enough) return;
+    if (leaving || gesture?.closed || this.camera.zoom < enough) return;
     const id = zoomTarget(this.nodes, this.camera, this.size, p.x, p.y,
       (n) => n === this.expanded
         // filha recolhida com uma neta aberta continua sendo um alvo
@@ -556,7 +560,7 @@ export class CanvasView {
     });
     const onIt = over(3, Math.max(this.focusFit().zoom * DESCEND_RATIO, this.expandedAt * 1.5))
       || over(2, Math.max(1.6, this.expandedAt * 3));
-    if (onIt && this.recentre(target, target, 0)) this.press!.descended = true;
+    if (onIt && this.recentre(target, target, 0)) (this.press ?? this.roll)!.descended = true;
   }
 
   /** troca o centro sem nada saltar na tela nem soltar os dedos; `anchor` fica parado */
@@ -565,8 +569,9 @@ export class CanvasView {
     const now = this.nodes.get(anchor);
     // durante a abertura as bolinhas ainda têm tamanho zero
     if (!next || !now || this.anim?.ms === INTRO || !(now.r > 0)) return false;
-    this.press!.climbed = true;
-    this.press!.closed = true;
+    const gesture = (this.press ?? this.roll)!;
+    gesture.climbed = true;
+    gesture.closed = true;
     const k = now.r / next.r;
     const from = new Map<string, Shown>();
     for (const [id, n] of this.nodes) from.set(id, { ...n, x: next.x + (n.x - now.x) / k, y: next.y + (n.y - now.y) / k, r: n.r / k });
@@ -640,14 +645,31 @@ export class CanvasView {
     return { mid: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, dist: Math.hypot(a.x - b.x, a.y - b.y) };
   }
 
+  private roll: { out: boolean; climbed?: boolean; closed?: boolean; descended?: boolean } | null = null;
+  private rollTimer: ReturnType<typeof setTimeout> | undefined;
+
   private wheel(e: WheelEvent) {
     e.preventDefault();
     this.camAnim = null;
     const p = this.point(e);
     const delta = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? this.size.height : 1);
     this.camera = zoomAt(this.camera, this.size, p.x, p.y, Math.exp(-delta * (e.ctrlKey ? 0.01 : 0.0015)));
-    this.follow(p, delta > 0);
+    // um giro da roda (ou rolada no touchpad) vale um gesto: no máximo um nível por vez
+    const out = delta > 0;
+    if (!this.roll || this.roll.out !== out) this.roll = { out };
+    clearTimeout(this.rollTimer);
+    this.rollTimer = setTimeout(() => this.settle(), ROLL_END);
+    this.follow(p, out);
+    if (!out && !this.roll.climbed) this.descend(p);
     this.invalidate();
+  }
+
+  /** a roda parou: depois de mudar de nível, ou de afastar demais, volta ao enquadramento */
+  private settle() {
+    const roll = this.roll;
+    this.roll = null;
+    if (!roll || this.press) return;
+    if (roll.descended || (roll.out && (roll.climbed || this.camera.zoom < this.focusFit().zoom * CLIMB_RATIO))) this.moveCamera(this.focusFit(), !this.reducedMotion());
   }
 
   private key(e: KeyboardEvent) {

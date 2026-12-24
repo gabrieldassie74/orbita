@@ -86,8 +86,9 @@ async function start() {
     openSettings: () => openSettings(app),
   };
 
-  const icon = (glyph: string, label: string, onclick: () => void, extra: Record<string, unknown> = {}) =>
-    h('button', { class: 'dock-btn', onclick, ...extra }, h('span', { 'aria-hidden': 'true' }, glyph), h('small', {}, label));
+  // no computador cada botão da barra mostra a tecla que faz o mesmo
+  const icon = (glyph: string, label: string, key: string, onclick: () => void, extra: Record<string, unknown> = {}) =>
+    h('button', { class: 'dock-btn', onclick, ...extra }, h('span', { 'aria-hidden': 'true' }, glyph), h('small', {}, label), isDesktop() && h('kbd', {}, key));
 
   /** caminho do que está na tela: diz para onde ir se o ramo aberto deixar de existir */
   let lastPath: string[] = [];
@@ -109,12 +110,12 @@ async function start() {
           h('span', {}, `Grupo ${view.page + 1} de ${pages}`),
           h('button', { class: 'btn small', onclick: () => { view.show(focusId, { page: (view.page + 1) % pages, animate: true }); render(); } }, 'Próximos'));
     const dock = h('div', { class: 'dock' },
-      icon('◎', 'Início', () => focus(ROOT_ID)),
-      icon('↶', 'Desfazer', () => { const l = store.undo(); if (l) toast(`Desfeito: ${l}`); }, { disabled: !store.canUndo }),
-      icon('＋', 'Criar', () => openAddChild(app, focusId)),
-      icon('✦', 'IA', () => app.openAi(focusId)),
-      icon('↷', 'Refazer', () => { const l = store.redo(); if (l) toast(`Refeito: ${l}`); }, { disabled: !store.canRedo }),
-      icon('≡', 'Ficha', () => app.openNode(focusId)));
+      icon('◎', 'Início', 'H', () => focus(ROOT_ID)),
+      icon('↶', 'Desfazer', 'Ctrl+Z', () => { const l = store.undo(); if (l) toast(`Desfeito: ${l}`); }, { disabled: !store.canUndo }),
+      icon('＋', 'Criar', 'N', () => openAddChild(app, focusId)),
+      icon('✦', 'IA', 'I', () => app.openAi(focusId)),
+      icon('↷', 'Refazer', 'Ctrl+Y', () => { const l = store.redo(); if (l) toast(`Refeito: ${l}`); }, { disabled: !store.canRedo }),
+      icon('≡', 'Ficha', 'F', () => app.openNode(focusId)));
     chrome.replaceChildren(top, ...(banner ? [banner] : []), dock);
     crumbs.scrollLeft = crumbs.scrollWidth;
   }
@@ -143,9 +144,10 @@ async function start() {
     else focus(prev, false);
   });
   addEventListener('keydown', (e) => {
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !(e.target as HTMLElement).matches('input,textarea') && !document.querySelector('.sheet-wrap')) {
+    const key = e.key.toLowerCase();
+    if ((e.ctrlKey || e.metaKey) && (key === 'z' || key === 'y') && !(e.target as HTMLElement).matches('input,textarea') && !document.querySelector('.sheet-wrap')) {
       e.preventDefault();
-      if (e.shiftKey) store.redo(); else store.undo();
+      if (key === 'y' || e.shiftKey) store.redo(); else store.undo();
     }
     if (e.key === 'Escape') document.querySelector<HTMLButtonElement>('.sheet-wrap:last-of-type .sheet-head button')?.click();
     // atalhos de uma tecla: só no mapa, sem painel aberto e sem estar digitando

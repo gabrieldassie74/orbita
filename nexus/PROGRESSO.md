@@ -44,3 +44,8 @@ Instalador para Windows em `desktop/` (`npm run instalador`; precisa do `makensi
 ## 1.2.1 (só computador)
 - "Mapa inteiro" refeito: os anéis ficavam desorganizados numa árvore grande (retorno do uso no notebook). Agora é um mapa mental com EU no meio, um item por linha, nomes em todos e botão "Ver tudo"/"Aproximar".
 - Testado no Chromium a 1366x768 e 1920x1080 com árvore de exemplo; instalador não testado no Windows.
+
+## 1.2.2 (só computador)
+- Roda do mouse/touchpad agora volta para o ramo de cima (um nível por giro) e entra no ramo ao aproximar; antes só o gesto de dois dedos fazia isso.
+- Barra de baixo mostra a tecla de cada botão no computador (H, Ctrl+Z, N, I, Ctrl+Y, F); Ctrl+Y passou a refazer.
+- Testado no Chromium com roda simulada; não testado no Windows nem com touchpad real.
