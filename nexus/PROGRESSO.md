@@ -55,5 +55,7 @@ Instalador para Windows em `desktop/` (`npm run instalador`; precisa do `makensi
 - Testado no Chromium; não testado no Windows.
 
 ## 1.3 (versionCode 39)
+- A barra de baixo pode ser minimizada (▾) e reaberta (▴ Barra), no celular e no computador; a escolha fica guardada.
+- F1–F6 continuam valendo com a barra minimizada.
 - Regra do dono (dita em chamada, repassada por outra sessão): mudança de funcionalidade vai também para o celular.
 - "Mapa inteiro" agora no celular (botão ⛶ no topo): arrastar, zoom com dois dedos, toque leva ao item. Roda do mouse e F1–F6 são só do computador.

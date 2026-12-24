@@ -90,6 +90,10 @@ async function start() {
   const icon = (glyph: string, label: string, key: string, onclick: () => void, extra: Record<string, unknown> = {}) =>
     h('button', { class: 'dock-btn', onclick, ...extra }, h('span', { 'aria-hidden': 'true' }, glyph), h('small', {}, label), isDesktop() && h('kbd', {}, key));
 
+  // a barra de baixo pode ser recolhida; a escolha vale também na próxima vez
+  let dockMin = localStorage.getItem('dockMin') === '1';
+  const toggleDock = () => { dockMin = !dockMin; localStorage.setItem('dockMin', dockMin ? '1' : '0'); render(); };
+
   /** caminho do que está na tela: diz para onde ir se o ramo aberto deixar de existir */
   let lastPath: string[] = [];
 
@@ -109,13 +113,14 @@ async function start() {
       : pages > 1 && h('div', { class: 'banner' },
           h('span', {}, `Grupo ${view.page + 1} de ${pages}`),
           h('button', { class: 'btn small', onclick: () => { view.show(focusId, { page: (view.page + 1) % pages, animate: true }); render(); } }, 'Próximos'));
-    const dock = h('div', { class: 'dock' },
+    const dock = h('div', { class: dockMin ? 'dock min' : 'dock' },
       icon('◎', 'Início', 'F1', () => focus(ROOT_ID)),
       icon('↶', 'Desfazer', 'F2', () => { const l = store.undo(); if (l) toast(`Desfeito: ${l}`); }, { disabled: !store.canUndo }),
       icon('＋', 'Criar', 'F3', () => openAddChild(app, focusId)),
       icon('✦', 'IA', 'F4', () => app.openAi(focusId)),
       icon('↷', 'Refazer', 'F5', () => { const l = store.redo(); if (l) toast(`Refeito: ${l}`); }, { disabled: !store.canRedo }),
-      icon('≡', 'Ficha', 'F6', () => app.openNode(focusId)));
+      icon('≡', 'Ficha', 'F6', () => app.openNode(focusId)),
+      h('button', { class: 'dock-toggle', 'aria-label': dockMin ? 'Mostrar a barra' : 'Minimizar a barra', 'aria-expanded': String(!dockMin), onclick: toggleDock }, dockMin ? '▴ Barra' : '▾'));
     chrome.replaceChildren(top, ...(banner ? [banner] : []), dock);
     crumbs.scrollLeft = crumbs.scrollWidth;
   }
