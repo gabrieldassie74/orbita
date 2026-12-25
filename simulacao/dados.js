@@ -94,7 +94,9 @@
   // As 10 cadeiras rotativas do Conselho de Segurança, por região (aproximação da divisão real).
   const CADEIRAS = { africa: 3, amlatina: 2, europa: 2, orientemedio: 1, asiacentral: 1, asialeste: 1 };
   const MAIORIA_ONU = 9;
+  const NUCLEARES = ['USA', 'CHN', 'RUS']; // entre os cinco, os que já têm arsenal nuclear
+  const ESPACO = { BRA: 0, USA: 2, CHN: 2, RUS: 1, DEU: 1 }, ESPACO_MAXIMO = 4; // nível espacial inicial, hipótese do modelo
   const VETO = ['USA', 'CHN', 'RUS'];
   const DOMINIO = 50, VITORIA = 5;
-  G.Dados = { BENEFICIOS, CADEIRAS, MAIORIA_ONU, ALCANCE, FORCA_MINIMA, VETO, REGIOES, DOMINIO, VITORIA, IDS, FONTES, IND, COMERCIO, PERFIS, RELACOES, MARCOS };
+  G.Dados = { ESPACO, ESPACO_MAXIMO, NUCLEARES, BENEFICIOS, CADEIRAS, MAIORIA_ONU, ALCANCE, FORCA_MINIMA, VETO, REGIOES, DOMINIO, VITORIA, IDS, FONTES, IND, COMERCIO, PERFIS, RELACOES, MARCOS };
 })(globalThis);

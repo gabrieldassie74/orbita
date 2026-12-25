@@ -152,3 +152,28 @@ test('mais influência rende mais votos na ONU', () => {
   for (const r of Object.values(s.influencia)) r.BRA = 45;
   assert.ok(M.votosEsperados(s, 'BRA') > antes + 3);
 });
+
+test('ameaça, intimidação, proteção e mentira descoberta', () => {
+  const s = M.novoEstado(3);
+  const r = M.resolverMes(s, { acoes: { RUS: [{ tipo: 'intimidar_regiao', alvo: 'africa' }] } }).estado;
+  assert.ok(r.influencia.africa.RUS > s.influencia.africa.RUS + 6);
+  const p = M.resolverMes(r, { acoes: { USA: [{ tipo: 'oferecer_protecao', alvo: 'africa' }] } }).estado;
+  assert.ok(p.influencia.africa.RUS < s.influencia.africa.RUS);
+  const a = M.resolverMes(s, { acoes: { USA: [{ tipo: 'ameacar', alvo: 'BRA' }] } }).estado;
+  assert.notEqual(Math.round(a.relacoes['BRA-USA']), Math.round(s.relacoes['BRA-USA']));
+  let m = M.resolverMes(s, { acoes: { BRA: [{ tipo: 'prometer_regiao', alvo: 'africa' }] } }).estado;
+  assert.equal(m.farsas.length, 1);
+  assert.ok(!A.pedidoDecisao(m, A.memoriaInicial(), [], 'USA').includes('não descobertas: ["africa"]'));
+  for (let i = 0; i < 23 && !m.eventos.some((e) => e.tipo === 'blefe'); i++) m = M.resolverMes(m, {}).estado;
+  assert.ok(m.eventos.some((e) => e.tipo === 'blefe') || m.farsas.length === 1);
+  assert.equal(M.resolverMes(s, { acoes: { USA: [{ tipo: 'programa_nuclear' }] } }).recusas.length, 1);
+});
+
+test('programa espacial sobe de nível com o tempo e rende influência', () => {
+  const s = M.novoEstado(3);
+  assert.equal(M.resolverMes(s, { acoes: { BRA: [{ tipo: 'servicos_espaciais', alvo: 'africa' }] } }).recusas.length, 1);
+  let e = M.resolverMes(s, { acoes: { BRA: [{ tipo: 'programa_espacial' }] } }).estado;
+  for (let i = 0; i < 25; i++) e = M.resolverMes(e, {}).estado;
+  assert.equal(e.paises.BRA.espaco, 1);
+  assert.ok(M.resolverMes(s, { acoes: { CHN: [{ tipo: 'servicos_espaciais', alvo: 'africa' }] } }).estado.influencia.africa.CHN > s.influencia.africa.CHN + 3);
+});

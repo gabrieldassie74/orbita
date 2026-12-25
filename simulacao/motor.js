@@ -49,7 +49,14 @@
     retirar_tropas: { nome: 'Retirar tropas', custo: 0, regiao: true },
     apoiar_aliado: { nome: 'Apoiar aliado militarmente', custo: 0.3, alvo: true },
     definir_compromisso: { nome: 'Definir o quanto defende o aliado', custo: 0, alvo: true },
-    romper_alianca: { nome: 'Romper a aliança de defesa', custo: 0, alvo: true }
+    romper_alianca: { nome: 'Romper a aliança de defesa', custo: 0, alvo: true },
+    ameacar: { nome: 'Ameaçar', custo: 0, alvo: true },
+    intimidar_regiao: { nome: 'Intimidar uma região', custo: 0.1, regiao: true },
+    prometer_regiao: { nome: 'Fazer grandes promessas a uma região', custo: 0.02, regiao: true },
+    oferecer_protecao: { nome: 'Oferecer proteção a uma região', custo: 0.2, regiao: true },
+    programa_espacial: { nome: 'Avançar o programa espacial', custo: 0.2, atraso: 24, efeito: { espaco: 1, tec: 3, prestigio: 3 } },
+    servicos_espaciais: { nome: 'Oferecer satélites e cooperação espacial', custo: 0.1, regiao: true },
+    programa_nuclear: { nome: 'Iniciar programa nuclear', custo: 0.3, atraso: 60, efeito: { nuclear: 1 } }
   };
   const TIPOS_ACORDO = { comercio: 'Comércio', tecnologia: 'Tecnologia', energia: 'Energia', defesa: 'Aliança de defesa', clima: 'Clima' };
   const MAX_ACOES = 3, DURACAO_ACORDO = 60, VALIDADE_PROPOSTA = 2;
@@ -58,7 +65,10 @@
   const dono = (s, k) => s.ocupacoes[k]?.por || IDS.find((id) => s.influencia[k][id] >= D.DOMINIO) || null;
   const dominadas = (s, id) => Object.keys(D.REGIOES).filter((k) => dono(s, k) === id);
   // Partidas salvas antes do mapa ganham a influência inicial.
-  function migrar(s) { s.influencia ||= inicial(); s.vencedores ||= []; s.ocupacoes ||= {}; s.autorizacoes ||= {}; s.condenacoes ||= {}; s.resolucoes ||= []; return s; }
+  function migrar(s) {
+    for (const id of IDS) s.paises[id].nuclear ??= D.NUCLEARES.includes(id) ? 1 : 0;
+    s.coacao ||= {}; s.farsas ||= [];
+    for (const id of IDS) s.paises[id].espaco ??= D.ESPACO[id]; s.influencia ||= inicial(); s.vencedores ||= []; s.ocupacoes ||= {}; s.autorizacoes ||= {}; s.condenacoes ||= {}; s.resolucoes ||= []; return s; }
 
   function disputar(s, id, k) {
     const r = s.influencia[k], p = s.paises[id];
@@ -110,11 +120,90 @@
   // Poder militar e tamanho da economia, reduzidos pela distância.
   function forca(s, id, k) {
     const p = s.paises[id], a = D.ALCANCE[id];
-    return (p.defesa * 0.7 + Math.min(30, p.pib / 1000)) * (a.perto.includes(k) ? 1 : a.longe);
+    return (p.defesa * 0.7 + Math.min(30, p.pib / 1000) + 3 * dominadas(s, id).length) * // influência dominante também é força
+      (a.perto.includes(k) ? 1 : a.longe);
   }
   function chance(s, id, k, apoios = []) { // 0 = impossível
     const f = forca(s, id, k) + apoios.reduce((t, a) => t + forca(s, a.de, k) * (a.nivel === 'limitado' ? 0.12 : 0.35), 0), r = resistencia(s, id, k);
     return f < r * D.FORCA_MINIMA ? 0 : lim(0.5 + (f - r) / 60, 0.05, 0.9);
+  }
+
+  // Peso de uma ameaça: força militar, influência e arsenal nuclear (que só serve para intimidar; nunca é usado no jogo).
+  const poder = (s, id) => { const p = s.paises[id]; return p.defesa * 0.7 + Math.min(30, p.pib / 1000) + 3 * dominadas(s, id).length + 2 * p.espaco + (p.nuclear ? 25 : 0); };
+  const ganhar = (s, id, k, g) => {
+    const r = s.influencia[k]; r[id] = lim(r[id] + g, 0, 95);
+    const soma = IDS.reduce((t, o) => t + r[o], 0);
+    if (soma > 100) for (const o of IDS) if (o !== id) r[o] *= (100 - r[id]) / (soma - r[id]);
+  };
+
+  // Ameaça a um país: ele cede (aproximação forçada) ou resiste. "blefe" finge mais força do que tem.
+  function ameacar(s, id, a, blefe) {
+    const p = s.paises[id], alvo = s.paises[a], nome = D.PERFIS[id].nome, outro = D.PERFIS[a].nome;
+    const escudo = aliados(s, a).filter((o) => o !== id).reduce((t, o) => t + poder(s, o) * 0.2, 0);
+    let chanceCeder = lim(0.6 + (poder(s, id) + (blefe ? 30 : 0) - poder(s, a) - escudo) / 80 - D.PERFIS[a].risco * 0.04, 0.02, 0.85);
+    if (alvo.nuclear && !p.nuclear) chanceCeder *= 0.2;
+    const cedeu = aleatorio(s) < chanceCeder;
+    for (const o of IDS) if (o !== id && o !== a) mudaRelacao(s, id, o, -3);
+    if (cedeu) {
+      mudaRelacao(s, id, a, 10); delete s.sancoes[a + '>' + id]; delete s.tarifas[a + '>' + id];
+      p.prestigio += 1; alvo.prestigio -= 3; alvo.aprovacao -= 2;
+    } else { mudaRelacao(s, id, a, -20); p.prestigio -= 3; }
+    registrar(s, 'ameaca', `${nome} ameaça ${outro}: ${cedeu ? outro + ' cede e recua' : outro + ' resiste'}.`, id);
+    Object.assign(s.eventos[s.eventos.length - 1], { alvo: a, acao: 'ameacar' });
+    if (blefe) s.farsas.push({ de: id, alvo: a, t: s.turno });
+  }
+
+  function intimidar(s, id, k, blefe) {
+    const p = s.paises[id], g = 4 + (poder(s, id) + (blefe ? 30 : 0)) / 12;
+    ganhar(s, id, k, g);
+    (s.coacao[k] ||= {})[id] = (s.coacao[k][id] || 0) + g;
+    p.prestigio -= 1;
+    for (const o of IDS) if (o !== id && s.influencia[k][o] >= 20) mudaRelacao(s, id, o, -5);
+    registrar(s, 'ameaca', `${D.PERFIS[id].nome} intimida ${D.REGIOES[k][0]} e ganha influência à força.`, id);
+    if (blefe) s.farsas.push({ de: id, regiao: k, ganho: g, t: s.turno });
+  }
+
+  function prometer(s, id, k) { // rende muito e barato; se descoberto, custa mais do que rendeu
+    const g = 3 + s.paises[id].prestigio / 15;
+    ganhar(s, id, k, g);
+    s.farsas.push({ de: id, regiao: k, ganho: g, t: s.turno });
+    registrar(s, 'acao', `${D.PERFIS[id].nome}: promete grandes vantagens a ${D.REGIOES[k][0]}.`, id);
+  }
+
+  function proteger(s, id, k) {
+    const r = s.influencia[k], nome = D.PERFIS[id].nome;
+    for (const [o, pts] of Object.entries(s.coacao[k] || {})) {
+      if (o === id || pts < 1) continue;
+      const ok = poder(s, id) >= poder(s, o) * 0.7;
+      if (ok) {
+        const perda = Math.min(r[o], pts + 10);
+        r[o] -= perda; delete s.coacao[k][o]; s.paises[o].prestigio -= 3;
+        ganhar(s, id, k, 4 + perda / 2); s.paises[id].prestigio += 1.5;
+      }
+      mudaRelacao(s, id, o, -8);
+      registrar(s, 'ameaca', `${nome} oferece proteção a ${D.REGIOES[k][0]} contra ${D.PERFIS[o].nome}: ${ok ? D.PERFIS[o].nome + ' perde muita influência' : 'a região não confia na proteção'}.`, id);
+      Object.assign(s.eventos[s.eventos.length - 1], { alvo: o, acao: 'oferecer_protecao' });
+    }
+  }
+
+  function descobrirFarsas(s) {
+    s.farsas = s.farsas.filter((f) => {
+      if (f.t >= s.turno) return true;
+      // satélites de quem foi enganado, ou de rivais, ajudam a descobrir
+      const vigia = Math.max(...IDS.filter((o) => o !== f.de && (!f.alvo || o === f.alvo)).map((o) => s.paises[o].espaco));
+      if (aleatorio(s) >= 0.04 + 0.025 * vigia) return s.turno - f.t < 24; // depois de 2 anos, ninguém mais descobre
+      const nome = D.PERFIS[f.de].nome;
+      s.paises[f.de].prestigio -= 5; s.paises[f.de].aprovacao -= 1;
+      if (f.regiao) {
+        s.influencia[f.regiao][f.de] = Math.max(0, s.influencia[f.regiao][f.de] - f.ganho * 1.8);
+        registrar(s, 'blefe', `Descoberto: ${nome} mentiu para ${D.REGIOES[f.regiao][0]} e perde influência.`, f.de);
+      } else {
+        mudaRelacao(s, f.de, f.alvo, -20);
+        registrar(s, 'blefe', `Descoberto: a ameaça de ${nome} contra ${D.PERFIS[f.alvo].nome} era blefe.`, f.de);
+      }
+      return false;
+    });
+    for (const r of Object.values(s.coacao)) for (const o of Object.keys(r)) r[o] *= 0.95;
   }
 
   function invadir(s, id, k, apoios) {
@@ -180,14 +269,14 @@
 
   function novoEstado(semente) {
     const s = { versao: 1, semente, rng: semente | 0, turno: 0, paises: {}, relacoes: copia(D.RELACOES), tarifas: {}, sancoes: {},
-      acordos: [], influencia: inicial(), vencedores: [], ocupacoes: {}, autorizacoes: {}, resolucoes: [], condenacoes: {}, propostas: [], pendentes: [], crises: [], eventos: [], historico: [], seq: 1 };
+      acordos: [], influencia: inicial(), coacao: {}, farsas: [], vencedores: [], ocupacoes: {}, autorizacoes: {}, resolucoes: [], condenacoes: {}, propostas: [], pendentes: [], crises: [], eventos: [], historico: [], seq: 1 };
     for (const id of IDS) {
       const p = D.PERFIS[id], v = (k) => D.IND[k][1][id][0];
       s.paises[id] = {
         pop: v('pop'), pib: v('pib'), pib0: v('pib'), cresc: v('cresc'), inflacao: v('inflacao'), desemprego: v('desemprego'),
         divida: v('divida') * v('pib') / 100, militar: v('militar'), pd: v('pd'), industria: v('industria'), energiaImp: v('energiaImp'),
         potencial: p.potencial, tec: p.tec, defesa: p.defesa, prestigio: p.prestigio, aprovacao: p.aprovacao, estabilidade: p.estabilidade,
-        juros: 0, choque: 0, gastos: [], governante: 0, rupturas: 0, exportacoes0: Object.values(D.COMERCIO[id]).reduce((a, b) => a + b, 0)
+        juros: 0, choque: 0, nuclear: D.NUCLEARES.includes(id) ? 1 : 0, espaco: D.ESPACO[id], gastos: [], governante: 0, rupturas: 0, exportacoes0: Object.values(D.COMERCIO[id]).reduce((a, b) => a + b, 0)
       };
     }
     // Vínculos que já existem hoje: OTAN (EUA e Alemanha) e a parceria de energia entre China e Rússia (sem defesa mútua).
@@ -223,6 +312,11 @@
     if (['apoiar_aliado', 'definir_compromisso', 'romper_alianca'].includes(acao.tipo) && !aliados(s, id).includes(acao.alvo)) return 'não há aliança de defesa com esse país';
     if (acao.tipo === 'invadir' && s.ocupacoes[acao.alvo]?.por === id) return 'a região já está ocupada por você';
     if (acao.tipo === 'retirar_tropas' && s.ocupacoes[acao.alvo]?.por !== id) return 'não há tropas suas nessa região';
+    if (acao.tipo === 'programa_espacial' && s.paises[id].espaco + s.pendentes.filter((e) => e.pais === id && e.efeito.espaco).length >= D.ESPACO_MAXIMO) return 'programa espacial no nível máximo';
+    if (acao.tipo === 'servicos_espaciais' && !s.paises[id].espaco) return 'precisa de um programa espacial';
+    if (acao.tipo === 'programa_nuclear' && (s.paises[id].nuclear || s.pendentes.some((e) => e.pais === id && e.efeito.nuclear))) return 'já tem arsenal ou programa em andamento';
+    if (acao.tipo === 'intimidar_regiao' && !s.paises[id].nuclear && Object.hasOwn(D.REGIOES, acao.alvo) && poder(s, id) < D.BENEFICIOS[acao.alvo].resistencia * 0.6) return 'força insuficiente para intimidar essa região';
+    if (acao.tipo === 'oferecer_protecao' && !Object.entries(s.coacao[acao.alvo] || {}).some(([o, v]) => o !== id && v >= 1)) return 'ninguém está intimidando essa região';
     if (def.alvo && (!IDS.includes(acao.alvo) || acao.alvo === id)) return 'alvo inválido';
     const p = s.paises[id];
     if (def.custo > 0 && p.divida / p.pib * 100 >= COEF.dividaTeto) return 'sem espaço no orçamento (dívida no teto)';
@@ -261,6 +355,15 @@
     }
     if (acao.tipo === 'pedir_autorizacao_onu') return pedirONU(s, id, a);
     if (acao.tipo === 'invadir') return invadir(s, id, a, apoios);
+    if (acao.tipo === 'servicos_espaciais') ganhar(s, id, a, 2 + p.espaco * 1.2);
+    if (acao.tipo === 'ameacar') return ameacar(s, id, a, acao.nivel === 'blefe');
+    if (acao.tipo === 'intimidar_regiao') return intimidar(s, id, a, acao.nivel === 'blefe');
+    if (acao.tipo === 'prometer_regiao') return prometer(s, id, a);
+    if (acao.tipo === 'oferecer_protecao') return proteger(s, id, a);
+    if (acao.tipo === 'programa_nuclear') { // quebra o tratado de não proliferação: sanções e desconfiança
+      p.prestigio -= 6; s.condenacoes[id] = Math.max(s.condenacoes[id] || 0, s.turno + 24);
+      for (const o of IDS) if (o !== id) mudaRelacao(s, id, o, -10);
+    }
     if (acao.tipo === 'apoiar_aliado') { // sem invasão no mês, reforça a ocupação do aliado
       mudaRelacao(s, id, a, 5);
       if (Object.values(s.ocupacoes).some((o) => o.por === a)) { p.defesa -= 1; s.paises[a].defesa += 1.5; }
@@ -413,6 +516,7 @@
       }
     }
 
+    descobrirFarsas(s);
     guerra(s);
     for (const id of IDS) {
       const p = s.paises[id], perfil = D.PERFIS[id], c = impactoCrises(s, id);
@@ -475,5 +579,5 @@
     return { estado: s, recusas };
   }
 
-  G.Motor = { COEF, PESOS, ACOES, TIPOS_ACORDO, MAX_ACOES, NOMES, novoEstado, resolverMes, proporAcordos, hegemonia, migrar, votosEsperados, compromisso, aliados, resistencia, chance, dono, dominadas, fluxo, validar, data, par };
+  G.Motor = { COEF, PESOS, ACOES, TIPOS_ACORDO, MAX_ACOES, NOMES, novoEstado, resolverMes, proporAcordos, hegemonia, migrar, poder, votosEsperados, compromisso, aliados, resistencia, chance, dono, dominadas, fluxo, validar, data, par };
 })(globalThis);

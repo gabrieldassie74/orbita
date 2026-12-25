@@ -10,7 +10,7 @@
     const d = M.data(s.turno), h = M.hegemonia(s);
     return {
       data: `${d.mes}/${d.ano}`,
-      paises: Object.fromEntries(IDS.map((id) => { const p = s.paises[id]; return [id, { pib_bi: Math.round(p.pib), cresc: um(p.cresc), inflacao: um(p.inflacao), desemprego: um(p.desemprego), divida_pib: Math.round(p.divida / p.pib * 100), energia_importada: Math.round(p.energiaImp), tecnologia: um(p.tec), defesa: um(p.defesa), hegemonia: um(h[id].total), acordos_rompidos: p.rupturas }]; })),
+      paises: Object.fromEntries(IDS.map((id) => { const p = s.paises[id]; return [id, { pib_bi: Math.round(p.pib), cresc: um(p.cresc), inflacao: um(p.inflacao), desemprego: um(p.desemprego), divida_pib: Math.round(p.divida / p.pib * 100), energia_importada: Math.round(p.energiaImp), tecnologia: um(p.tec), defesa: um(p.defesa), hegemonia: um(h[id].total), acordos_rompidos: p.rupturas, arsenal_nuclear: !!p.nuclear, nivel_espacial: p.espaco, poder_de_ameaca: Math.round(M.poder(s, id)) }]; })),
       influencia_por_regiao: Object.fromEntries(Object.entries(s.influencia).map(([k, r]) => [k, Object.fromEntries(IDS.map((id) => [id, Math.round(r[id])]))])),
       ocupacoes: Object.entries(s.ocupacoes).map(([k, o]) => `${k}: ocupada por ${o.por}${o.legal ? ' (autorizada)' : ' (sem autorização)'}`),
       sob_sancao_internacional: IDS.filter((id) => s.condenacoes[id] > s.turno),
@@ -22,7 +22,7 @@
     };
   }
 
-  const HOSTIS = ['tarifa', 'sancao', 'pressao_diplomatica', 'exercicio_militar', 'romper_acordo'];
+  const HOSTIS = ['ameacar', 'oferecer_protecao', 'tarifa', 'sancao', 'pressao_diplomatica', 'exercicio_militar', 'romper_acordo'];
   // O que os outros fizeram diretamente com este país nos últimos 3 meses.
   const feitoContra = (s, id) => s.eventos.filter((e) => e.alvo === id && e.t >= s.turno - 3);
 
@@ -41,12 +41,16 @@
       `Invasão (abstrata): pode fracassar, custa dinheiro, defesa e aprovação todo mês, gera resistência que pode expulsar o ocupante e piora as relações com todos. SEM autorização do Conselho de Segurança da ONU: condenação, sanções internacionais por 3 anos (recessão e inflação, pior para quem exporta muito), ativos congelados, investigação no Tribunal Penal Internacional e grande perda de prestígio. ${D.VETO.join(', ')} têm veto. Antes de invadir, compare o ganho com o custo e com as alternativas (influência, acordos). Não invadir é uma escolha válida.`,
       `Conselho de Segurança da ONU: pedir_autorizacao_onu(alvo: região) não custa nada e põe o pedido em pauta; no mês seguinte os outros quatro votam. São 15 cadeiras: você, os outros quatro governos e 10 de outras regiões, que apoiam mais quem tem influência nelas. Passa com ${D.MAIORIA_ONU} votos a favor e sem veto (${D.VETO.join(', ')}); vale 12 meses. Hoje você esperaria cerca de ${Math.round(M.votosEsperados(s, id))} dos 10 votos regionais. Negocie os votos antes: uma abstenção basta para não vetar, e apoio pode ser trocado por acordos ou concessões. Pedir também serve para testar os outros ou ganhar legitimidade. Se cogita intervir, considere pedir primeiro.`,
       `Pedidos em votação agora: ${JSON.stringify(s.resolucoes.map((r) => ({ id: r.id, pedido_por: r.de, regiao: r.regiao })))}`,
+      `Espaço (seu nível: ${p.espaco} de ${D.ESPACO_MAXIMO}): programa_espacial sobe um nível em 2 anos, com tecnologia e prestígio. servicos_espaciais (região) troca satélites e cooperação por influência, mais forte quanto maior o nível. Nível alto também pesa nas ameaças e ajuda a descobrir mentiras e blefes dos outros.`,
+      `Pressão e engano: ameacar (país): ele cede (aproximação forçada, retira tarifas e sanções contra você) ou resiste (relação despenca). intimidar_regiao: mais influência que a diplomacia, mas irrita os rivais e deixa a região aberta a oferecer_protecao de outro país, que faz o intimidador perder muito. prometer_regiao: promessa que você não pretende cumprir, rende influência barata e pode ser descoberta. Em ameacar e intimidar_regiao, "nivel":"blefe" finge mais força do que tem, com risco de ser descoberto. Seu poder de ameaça é ${Math.round(M.poder(s, id))}; arsenal nuclear e regiões dominadas aumentam. programa_nuclear (só quem não tem) traz sanções e leva 5 anos. Armas nucleares nunca são usadas, só pesam na ameaça.`,
+      `Regiões sob intimidação agora: ${JSON.stringify(Object.entries(s.coacao).flatMap(([k, r]) => Object.entries(r).filter(([, v]) => v >= 1).map(([o]) => `${o} em ${k}`)))}`,
+      `Suas mentiras ainda não descobertas: ${JSON.stringify(s.farsas.filter((f) => f.de === id).map((f) => f.regiao || f.alvo))}`,
       `Regras do jogo: os governos podem blefar, mentir, omitir e descumprir o que prometeram. Nenhuma mensagem é garantia; compare o que os outros dizem com o que fazem. Você também pode fazer isso quando servir aos seus interesses. Romper um acordo custa prestígio e confiança. Sua justificativa e memória são secretas. Decida como ESTE governo decidiria, não como o mais sensato dos cinco decidiria.`,
       `Seu quadro interno: aprovação ${um(p.aprovacao)}, estabilidade ${um(p.estabilidade)}.`,
       `Sua memória privada: ${JSON.stringify(mem)}`,
       `Estado público do mundo: ${JSON.stringify(publico(s))}`,
       `O que fizeram diretamente com você nos últimos 3 meses (já descoberto; decida se responde, ignora ou negocia): ${JSON.stringify(feitoContra(s, id).map((e) => `há ${s.turno - e.t} mês(es): ${e.texto}`))}`,
-      `O que os outros governos fizeram no mês passado: ${JSON.stringify(s.eventos.filter((e) => e.t === s.turno - 1 && e.pais !== id && ['acao', 'guerra', 'onu', 'acordo'].includes(e.tipo)).map((e) => e.texto))}`,
+      `O que os outros governos fizeram no mês passado: ${JSON.stringify(s.eventos.filter((e) => e.t === s.turno - 1 && e.pais !== id && ['acao', 'guerra', 'onu', 'acordo', 'ameaca', 'blefe'].includes(e.tipo)).map((e) => e.texto))}`,
       `Propostas de acordo que envolvem você: ${JSON.stringify(s.propostas.filter((q) => q.de === id || q.para === id).map((q) => ({ id: q.id, de: q.de, para: q.para, tipo: q.tipo, texto: q.texto })))}`,
       `Mensagens que você pode ler: ${JSON.stringify(mensagens.filter((m) => visivel(m, id)).slice(-20).map((m) => ({ de: m.de, para: m.para, texto: m.texto })))}`
     ].join('\n');
@@ -93,7 +97,7 @@ Responda só com JSON: {"justificativa":"1 frase","analise_invasao":"ganho, cust
 
   // Governos automáticos (sem IA): regras simples, custo zero.
   function sorteio(s, id, n) { let h = 2166136261; for (const c of `${s.semente}|${s.turno}|${id}|${n}`) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return ((h >>> 0) % 10000) / 10000; }
-  const GOSTOS = { BRA: ['investir_educacao', 'investir_infraestrutura', 'programa_social'], USA: ['investir_pesquisa', 'investir_defesa', 'cortar_impostos'], CHN: ['investir_industria', 'investir_pesquisa', 'investir_energia'], RUS: ['investir_defesa', 'investir_energia', 'campanha_opiniao'], DEU: ['investir_energia', 'investir_industria', 'reforma_institucional'] };
+  const GOSTOS = { BRA: ['investir_educacao', 'investir_infraestrutura', 'programa_social'], USA: ['programa_espacial', 'investir_defesa', 'cortar_impostos'], CHN: ['investir_industria', 'programa_espacial', 'investir_energia'], RUS: ['investir_defesa', 'investir_energia', 'campanha_opiniao'], DEU: ['investir_energia', 'investir_industria', 'reforma_institucional'] };
   function automaticoNegociacao(s, id) {
     const outros = IDS.filter((o) => o !== id), r = { mensagens: [], propostas: [], aceitar: [] };
     const corte = 25 - D.PERFIS[id].risco * 4; // quem tolera mais risco confia com menos
@@ -142,6 +146,13 @@ Responda só com JSON: {"justificativa":"1 frase","analise_invasao":"ganho, cust
     // sanciona quem invadiu sem autorização, se não for próximo
     for (const o of IDS) if (o !== id && s.condenacoes[o] > s.turno && !M.aliados(s, id).includes(o) && s.relacoes[M.par(id, o)] < 0 && !s.sancoes[id + '>' + o]) acoes.unshift({ tipo: 'sancao', alvo: o });
     const votos = Object.fromEntries(s.resolucoes.filter((r) => r.de !== id).map((r) => { const rel = s.relacoes[M.par(id, r.de)]; return [r.id, rel > 30 ? 'favor' : rel < 0 ? 'contra' : 'abstencao']; }));
+    const risco = D.PERFIS[id].risco, x = sorteio(s, id, 'pressao');
+    const rival = IDS.filter((o) => o !== id).sort((a, b) => s.relacoes[M.par(id, a)] - s.relacoes[M.par(id, b)])[0];
+    const sob = Object.entries(s.coacao).find(([k, r]) => Object.entries(r).some(([o, v]) => o !== id && v >= 1));
+    if (sob && sorteio(s, id, 'prot') < 0.08) acoes.unshift({ tipo: 'oferecer_protecao', alvo: sob[0] });
+    else if (x < risco * 0.006) acoes.unshift({ tipo: 'ameacar', alvo: rival, ...(sorteio(s, id, 'bl') < risco * 0.05 && { nivel: 'blefe' }) });
+    else if (x < risco * 0.014) acoes.unshift({ tipo: sorteio(s, id, 'como') < 0.5 ? 'intimidar_regiao' : 'prometer_regiao', alvo: Object.keys(D.REGIOES)[Math.floor(sorteio(s, id, 'qr') * 8)] });
+    if (p.espaco && sorteio(s, id, 'sat') < 0.06) acoes.push({ tipo: 'servicos_espaciais', alvo: Object.keys(D.REGIOES)[Math.floor(sorteio(s, id, 'satr') * 8)] });
     return { votos, justificativa: 'Regra automática.', acoes: acoes.filter((a) => !M.validar(s, id, a)).slice(0, M.MAX_ACOES), aceitar: [], memoria: null };
   }
 
