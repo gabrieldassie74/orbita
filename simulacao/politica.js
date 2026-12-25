@@ -160,8 +160,7 @@
     const p = s.paises[id];
     p.prestigio -= 12; p.rupturas++; s.paises[a].aprovacao += 10; p.aprovacao += 2;
     s.condenacoes[id] = Math.max(s.condenacoes[id] || 0, s.turno + 36);
-    k.registrar(s, 'guerra', `GUERRA: ${nome(id)} ataca ${nome(a)}.`, id);
-    Object.assign(s.eventos[s.eventos.length - 1], { alvo: a, acao: 'atacar' });
+    Object.assign(k.registrar(s, 'guerra', `GUERRA: ${nome(id)} ataca ${nome(a)}.`, id) || {}, { alvo: a, acao: 'atacar' });
     k.registrar(s, 'onu', `Assembleia Geral condena o ataque de ${nome(id)}; sanções internacionais e ativos congelados.`, id);
   }
   function apoiarNaGuerra(s, id, aliado, nivel) {

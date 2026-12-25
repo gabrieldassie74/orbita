@@ -205,8 +205,7 @@
       mudaRelacao(s, id, a, 10); delete s.sancoes[a + '>' + id]; delete s.tarifas[a + '>' + id];
       p.prestigio += 1; alvo.prestigio -= 3; alvo.aprovacao -= 2;
     } else { mudaRelacao(s, id, a, -20); p.prestigio -= 3; }
-    registrar(s, 'ameaca', `${nome} ameaça ${outro}: ${cedeu ? outro + ' cede e recua' : outro + ' resiste'}.`, id);
-    Object.assign(s.eventos[s.eventos.length - 1], { alvo: a, acao: 'ameacar' });
+    Object.assign(registrar(s, 'ameaca', `${nome} ameaça ${outro}: ${cedeu ? outro + ' cede e recua' : outro + ' resiste'}.`, id) || {}, { alvo: a, acao: 'ameacar' });
     if (blefe) s.farsas.push({ de: id, alvo: a, t: s.turno });
   }
 
@@ -238,8 +237,7 @@
         ganhar(s, id, k, 4 + perda / 2); s.paises[id].prestigio += 1.5;
       }
       mudaRelacao(s, id, o, -8);
-      registrar(s, 'ameaca', `${nome} oferece proteção a ${D.SUB[k][0]} contra ${D.PERFIS[o].nome}: ${ok ? D.PERFIS[o].nome + ' perde muita influência' : 'a região não confia na proteção'}.`, id);
-      Object.assign(s.eventos[s.eventos.length - 1], { alvo: o, acao: 'oferecer_protecao' });
+      Object.assign(registrar(s, 'ameaca', `${nome} oferece proteção a ${D.SUB[k][0]} contra ${D.PERFIS[o].nome}: ${ok ? D.PERFIS[o].nome + ' perde muita influência' : 'a região não confia na proteção'}.`, id) || {}, { alvo: o, acao: 'oferecer_protecao' });
     }
   }
 
@@ -251,8 +249,7 @@
     const autor = D.PERFIS[seg.autor].nome, vit = D.PERFIS[seg.vitima].nome;
     mudaRelacao(s, seg.autor, seg.vitima, seg.tipo === 'sabotagem' ? -30 : -18);
     s.paises[seg.autor].prestigio -= seg.tipo === 'sabotagem' ? 6 : 3;
-    registrar(s, 'blefe', `${por ? D.PERFIS[por].nome + ' informa: ' : 'Descoberto: '}${autor} fez ${seg.tipo} contra ${vit}.`, seg.autor);
-    Object.assign(s.eventos[s.eventos.length - 1], { alvo: seg.vitima, acao: seg.tipo === 'sabotagem' ? 'sabotar' : 'espionar' });
+    Object.assign(registrar(s, 'blefe', `${por ? D.PERFIS[por].nome + ' informa: ' : 'Descoberto: '}${autor} fez ${seg.tipo} contra ${vit}.`, seg.autor) || {}, { alvo: seg.vitima, acao: seg.tipo === 'sabotagem' ? 'sabotar' : 'espionar' });
   }
 
   // Operações secretas não geram registro público. Só viram notícia se forem descobertas ou contadas.
@@ -376,8 +373,10 @@
   function registrar(s, tipo, texto, pais, dia) {
     if (s.eventos.some((e) => e.t === s.turno && e.texto === texto)) return;
     s.cronica.push([s.turno, tipo, pais, texto]);
-    s.eventos.push({ t: s.turno, dia: dia || 1 + Math.floor(aleatorio(s) * 27), tipo, texto, pais });
+    const novo = { t: s.turno, dia: dia || 1 + Math.floor(aleatorio(s) * 27), tipo, texto, pais };
+    s.eventos.push(novo);
     if (s.eventos.length > 250) s.eventos.splice(0, s.eventos.length - 250);
+    return novo;
   }
 
   function fluxo(s, de, para) {
@@ -517,8 +516,8 @@
       s.acordos = s.acordos.filter((x) => x.tipo !== 'defesa' || par(x.de, x.para) !== par(id, a));
       mudaRelacao(s, id, a, -15); p.prestigio -= 2; p.rupturas++;
     }
-    registrar(s, 'acao', `${nome}: ${def.nome.toLowerCase()}${outro ? ' (' + outro + ')' : ''}.`, id);
-    if (def.alvo) Object.assign(s.eventos[s.eventos.length - 1], { alvo: a, acao: acao.tipo });
+    const feito = registrar(s, 'acao', `${nome}: ${def.nome.toLowerCase()}${outro ? ' (' + outro + ')' : ''}.`, id);
+    if (def.alvo && feito) Object.assign(feito, { alvo: a, acao: acao.tipo });
   }
 
   function impactoCrises(s, id) {
