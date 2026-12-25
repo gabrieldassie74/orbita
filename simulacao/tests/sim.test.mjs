@@ -109,3 +109,10 @@ test('quem sofre uma ação fica sabendo no mês seguinte e pode revidar', () =>
   for (let k = 0; k < 40; k++) { const e = { ...s, semente: k }; if (A.automaticoDecisao(e, 'CHN').acoes.some((a) => a.alvo === 'USA')) revidou++; }
   assert.ok(revidou > 8, String(revidou));
 });
+
+test('diferença de poder: Brasil não invade a Europa e ninguém invade os cinco países', () => {
+  const s = M.novoEstado(3);
+  for (const k of Object.keys(D.REGIOES)) assert.equal(M.chance(s, 'BRA', k), 0, k);
+  assert.ok(M.chance(s, 'USA', 'africa') > M.chance(s, 'RUS', 'africa'));
+  assert.equal(M.resolverMes(s, { acoes: { BRA: [{ tipo: 'invadir', alvo: 'USA' }] } }).recusas.length, 1);
+});

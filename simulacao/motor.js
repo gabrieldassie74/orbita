@@ -72,9 +72,19 @@
     registrar(s, 'onu', `Conselho de Segurança ${passou ? 'autoriza' : 'nega'} ação de ${D.PERFIS[id].nome} em ${D.REGIOES[k][0]}${vetos.length ? ' (veto: ' + vetos.map((o) => D.PERFIS[o].nome).join(', ') + ')' : ''}.`, id);
   }
 
+  // Poder militar e tamanho da economia, reduzidos pela distância.
+  function forca(s, id, k) {
+    const p = s.paises[id], a = D.ALCANCE[id];
+    return (p.defesa * 0.7 + Math.min(30, p.pib / 1000)) * (a.perto.includes(k) ? 1 : a.longe);
+  }
+  function chance(s, id, k) { // 0 = impossível
+    const f = forca(s, id, k), r = D.BENEFICIOS[k].resistencia;
+    return f < r * D.FORCA_MINIMA ? 0 : lim(0.5 + (f - r) / 60, 0.05, 0.9);
+  }
+
   function invadir(s, id, k) {
     const p = s.paises[id], nome = D.PERFIS[id].nome, legal = (s.autorizacoes[id + '>' + k] || 0) > s.turno;
-    const venceu = aleatorio(s) < lim((p.defesa - D.BENEFICIOS[k].resistencia) / 100 + 0.55, 0.05, 0.9);
+    const venceu = aleatorio(s) < chance(s, id, k);
     const anterior = s.ocupacoes[k]?.por;
     p.defesa -= 4; // perdas do próprio invasor
     p.aprovacao -= legal ? 3 : 8;
@@ -163,7 +173,7 @@
     const def = ACOES[acao && acao.tipo];
     if (!def) return 'ação fora do catálogo';
     if (def.regiao && !Object.hasOwn(D.REGIOES, acao.alvo)) return 'região inválida';
-    if (acao.tipo === 'invadir' && s.paises[id].defesa < D.DEFESA_MINIMA) return `defesa insuficiente para invadir (mínimo ${D.DEFESA_MINIMA})`;
+    if (acao.tipo === 'invadir' && !chance(s, id, acao.alvo)) return 'diferença de poder grande demais para invadir essa região';
     if (acao.tipo === 'invadir' && s.ocupacoes[acao.alvo]?.por === id) return 'a região já está ocupada por você';
     if (acao.tipo === 'retirar_tropas' && s.ocupacoes[acao.alvo]?.por !== id) return 'não há tropas suas nessa região';
     if (def.alvo && (!IDS.includes(acao.alvo) || acao.alvo === id)) return 'alvo inválido';
@@ -396,5 +406,5 @@
     return { estado: s, recusas };
   }
 
-  G.Motor = { COEF, PESOS, ACOES, TIPOS_ACORDO, MAX_ACOES, NOMES, novoEstado, resolverMes, proporAcordos, hegemonia, migrar, votarONU, dono, dominadas, fluxo, validar, data, par };
+  G.Motor = { COEF, PESOS, ACOES, TIPOS_ACORDO, MAX_ACOES, NOMES, novoEstado, resolverMes, proporAcordos, hegemonia, migrar, chance, votarONU, dono, dominadas, fluxo, validar, data, par };
 })(globalThis);

@@ -82,7 +82,16 @@
     asialeste: { texto: 'semicondutores e manufatura: tecnologia e indústria', tec: 0.15, industria: 0.05, resistencia: 85 },
     oceania: { texto: 'minérios e posição no Pacífico: defesa e prestígio', defesa: 0.08, prestigio: 0.1, resistencia: 45 }
   };
-  const DEFESA_MINIMA = 30, VETO = ['USA', 'CHN', 'RUS'];
+  // Projeção de força: perto de casa vale 1; longe, vale a fração abaixo (EUA têm bases no mundo todo).
+  const ALCANCE = {
+    BRA: { longe: 0.5, perto: ['amlatina'] },
+    USA: { longe: 1, perto: ['amlatina', 'amnorte'] },
+    CHN: { longe: 0.65, perto: ['asialeste', 'asiacentral'] },
+    RUS: { longe: 0.6, perto: ['asiacentral', 'europa', 'orientemedio'] },
+    DEU: { longe: 0.6, perto: ['europa'] }
+  };
+  const FORCA_MINIMA = 0.6; // abaixo desta fração da resistência, a invasão é impossível
+  const VETO = ['USA', 'CHN', 'RUS'];
   const DOMINIO = 50, VITORIA = 5;
-  G.Dados = { BENEFICIOS, DEFESA_MINIMA, VETO, REGIOES, DOMINIO, VITORIA, IDS, FONTES, IND, COMERCIO, PERFIS, RELACOES, MARCOS };
+  G.Dados = { BENEFICIOS, ALCANCE, FORCA_MINIMA, VETO, REGIOES, DOMINIO, VITORIA, IDS, FONTES, IND, COMERCIO, PERFIS, RELACOES, MARCOS };
 })(globalThis);
