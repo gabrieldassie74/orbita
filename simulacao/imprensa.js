@@ -16,16 +16,26 @@
     if (v.pais === pais) p.aprovacao = lim(p.aprovacao + f * (v.estatal && f < 0 ? 0 : 0.35), 5, 92);
     else p.prestigio = lim(p.prestigio + f * 0.2, 5, 150);
   }
+  // O "porquê" da reportagem: só números do próprio mundo simulado.
+  function contexto(s, e) {
+    const p = e.pais && s.paises[e.pais];
+    if (!p) return '';
+    let t = `\nContexto: em ${nome(e.pais)}, o governo tem ${Math.round(p.aprovacao)} de aprovação e ${Math.round(G.Politica.apoio(s, e.pais))}% do parlamento; a economia cresce ${n1(p.cresc)}% com inflação de ${n1(p.inflacao)}%.`;
+    if (e.alvo) t += ` A confiança entre ${nome(e.pais)} e ${nome(e.alvo)} está em ${Math.round(G.Politica.confianca(s, e.pais, e.alvo))} de 100.`;
+    return t;
+  }
   function passo(s) {
     const k = G.Motor.kit, agencia = W.IMPRENSA[W.IMPRENSA.length - 1];
     const novos = s.eventos.filter((e) => e.t >= s.turno - 1 && !e.pub);
     for (const e of novos) e.pub = 1;
-    const doMes = novos.filter((e) => PESO[e.tipo]).sort((a, b) => PESO[b.tipo] - PESO[a.tipo]).slice(0, 5);
+    const ordenados = novos.filter((e) => PESO[e.tipo]).sort((a, b) => PESO[b.tipo] - PESO[a.tipo]);
+    // decisão de rotina só vira notícia em mês sem assunto
+    const fortes = ordenados.filter((e) => PESO[e.tipo] > 1), doMes = fortes.concat(ordenados.filter((e) => PESO[e.tipo] <= 1).slice(0, Math.max(0, 2 - fortes.length))).slice(0, 5);
     doMes.forEach((e, i) => {
       // o primeiro vai pela agência; os outros, pelo jornal do país envolvido (o estatal só se for bom para ele)
       let v = i === 0 || !e.pais ? agencia : W.IMPRENSA.find((x) => x.pais === e.pais) || agencia;
       if (v.estatal && RUIM.has(e.tipo)) v = agencia;
-      publicar(s, v, 'fato', EDITORIA[e.tipo], e.texto.split('. ')[0].replace(/\.$/, ''), e.texto, e.pais);
+      publicar(s, v, 'fato', EDITORIA[e.tipo], e.texto.split('. ')[0].replace(/\.$/, ''), e.texto + contexto(s, e), e.pais);
       repercutir(s, v, e.pais, BOM.has(e.tipo) ? 1 : RUIM.has(e.tipo) ? -1 : 0);
       if (e.alvo && PESO[e.tipo] >= 4) { // declaração oficial do atingido
         const alvo = W.IMPRENSA.find((x) => x.pais === e.alvo);

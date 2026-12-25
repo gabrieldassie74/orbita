@@ -272,7 +272,7 @@ test('guerra: país sem arsenal pode capitular; potência nuclear não', () => {
 test('imprensa publica só o que aconteceu; rumor vem marcado', () => {
   const s = passar(M.novoEstado(9), 60);
   assert.ok(s.noticias.length > 10);
-  for (const n of s.noticias.filter((x) => x.tipo === 'fato' && x.editoria !== 'Investigação')) assert.ok(s.cronica.some((e) => e[3] === n.texto), n.texto);
+  for (const n of s.noticias.filter((x) => x.tipo === 'fato' && x.editoria !== 'Investigação')) assert.ok(s.cronica.some((e) => e[3] === n.texto.split('\n')[0]), n.texto);
   for (const n of s.noticias) assert.ok(['fato', 'declaracao', 'analise', 'editorial', 'nao_verificado'].includes(n.tipo));
 });
 
