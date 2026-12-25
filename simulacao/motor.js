@@ -58,7 +58,7 @@
   const dono = (s, k) => s.ocupacoes[k]?.por || IDS.find((id) => s.influencia[k][id] >= D.DOMINIO) || null;
   const dominadas = (s, id) => Object.keys(D.REGIOES).filter((k) => dono(s, k) === id);
   // Partidas salvas antes do mapa ganham a influência inicial.
-  function migrar(s) { s.influencia ||= inicial(); s.vencedores ||= []; s.ocupacoes ||= {}; s.autorizacoes ||= {}; s.condenacoes ||= {}; return s; }
+  function migrar(s) { s.influencia ||= inicial(); s.vencedores ||= []; s.ocupacoes ||= {}; s.autorizacoes ||= {}; s.condenacoes ||= {}; s.resolucoes ||= []; return s; }
 
   function disputar(s, id, k) {
     const r = s.influencia[k], p = s.paises[id];
@@ -67,12 +67,24 @@
     if (soma > 100) for (const o of IDS) if (o !== id) r[o] *= (100 - r[id]) / (soma - r[id]); // ganho de um sai dos outros
   }
 
-  // Voto no Conselho de Segurança. EUA, China e Rússia vetam quem não é próximo; os demais membros entram como sorteio.
-  function votarONU(s, id, k) {
-    const vetos = D.VETO.filter((o) => o !== id && s.relacoes[par(id, o)] < 30);
-    const passou = !vetos.length && aleatorio(s) < 0.5;
-    if (passou) s.autorizacoes[id + '>' + k] = s.turno + 12;
-    registrar(s, 'onu', `Conselho de Segurança ${passou ? 'autoriza' : 'nega'} ação de ${D.PERFIS[id].nome} em ${D.REGIOES[k][0]}${vetos.length ? ' (veto: ' + vetos.map((o) => D.PERFIS[o].nome).join(', ') + ')' : ''}.`, id);
+  // Conselho de Segurança: o pedido fica em pauta e é votado no mês seguinte pelos outros quatro.
+  // EUA, China e Rússia têm veto. Passa sem veto e com mais votos a favor do que contra.
+  function pedirONU(s, id, k) {
+    if (s.resolucoes.some((r) => r.de === id && r.regiao === k)) return;
+    s.resolucoes.push({ id: 'R' + s.seq++, de: id, regiao: k, t: s.turno });
+    registrar(s, 'onu', `${D.PERFIS[id].nome} pede ao Conselho de Segurança autorização para intervir em ${D.REGIOES[k][0]}.`, id);
+  }
+  function apurar(s, votos) {
+    s.resolucoes = s.resolucoes.filter((r) => {
+      if (r.t >= s.turno) return true;
+      const v = Object.fromEntries(IDS.filter((o) => o !== r.de).map((o) => [o, ['favor', 'contra'].includes(votos?.[o]?.[r.id]) ? votos[o][r.id] : 'abstencao']));
+      const conta = (x) => Object.values(v).filter((y) => y === x).length;
+      const vetos = D.VETO.filter((o) => v[o] === 'contra');
+      const passou = !vetos.length && conta('favor') > conta('contra');
+      if (passou) s.autorizacoes[r.de + '>' + r.regiao] = s.turno + 12;
+      registrar(s, 'onu', `Conselho de Segurança ${passou ? 'APROVA' : 'rejeita'} o pedido de ${D.PERFIS[r.de].nome} para ${D.REGIOES[r.regiao][0]}: ${Object.entries(v).map(([o, x]) => `${o} ${x === 'favor' ? 'a favor' : x === 'contra' ? 'contra' : 'abstém'}`).join(', ')}${vetos.length ? ' (veto)' : ''}.`, r.de);
+      return false;
+    });
   }
 
   const aliados = (s, id) => IDS.filter((o) => o !== id && s.acordos.some((a) => a.tipo === 'defesa' && par(a.de, a.para) === par(id, o)));
@@ -158,7 +170,7 @@
 
   function novoEstado(semente) {
     const s = { versao: 1, semente, rng: semente | 0, turno: 0, paises: {}, relacoes: copia(D.RELACOES), tarifas: {}, sancoes: {},
-      acordos: [], influencia: inicial(), vencedores: [], ocupacoes: {}, autorizacoes: {}, condenacoes: {}, propostas: [], pendentes: [], crises: [], eventos: [], historico: [], seq: 1 };
+      acordos: [], influencia: inicial(), vencedores: [], ocupacoes: {}, autorizacoes: {}, resolucoes: [], condenacoes: {}, propostas: [], pendentes: [], crises: [], eventos: [], historico: [], seq: 1 };
     for (const id of IDS) {
       const p = D.PERFIS[id], v = (k) => D.IND[k][1][id][0];
       s.paises[id] = {
@@ -237,7 +249,7 @@
       mudaRelacao(s, id, a, -22); p.prestigio -= 4; p.rupturas++;
       for (const o of IDS) if (o !== id && o !== a) mudaRelacao(s, id, o, -3);
     }
-    if (acao.tipo === 'pedir_autorizacao_onu') return votarONU(s, id, a); // o resultado já vira o registro
+    if (acao.tipo === 'pedir_autorizacao_onu') return pedirONU(s, id, a);
     if (acao.tipo === 'invadir') return invadir(s, id, a, apoios);
     if (acao.tipo === 'apoiar_aliado') { // sem invasão no mês, reforça a ocupação do aliado
       mudaRelacao(s, id, a, 5);
@@ -372,6 +384,8 @@
       executar(s, id, acao, apoios);
     }
 
+    apurar(s, entradas.votos);
+
     s.pendentes = s.pendentes.filter((e) => {
       if (e.em > s.turno) return true;
       aplicarEfeito(s.paises[e.pais], e.efeito);
@@ -451,5 +465,5 @@
     return { estado: s, recusas };
   }
 
-  G.Motor = { COEF, PESOS, ACOES, TIPOS_ACORDO, MAX_ACOES, NOMES, novoEstado, resolverMes, proporAcordos, hegemonia, migrar, compromisso, aliados, resistencia, chance, votarONU, dono, dominadas, fluxo, validar, data, par };
+  G.Motor = { COEF, PESOS, ACOES, TIPOS_ACORDO, MAX_ACOES, NOMES, novoEstado, resolverMes, proporAcordos, hegemonia, migrar, compromisso, aliados, resistencia, chance, dono, dominadas, fluxo, validar, data, par };
 })(globalThis);

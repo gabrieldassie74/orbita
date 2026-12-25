@@ -57,11 +57,12 @@
     const v = visao(), msgs = jogo.mensagens.concat(c.mensagens);
     const dec = await coletar('d', async (id) => (ia ? A.lerDecisao(await perguntar(A.pedidoDecisao(v, jogo.memorias, msgs, id)), jogo.memorias[id]) : A.automaticoDecisao(v, id)), 'Decisão');
 
-    const entradas = { propostas: c.propostas, aceites: [...c.aceites], acoes: {} };
+    const entradas = { propostas: c.propostas, aceites: [...c.aceites], acoes: {}, votos: {} };
     for (const id of IDS) {
       const d = dec[id];
       if (!d) continue;
       entradas.acoes[id] = d.acoes;
+      if (d.votos && Object.keys(d.votos).length) entradas.votos[id] = d.votos;
       for (const pid of d.aceitar) if (!entradas.aceites.some((a) => a.id === pid) && v.propostas.some((p) => p.id === pid && p.para === id)) entradas.aceites.push({ pais: id, id: pid });
       if (d.memoria) jogo.memorias[id] = d.memoria;
       jogo.memorias[id].ultima = d.justificativa;

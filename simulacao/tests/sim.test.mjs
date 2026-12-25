@@ -95,9 +95,12 @@ test('invasão: sem ONU pune, com veto é negada, sem defesa é recusada', () =>
   assert.ok(r.condenacoes.RUS > r.turno);
   assert.ok(r.paises.RUS.prestigio < s.paises.RUS.prestigio - 8);
   assert.ok(r.relacoes['DEU-RUS'] < s.relacoes['DEU-RUS'] - 15);
-  const v = M.resolverMes(s, { acoes: { RUS: [{ tipo: 'pedir_autorizacao_onu', alvo: 'africa' }] } }).estado;
-  assert.deepEqual(v.autorizacoes, {});
-  assert.ok(v.eventos.some((e) => e.tipo === 'onu' && e.texto.includes('veto')));
+  const p = M.resolverMes(s, { acoes: { RUS: [{ tipo: 'pedir_autorizacao_onu', alvo: 'africa' }] } }).estado;
+  const rid = p.resolucoes[0].id, voto = (USA) => M.resolverMes(p, { votos: { USA: { [rid]: USA }, CHN: { [rid]: 'favor' } } }).estado;
+  assert.deepEqual(voto('contra').autorizacoes, {});
+  const ok = voto('abstencao');
+  assert.ok(ok.autorizacoes['RUS>africa'] > ok.turno);
+  assert.equal(M.resolverMes(ok, { acoes: { RUS: [{ tipo: 'invadir', alvo: 'africa' }] } }).estado.condenacoes.RUS, undefined);
 });
 
 test('quem sofre uma ação fica sabendo no mês seguinte e pode revidar', () => {

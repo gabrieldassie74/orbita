@@ -39,6 +39,8 @@
       `Seus aliados de defesa: ${M.aliados(s, id).join(', ') || 'nenhum'}. Quem domina uma região a defende com ajuda dos aliados dele. Ataque conjunto não é automático: o aliado precisa escolher apoiar_aliado no mesmo mês (combine antes por mensagem). Quem apoia divide custo e culpa. Você decide quanto ajudar: apoiar_aliado aceita "nivel":"total" (tropas) ou "limitado" (só logística, custa e expõe menos), e pode simplesmente não apoiar (o aliado se ressente um pouco). definir_compromisso, com "nivel" total, limitado ou nenhum, fixa quanto você defende o aliado. romper_alianca encerra só a aliança, mantendo comércio e outros acordos. Pese o que a aliança lhe dá contra o que custa; nenhuma é obrigatória. Seus compromissos atuais: ${M.aliados(s, id).map((o) => `${o} ${M.compromisso(s, id, o)}`).join(', ') || 'nenhum'}.\nAliados não se atacam e aliviam o peso das sanções. Alianças nascem de um acordo do tipo "defesa".`,
       `Sua chance de sucesso numa invasão sozinho, pelo seu poder, economia e distância (0% = impossível): ${Object.keys(D.REGIOES).map((k) => `${k} ${Math.round(M.chance(s, id, k) * 100)}%`).join(', ')}. Os cinco países não podem ser invadidos.`,
       `Invasão (abstrata): pode fracassar, custa dinheiro, defesa e aprovação todo mês, gera resistência que pode expulsar o ocupante e piora as relações com todos. SEM autorização do Conselho de Segurança da ONU: condenação, sanções internacionais por 3 anos (recessão e inflação, pior para quem exporta muito), ativos congelados, investigação no Tribunal Penal Internacional e grande perda de prestígio. ${D.VETO.join(', ')} têm veto. Antes de invadir, compare o ganho com o custo e com as alternativas (influência, acordos). Não invadir é uma escolha válida.`,
+      `Conselho de Segurança da ONU: pedir_autorizacao_onu(alvo: região) não custa nada e põe o pedido em pauta; no mês seguinte os outros quatro votam. Passa sem veto (${D.VETO.join(', ')}) e com mais votos a favor que contra; vale 12 meses. Negocie os votos antes: uma abstenção basta para não vetar, e apoio pode ser trocado por acordos ou concessões. Pedir também serve para testar os outros ou ganhar legitimidade. Se cogita intervir, considere pedir primeiro.`,
+      `Pedidos em votação agora: ${JSON.stringify(s.resolucoes.map((r) => ({ id: r.id, pedido_por: r.de, regiao: r.regiao })))}`,
       `Regras do jogo: os governos podem blefar, mentir, omitir e descumprir o que prometeram. Nenhuma mensagem é garantia; compare o que os outros dizem com o que fazem. Você também pode fazer isso quando servir aos seus interesses. Romper um acordo custa prestígio e confiança. Sua justificativa e memória são secretas. Decida como ESTE governo decidiria, não como o mais sensato dos cinco decidiria.`,
       `Seu quadro interno: aprovação ${um(p.aprovacao)}, estabilidade ${um(p.estabilidade)}.`,
       `Sua memória privada: ${JSON.stringify(mem)}`,
@@ -60,7 +62,7 @@ Responda só com JSON: {"mensagens":[{"para":"USA" ou "TODOS","texto":"..."}],"p
     return contexto(s, memorias, mensagens, id) + `\n\nDecida este mês. Os outros governos decidem ao mesmo tempo, sem ver sua escolha. Escolha de 0 a ${M.MAX_ACOES} ações deste catálogo fechado:\n${cat}\n
 Atualize sua estratégia e suas notas (o que você quer lembrar nos próximos meses).
 Se pensou em invadir, mesmo que tenha desistido, explique a conta em "analise_invasao"; senão deixe vazio.
-Responda só com JSON: {"justificativa":"1 frase","analise_invasao":"ganho, custo e decisão, ou vazio","acoes":[{"tipo":"investir_pesquisa"},{"tipo":"tarifa","alvo":"CHN"}],"aceitar":[],"memoria":{"curto":"...","medio":"...","longo":"...","notas":"até 500 caracteres"}}`;
+Responda só com JSON: {"justificativa":"1 frase","analise_invasao":"ganho, custo e decisão, ou vazio","acoes":[{"tipo":"investir_pesquisa"},{"tipo":"tarifa","alvo":"CHN"}],"votos":{"R1":"favor|contra|abstencao"},"aceitar":[],"memoria":{"curto":"...","medio":"...","longo":"...","notas":"até 500 caracteres"}}`;
   }
 
   function pedidoConsulta(s, memorias, mensagens, id, pergunta) {
@@ -82,6 +84,7 @@ Responda só com JSON: {"justificativa":"1 frase","analise_invasao":"ganho, cust
     return {
       justificativa: txt(r.justificativa, 300),
       analise: txt(r.analise_invasao, 400),
+      votos: Object.fromEntries(Object.entries(r.votos || {}).filter(([, v]) => ['favor', 'contra', 'abstencao'].includes(v)).slice(0, 10)),
       acoes: r.acoes.slice(0, 8).filter((a) => a && typeof a.tipo === 'string').map((a) => ({ tipo: a.tipo, ...(a.alvo && { alvo: String(a.alvo) }), ...(a.nivel && { nivel: String(a.nivel) }) })),
       aceitar: lista(r.aceitar).filter((x) => typeof x === 'string').slice(0, 5),
       memoria: { curto: txt(m.curto, 250) || anterior.curto, medio: txt(m.medio, 250) || anterior.medio, longo: txt(m.longo, 250) || anterior.longo, notas: txt(m.notas, 500) || anterior.notas }
@@ -127,7 +130,8 @@ Responda só com JSON: {"justificativa":"1 frase","analise_invasao":"ganho, cust
     for (const [k, o] of Object.entries(s.ocupacoes)) if (o.por === id && p.aprovacao < 30) acoes.unshift({ tipo: 'retirar_tropas', alvo: k });
     if (sorteio(s, id, 'guerra') < Math.max(0, D.PERFIS[id].risco - 6) * 0.002 && !Object.values(s.ocupacoes).some((o) => o.por === id)) {
       const alvo = Object.keys(D.BENEFICIOS).sort((a, b) => D.BENEFICIOS[a].resistencia - D.BENEFICIOS[b].resistencia)[Math.floor(sorteio(s, id, 'onde') * 3)];
-      acoes.unshift({ tipo: 'invadir', alvo });
+      const temAval = (s.autorizacoes[id + '>' + alvo] || 0) > s.turno;
+      acoes.unshift({ tipo: temAval || sorteio(s, id, 'onu') > 0.6 ? 'invadir' : 'pedir_autorizacao_onu', alvo });
     }
     for (const o of M.aliados(s, id)) if (Object.values(s.ocupacoes).some((x) => x.por === o) && sorteio(s, id, 'apoio' + o) < D.PERFIS[id].risco * 0.01) acoes.push({ tipo: 'apoiar_aliado', alvo: o, nivel: D.PERFIS[id].risco > 6 ? 'total' : 'limitado' });
     for (const o of M.aliados(s, id)) if (s.relacoes[M.par(id, o)] < 15 && sorteio(s, id, 'sai' + o) < 0.1) acoes.push({ tipo: 'romper_alianca', alvo: o });
@@ -137,7 +141,8 @@ Responda só com JSON: {"justificativa":"1 frase","analise_invasao":"ganho, cust
     }
     // sanciona quem invadiu sem autorização, se não for próximo
     for (const o of IDS) if (o !== id && s.condenacoes[o] > s.turno && !M.aliados(s, id).includes(o) && s.relacoes[M.par(id, o)] < 0 && !s.sancoes[id + '>' + o]) acoes.unshift({ tipo: 'sancao', alvo: o });
-    return { justificativa: 'Regra automática.', acoes: acoes.filter((a) => !M.validar(s, id, a)).slice(0, M.MAX_ACOES), aceitar: [], memoria: null };
+    const votos = Object.fromEntries(s.resolucoes.filter((r) => r.de !== id).map((r) => { const rel = s.relacoes[M.par(id, r.de)]; return [r.id, rel > 30 ? 'favor' : rel < 0 ? 'contra' : 'abstencao']; }));
+    return { votos, justificativa: 'Regra automática.', acoes: acoes.filter((a) => !M.validar(s, id, a)).slice(0, M.MAX_ACOES), aceitar: [], memoria: null };
   }
 
   // Semelhança entre as decisões: parte das ações em comum (índice de Jaccard), por par de países.
