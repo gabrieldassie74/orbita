@@ -75,3 +75,15 @@ test('romper acordo desfaz o acordo e custa prestígio e confiança', () => {
   assert.equal(r.paises.BRA.rupturas, 1);
   assert.ok(r.relacoes['BRA-DEU'] < s.relacoes['BRA-DEU'] - 15);
 });
+
+test('influência: ganho de um sai dos outros, domínio dá vitória e partida antiga é migrada', () => {
+  let s = M.novoEstado(3);
+  for (let i = 0; i < 12; i++) s = M.resolverMes(s, { acoes: { CHN: [{ tipo: 'buscar_influencia', alvo: 'africa' }] } }).estado;
+  assert.equal(M.dono(s.influencia, 'africa'), 'CHN');
+  for (const r of Object.values(s.influencia)) assert.ok(D.IDS.reduce((t, id) => t + r[id], 0) <= 100.001);
+  for (const k of ['amlatina', 'europa', 'asialeste', 'oceania', 'amnorte']) Object.assign(s.influencia[k], { BRA: 0, USA: 10, CHN: 70, RUS: 0, DEU: 0 });
+  assert.deepEqual(M.resolverMes(s, {}).estado.vencedores, ['CHN']);
+  assert.equal(M.resolverMes(s, { acoes: { BRA: [{ tipo: 'buscar_influencia', alvo: 'lua' }] } }).recusas.length, 1);
+  const antigo = M.novoEstado(3); delete antigo.influencia; delete antigo.vencedores;
+  assert.ok(M.migrar(antigo).influencia.europa);
+});

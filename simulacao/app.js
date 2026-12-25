@@ -11,12 +11,13 @@
 
   let jogo = J.novaPartida(2027), aba = 'mundo', ocupado = false, sinal = null, sample = null, banco = null;
   let cfg = { modo: 'auto', rodadas: 1, tier: 'default', teto: 300 };
+  let camada = 'influencia', ampliado = false, regiao = null;
   let consulta = { pais: 'BRA', pergunta: '', resposta: '' }, teste = '';
 
   // ---------- salvar ----------
   const pacote = () => ({ jogo, cfg, quando: Date.now() });
   const valido = (p) => p && p.jogo && p.jogo.estado && p.jogo.estado.versao === 1;
-  function carregar(p) { jogo = p.jogo; cfg = { ...cfg, ...p.cfg }; }
+  function carregar(p) { jogo = p.jogo; M.migrar(jogo.estado); cfg = { ...cfg, ...p.cfg }; }
   let local = null;
   try { local = JSON.parse(localStorage.getItem(CHAVE)); if (valido(local)) carregar(local); } catch (e) {}
 
@@ -41,6 +42,25 @@
   }
 
   // ---------- telas ----------
+  const lider = (r) => IDS.reduce((a, b) => (r[b] > r[a] ? b : a));
+  function territorio() {
+    const s = jogo.estado, inf = camada === 'influencia';
+    const areas = Object.keys(Mapa).map((k) => {
+      if (IDS.includes(k)) return `<path d="${Mapa[k]}" data-regiao="${k}" style="fill:var(--${k})"/>`;
+      const l = lider(s.influencia[k]), v = s.influencia[k][l];
+      return `<path d="${Mapa[k]}" data-regiao="${k}" style="fill:${inf ? `var(--${l})` : 'var(--linha)'};fill-opacity:${inf ? (v >= D.DOMINIO ? 0.65 : 0.12 + v / 200) : 1}"/>`;
+    }).join('');
+    let detalhe = 'Toque numa área do mapa ou num nome abaixo.';
+    if (regiao && IDS.includes(regiao)) detalhe = `<b>${nome(regiao)}</b>: território próprio. Domina ${M.dominadas(s, regiao).length} de ${D.VITORIA} regiões necessárias.`;
+    else if (regiao) detalhe = `<b>${D.REGIOES[regiao][0]}</b>: ${[...IDS].sort((a, b) => s.influencia[regiao][b] - s.influencia[regiao][a]).map((id) => `${tag(id)} ${Math.round(s.influencia[regiao][id])}%`).join(' · ')}`;
+    return `<h2>Mapa do mundo</h2><div class="folha">
+      <div class="botoes topo"><button data-camada="territorio" aria-pressed="${!inf}">Território atual</button><button data-camada="influencia" aria-pressed="${inf}">Influência</button><button data-acao="ampliar">${ampliado ? 'Reduzir' : 'Ampliar'}</button></div>
+      <div class="rolar" id="rolagem"><svg class="mundo" style="width:${ampliado ? 260 : 100}%" viewBox="0 0 720 284" role="img" aria-label="Mapa-múndi com os territórios dos cinco países">${areas}</svg></div>
+      <p>${detalhe}</p>
+      <ul>${Object.entries(D.REGIOES).map(([k, [t]]) => { const l = lider(s.influencia[k]), v = s.influencia[k][l]; return `<li><button class="reg" data-regiao="${k}"><span>${t}</span><span>${tag(l)} ${Math.round(v)}% ${v >= D.DOMINIO ? 'domina' : 'lidera'}</span></button></li>`; }).join('')}</ul>
+      <p>${IDS.map((id) => `${tag(id)} ${M.dominadas(s, id).length}/${D.VITORIA}`).join(' · ')}</p>
+      <p class="suave">Domina uma região quem chega a ${D.DOMINIO}% de influência; domina o mundo quem domina ${D.VITORIA}. As cores cheias são o território atual de cada país. Fronteiras de fato da base Natural Earth, o que não significa reconhecimento (ela mostra a Crimeia com a Rússia). As parcelas iniciais são hipótese do modelo.</p></div>`;
+  }
   function mapa() {
     const pos = { USA: [62, 70], BRA: [130, 190], DEU: [190, 55], RUS: [268, 40], CHN: [300, 125] }, s = jogo.estado, h = M.hegemonia(s);
     const linhas = Object.entries(s.relacoes).map(([k, v]) => {
@@ -62,7 +82,8 @@
   }
   function telaMundo() {
     const h = M.hegemonia(jogo.estado), ordem = [...IDS].sort((a, b) => h[b].total - h[a].total), s = jogo.estado;
-    return `${jogo.curso ? '<p class="folha aviso">Este mês ficou pela metade. Toque em “Continuar o mês”; o que já foi respondido não é pedido de novo.</p>' : ''}${mapa()}
+    return `${jogo.curso ? '<p class="folha aviso">Este mês ficou pela metade. Toque em “Continuar o mês”; o que já foi respondido não é pedido de novo.</p>' : ''}${s.vencedores.length ? `<p class="folha"><b>Domínio mundial:</b> ${s.vencedores.map(nome).join(', ')}.</p>` : ''}${territorio()}
+    <h2>Relações</h2>${mapa()}
     <h2>Hegemonia</h2><div class="folha">${ordem.map((id) => `<div class="linha"><span>${tag(id)} ${nome(id)}</span><b class="num">${n1(h[id].total)}</b></div><div class="barra" style="--c:var(--${id})"><i style="width:${Math.min(100, h[id].total * 2)}%"></i></div>`).join('')}
     ${grafico()}<p class="suave">Índice de 0 a 100 dividido entre os cinco. Pesos: ${Object.entries(M.PESOS).map(([k, v]) => `${({ industria: 'indústria', prestigio: 'prestígio' })[k] || k} ${v * 100}%`).join(', ')}.</p></div>
     <h2>Crises em curso</h2><div class="folha">${s.crises.length ? `<ul>${s.crises.map((c) => `<li>${esc(c.nome)}, ${c.pais ? nome(c.pais) : 'mundial'} <span class="suave">(mais ${c.meses} meses)</span></li>`).join('')}</ul>` : 'Nenhuma agora.'}</div>`;
@@ -163,18 +184,22 @@
       const r = A.semelhanca(dec);
       teste = `<p><b>${r.parecidos ? 'Atenção: há decisões parecidas.' : 'Os cinco decidiram de formas diferentes.'}</b> Em média, ${Math.round(r.media * 100)}% das ações em comum entre dois países.</p>
       ${r.iguais.length ? `<p>Pares muito parecidos: ${r.iguais.map((p) => `${nome(p.a)} e ${nome(p.b)} (${Math.round(p.v * 100)}%)`).join(', ')}.</p>` : ''}
-      <ul>${IDS.map((id) => `<li>${tag(id)} ${esc(dec[id].map((a) => (M.ACOES[a.tipo]?.nome || a.tipo) + (a.alvo ? ' → ' + a.alvo : '')).join(', ') || 'nada')}<br><span class="suave">${esc(just[id])}</span></li>`).join('')}</ul>
+      <ul>${IDS.map((id) => `<li>${tag(id)} ${esc(dec[id].map((a) => (M.ACOES[a.tipo]?.nome || a.tipo) + (a.alvo ? ' → ' + (D.REGIOES[a.alvo]?.[0] || a.alvo) : '')).join(', ') || 'nada')}<br><span class="suave">${esc(just[id])}</span></li>`).join('')}</ul>
       <p class="suave">Mesma situação inicial, sem memória. Uma rodada só; repita para ver a variação.</p>`;
     }
     await salvar(); desenhar();
   }
 
   document.addEventListener('click', async (ev) => {
+    const area = ev.target.closest('[data-regiao]');
+    if (area) { const x = $('rolagem')?.scrollLeft; regiao = area.dataset.regiao; desenhar(); if ($('rolagem')) $('rolagem').scrollLeft = x; return; }
     const b = ev.target.closest('button'); if (!b) return;
     if (b.dataset.aba) { aba = b.dataset.aba; desenhar(); scrollTo(0, 0); return; }
     if (b.id === 'avancar') return avancar(1);
     if (b.id === 'parar') return sinal?.abort();
     const a = b.dataset.acao;
+    if (b.dataset.camada) { camada = b.dataset.camada; desenhar(); return; }
+    if (a === 'ampliar') { ampliado = !ampliado; desenhar(); return; }
     if (a === 'ano') return avancar(12);
     if (a === 't-vazamento') { const f = A.testeVazamento(jogo.estado); teste = f.length ? `<p>Falhou: ${esc(f.slice(0, 5).join('; '))}</p>` : '<p>Passou: nenhum país recebe memória, linhas vermelhas ou mensagem privada de outro.</p>'; desenhar(); }
     if (a === 't-refazer') { const igual = JSON.stringify(J.refazer(jogo)) === JSON.stringify(jogo.estado); teste = `<p>${igual ? `Passou: refazer a partida (meses: ${jogo.log.length}) deu exatamente o mesmo mundo.` : 'Falhou: a partida refeita ficou diferente.'}</p>`; desenhar(); }

@@ -42,10 +42,24 @@
     suspender_sancao: { nome: 'Suspender sanção', custo: 0, alvo: true },
     pressao_diplomatica: { nome: 'Pressão diplomática', custo: 0, alvo: true },
     exercicio_militar: { nome: 'Exercício militar', custo: 0.05, alvo: true },
-    romper_acordo: { nome: 'Romper acordos', custo: 0, alvo: true }
+    romper_acordo: { nome: 'Romper acordos', custo: 0, alvo: true },
+    buscar_influencia: { nome: 'Buscar influência numa região', custo: 0.1, regiao: true }
   };
   const TIPOS_ACORDO = { comercio: 'Comércio', tecnologia: 'Tecnologia', energia: 'Energia', defesa: 'Defesa', clima: 'Clima' };
   const MAX_ACOES = 3, DURACAO_ACORDO = 60, VALIDADE_PROPOSTA = 2;
+
+  const inicial = () => Object.fromEntries(Object.entries(D.REGIOES).map(([k, r]) => [k, { ...r[1] }]));
+  const dono = (inf, k) => IDS.find((id) => inf[k][id] >= D.DOMINIO) || null;
+  const dominadas = (s, id) => Object.keys(D.REGIOES).filter((k) => dono(s.influencia, k) === id);
+  // Partidas salvas antes do mapa ganham a influência inicial.
+  function migrar(s) { s.influencia ||= inicial(); s.vencedores ||= []; return s; }
+
+  function disputar(s, id, k) {
+    const r = s.influencia[k], p = s.paises[id];
+    r[id] = Math.min(95, r[id] + 2 + p.prestigio / 25);
+    const soma = IDS.reduce((t, o) => t + r[o], 0);
+    if (soma > 100) for (const o of IDS) if (o !== id) r[o] *= (100 - r[id]) / (soma - r[id]); // ganho de um sai dos outros
+  }
 
   function aleatorio(s) { // mulberry32 com o estado guardado na partida
     s.rng = (s.rng + 0x6D2B79F5) | 0;
@@ -60,7 +74,7 @@
 
   function novoEstado(semente) {
     const s = { versao: 1, semente, rng: semente | 0, turno: 0, paises: {}, relacoes: copia(D.RELACOES), tarifas: {}, sancoes: {},
-      acordos: [], propostas: [], pendentes: [], crises: [], eventos: [], historico: [], seq: 1 };
+      acordos: [], influencia: inicial(), vencedores: [], propostas: [], pendentes: [], crises: [], eventos: [], historico: [], seq: 1 };
     for (const id of IDS) {
       const p = D.PERFIS[id], v = (k) => D.IND[k][1][id][0];
       s.paises[id] = {
@@ -94,6 +108,7 @@
   function validar(s, id, acao) {
     const def = ACOES[acao && acao.tipo];
     if (!def) return 'ação fora do catálogo';
+    if (def.regiao && !Object.hasOwn(D.REGIOES, acao.alvo)) return 'região inválida';
     if (def.alvo && (!IDS.includes(acao.alvo) || acao.alvo === id)) return 'alvo inválido';
     const p = s.paises[id];
     if (def.custo > 0 && p.divida / p.pib * 100 >= COEF.dividaTeto) return 'sem espaço no orçamento (dívida no teto)';
@@ -115,7 +130,8 @@
       if (def.atraso) s.pendentes.push({ em: s.turno + def.atraso, pais: id, efeito: def.efeito, nome: def.nome });
       else aplicarEfeito(p, def.efeito);
     }
-    const outro = a ? D.PERFIS[a].nome : '';
+    const outro = a ? (def.regiao ? D.REGIOES[a][0] : D.PERFIS[a].nome) : '';
+    if (def.regiao) disputar(s, id, a);
     if (acao.tipo === 'tarifa') { s.tarifas[id + '>' + a] = (s.tarifas[id + '>' + a] || 0) + 1; mudaRelacao(s, id, a, -7); }
     if (acao.tipo === 'reduzir_tarifa') { s.tarifas[id + '>' + a]--; mudaRelacao(s, id, a, 4); }
     if (acao.tipo === 'sancao') { s.sancoes[id + '>' + a] = true; mudaRelacao(s, id, a, -18); }
@@ -224,7 +240,7 @@
 
   // entradas = { propostas:[], aceites:[{pais,id}], acoes:{ID:[{tipo,alvo}]} }. Devolve estado novo e recusas.
   function resolverMes(anterior, entradas) {
-    const s = copia(anterior), recusas = [];
+    const s = migrar(copia(anterior)), recusas = [];
     proporAcordos(s, entradas.propostas);
     for (const a of entradas.aceites || []) if (!aceitar(s, a.pais, a.id)) recusas.push({ pais: a.pais, motivo: `proposta ${a.id} não existe ou não é sua` });
 
@@ -292,6 +308,13 @@
     }
     for (const k of Object.keys(s.relacoes)) s.relacoes[k] += ((D.RELACOES[k] - s.relacoes[k]) * 0.01);
 
+    // sem esforço, a influência volta devagar ao ponto de partida
+    for (const [k, r] of Object.entries(s.influencia)) for (const o of IDS) r[o] += (D.REGIOES[k][1][o] - r[o]) * 0.005;
+    for (const id of IDS) if (dominadas(s, id).length >= D.VITORIA && !s.vencedores.includes(id)) {
+      s.vencedores.push(id);
+      registrar(s, 'vitoria', `${D.PERFIS[id].nome} passa a dominar o mundo: ${D.VITORIA} ou mais regiões.`, id);
+    }
+
     s.turno++;
     s.acordos = s.acordos.filter((a) => {
       if (a.ate > s.turno) return true;
@@ -306,5 +329,5 @@
     return { estado: s, recusas };
   }
 
-  G.Motor = { COEF, PESOS, ACOES, TIPOS_ACORDO, MAX_ACOES, NOMES, novoEstado, resolverMes, proporAcordos, hegemonia, fluxo, validar, data, par };
+  G.Motor = { COEF, PESOS, ACOES, TIPOS_ACORDO, MAX_ACOES, NOMES, novoEstado, resolverMes, proporAcordos, hegemonia, migrar, dono, dominadas, fluxo, validar, data, par };
 })(globalThis);

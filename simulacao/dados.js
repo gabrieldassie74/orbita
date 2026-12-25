@@ -59,5 +59,17 @@
     { pais: 'RUS', ano: 2030, mes: 3, cada: 72, nome: 'Eleição presidencial' },
     { pais: 'BRA', ano: 2030, mes: 10, cada: 48, nome: 'Eleição presidencial' }
   ];
-  G.Dados = { IDS, FONTES, IND, COMERCIO, PERFIS, RELACOES, MARCOS };
+  // Regiões disputadas. Parcela de influência inicial (%) é hipótese do modelo; o que sobra não está com ninguém.
+  const REGIOES = {
+    amlatina: ['América Latina', { BRA: 18, USA: 34, CHN: 22, RUS: 3, DEU: 6 }],
+    amnorte: ['Canadá e Groenlândia', { BRA: 1, USA: 55, CHN: 6, RUS: 2, DEU: 9 }],
+    europa: ['Europa', { BRA: 1, USA: 38, CHN: 8, RUS: 8, DEU: 28 }],
+    africa: ['África Subsaariana', { BRA: 5, USA: 20, CHN: 32, RUS: 12, DEU: 8 }],
+    orientemedio: ['Oriente Médio e Norte da África', { BRA: 2, USA: 36, CHN: 20, RUS: 17, DEU: 7 }],
+    asiacentral: ['Ásia Central e do Sul', { BRA: 1, USA: 22, CHN: 27, RUS: 26, DEU: 4 }],
+    asialeste: ['Leste e Sudeste Asiático', { BRA: 1, USA: 35, CHN: 37, RUS: 3, DEU: 5 }],
+    oceania: ['Oceania', { BRA: 1, USA: 52, CHN: 22, RUS: 1, DEU: 5 }]
+  };
+  const DOMINIO = 50, VITORIA = 5;
+  G.Dados = { REGIOES, DOMINIO, VITORIA, IDS, FONTES, IND, COMERCIO, PERFIS, RELACOES, MARCOS };
 })(globalThis);

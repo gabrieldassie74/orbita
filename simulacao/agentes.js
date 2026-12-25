@@ -11,6 +11,7 @@
     return {
       data: `${d.mes}/${d.ano}`,
       paises: Object.fromEntries(IDS.map((id) => { const p = s.paises[id]; return [id, { pib_bi: Math.round(p.pib), cresc: um(p.cresc), inflacao: um(p.inflacao), desemprego: um(p.desemprego), divida_pib: Math.round(p.divida / p.pib * 100), energia_importada: Math.round(p.energiaImp), tecnologia: um(p.tec), defesa: um(p.defesa), hegemonia: um(h[id].total), acordos_rompidos: p.rupturas }]; })),
+      influencia_por_regiao: Object.fromEntries(Object.entries(s.influencia).map(([k, r]) => [k, Object.fromEntries(IDS.map((id) => [id, Math.round(r[id])]))])),
       relacoes: Object.fromEntries(Object.entries(s.relacoes).map(([k, v]) => [k, Math.round(v)])),
       tarifas: s.tarifas, sancoes: Object.keys(s.sancoes),
       acordos: s.acordos.map((a) => `${a.tipo}: ${a.de}-${a.para}`),
@@ -27,6 +28,7 @@
       `Prioridades, em ordem: ${perfil.prioridades.map((x, i) => `${i + 1}. ${x}`).join('; ')}.`,
       `Tolerância a risco: ${perfil.risco}/10, ${perfil.riscoTexto}.`,
       `Linhas vermelhas (secretas; só atravesse em situação extrema): ${perfil.linhas.join('; ')}.`,
+      `Objetivo final: dominar o mundo, isto é, ter ${D.DOMINIO}% ou mais de influência em ${D.VITORIA} das ${Object.keys(D.REGIOES).length} regiões, antes dos outros e sem perder o próprio governo.`,
       `Regras do jogo: os governos podem blefar, mentir, omitir e descumprir o que prometeram. Nenhuma mensagem é garantia; compare o que os outros dizem com o que fazem. Você também pode fazer isso quando servir aos seus interesses. Romper um acordo custa prestígio e confiança. Sua justificativa e memória são secretas. Decida como ESTE governo decidiria, não como o mais sensato dos cinco decidiria.`,
       `Seu quadro interno: aprovação ${um(p.aprovacao)}, estabilidade ${um(p.estabilidade)}.`,
       `Sua memória privada: ${JSON.stringify(mem)}`,
@@ -42,7 +44,7 @@ Responda só com JSON: {"mensagens":[{"para":"USA" ou "TODOS","texto":"..."}],"p
   }
 
   function pedidoDecisao(s, memorias, mensagens, id) {
-    const cat = Object.entries(M.ACOES).map(([k, a]) => `${k}${a.alvo ? '(alvo)' : ''}: ${a.nome}, custo ${a.custo}% PIB/ano${a.atraso ? ', efeito em ' + a.atraso + ' meses' : ''}`).join('\n');
+    const cat = Object.entries(M.ACOES).map(([k, a]) => `${k}${a.alvo ? '(alvo)' : a.regiao ? `(alvo: ${Object.keys(D.REGIOES).join('|')})` : ''}: ${a.nome}, custo ${a.custo}% PIB/ano${a.atraso ? ', efeito em ' + a.atraso + ' meses' : ''}`).join('\n');
     return contexto(s, memorias, mensagens, id) + `\n\nDecida este mês. Os outros governos decidem ao mesmo tempo, sem ver sua escolha. Escolha de 0 a ${M.MAX_ACOES} ações deste catálogo fechado:\n${cat}\n
 Atualize sua estratégia e suas notas (o que você quer lembrar nos próximos meses).
 Responda só com JSON: {"justificativa":"1 frase","acoes":[{"tipo":"investir_pesquisa"},{"tipo":"tarifa","alvo":"CHN"}],"aceitar":[],"memoria":{"curto":"...","medio":"...","longo":"...","notas":"até 500 caracteres"}}`;
@@ -103,6 +105,10 @@ Responda só com JSON: {"justificativa":"1 frase","acoes":[{"tipo":"investir_pes
       if (rel > -30 && s.sancoes[id + '>' + o] && x < 0.1) acoes.push({ tipo: 'suspender_sancao', alvo: o });
       if (rel < 10 && sorteio(s, id, 'rompe' + o) < D.PERFIS[id].risco * 0.004) acoes.push({ tipo: 'romper_acordo', alvo: o });
       if (rel > 0 && s.tarifas[id + '>' + o] > 0 && x < 0.1) acoes.push({ tipo: 'reduzir_tarifa', alvo: o });
+    }
+    if (sorteio(s, id, 'inf') < 0.1 + D.PERFIS[id].risco * 0.03) { // disputa as regiões onde já é mais forte
+      const alvos = Object.keys(D.REGIOES).sort((a, b) => s.influencia[b][id] - s.influencia[a][id]).slice(0, 5);
+      acoes.unshift({ tipo: 'buscar_influencia', alvo: alvos[Math.floor(sorteio(s, id, 'reg') * alvos.length)] });
     }
     return { justificativa: 'Regra automática.', acoes: acoes.filter((a) => !M.validar(s, id, a)).slice(0, M.MAX_ACOES), aceitar: [], memoria: null };
   }

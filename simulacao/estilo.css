@@ -42,3 +42,8 @@ details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;f
 table{border-collapse:collapse;font-size:13px;width:100%}td,th{text-align:left;padding:4px 8px 4px 0;border-bottom:1px solid var(--linha);vertical-align:top}
 .rolar{overflow-x:auto}
 .botoes{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.mundo{max-width:none}
+.mundo path{stroke:var(--folha);stroke-width:.6;cursor:pointer}
+.topo{margin:0 0 8px}
+[aria-pressed="true"]{background:var(--realce);color:var(--sobre)}
+button.reg{display:flex;justify-content:space-between;gap:8px;width:100%;border:0;padding:0;text-align:left;font-weight:500}
