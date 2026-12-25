@@ -10,7 +10,10 @@
     const d = M.data(s.turno), h = M.hegemonia(s);
     return {
       data: `${d.mes}/${d.ano}`,
-      paises: Object.fromEntries(IDS.map((id) => { const p = s.paises[id]; return [id, { pib_bi: Math.round(p.pib), cresc: um(p.cresc), inflacao: um(p.inflacao), desemprego: um(p.desemprego), divida_pib: Math.round(p.divida / p.pib * 100), energia_importada: Math.round(p.energiaImp), tecnologia: um(p.tec), defesa: um(p.defesa), hegemonia: um(h[id].total), acordos_rompidos: p.rupturas, arsenal_nuclear: !!p.nuclear, nivel_espacial: p.espaco, poder_de_ameaca: Math.round(M.poder(s, id)) }]; })),
+      paises: Object.fromEntries(IDS.map((id) => { const p = s.paises[id]; return [id, { pib_bi: Math.round(p.pib), cresc: um(p.cresc), inflacao: um(p.inflacao), desemprego: um(p.desemprego), divida_pib: Math.round(p.divida / p.pib * 100), energia_importada: Math.round(p.energiaImp), tecnologia: um(p.tec), defesa: um(p.defesa), hegemonia: um(h[id].total), acordos_rompidos: p.rupturas, arsenal_nuclear: !!p.nuclear, nivel_espacial: p.espaco, poder_de_ameaca: Math.round(M.poder(s, id)), populacao_mi: Math.round(p.pop), moeda: Math.round(p.eco.cambio), pobreza: um(p.soc.pobreza), governo: p.pol.partidos[p.pol.governo].linha }]; })),
+      guerras: s.guerras.map((g) => `${g.a} atacou ${g.b} há ${s.turno - g.t} meses; placar ${Math.round(g.placar)} (positivo favorece ${g.a})`),
+      embargos: Object.keys(s.embargos), relacoes_rompidas: Object.keys(s.rompidas),
+      imprensa: s.noticias.filter((n) => n.t >= s.turno - 1 && n.tipo !== 'nao_verificado').slice(-5).map((n) => `${n.veiculo}: ${n.titulo}`),
       influencia_por_regiao: Object.fromEntries(Object.entries(s.influencia).map(([k, r]) => [k, Object.fromEntries(IDS.map((id) => [id, Math.round(r[id])]))])),
       ocupacoes: Object.entries(s.ocupacoes).map(([k, o]) => `${k}: ocupada por ${o.por}${o.legal ? ' (autorizada)' : ' (sem autorização)'}`),
       sob_sancao_internacional: IDS.filter((id) => s.condenacoes[id] > s.turno),
@@ -22,7 +25,7 @@
     };
   }
 
-  const HOSTIS = ['sabotar', 'espionar', 'ameacar', 'oferecer_protecao', 'tarifa', 'sancao', 'pressao_diplomatica', 'exercicio_militar', 'romper_acordo'];
+  const HOSTIS = ['atacar', 'embargo', 'romper_relacoes', 'sabotar', 'espionar', 'ameacar', 'oferecer_protecao', 'tarifa', 'sancao', 'pressao_diplomatica', 'exercicio_militar', 'romper_acordo'];
   // O que os outros fizeram diretamente com este país nos últimos 3 meses.
   const feitoContra = (s, id) => s.eventos.filter((e) => e.alvo === id && e.t >= s.turno - 3);
 
@@ -38,6 +41,21 @@
     return r;
   }
 
+  // Situação interna e externa calculada pelo motor, só com o que este governo pode saber.
+  function interno(s, id) {
+    const p = s.paises[id], pol = p.pol, so = p.soc, e = p.eco;
+    const pesa = (o) => Object.entries(o).filter(([, v]) => Math.abs(v) >= 0.2).map(([k, v]) => `${k} ${um(v)}`).join(', ') || 'nada relevante';
+    return [
+      `Política interna: ${D.PERFIS[id].regime === 'eleicoes' ? 'democracia' : 'poder concentrado'}; governo de linha ${G.Politica.orientacao(s, id)}; base no Legislativo ${Math.round(G.Politica.apoio(s, id))}%. O Legislativo pode barrar impostos, gastos, reformas, ataques e invasões. Grupos (0 a 100): ${Object.entries(pol.grupos).map(([k, v]) => `${k} ${Math.round(v)}`).join(', ')}. Regiões internas: ${pol.regionais.map((r) => `${r.nome} ${Math.round(r.satisf)}`).join(', ')}.`,
+      `Economia: juros ${um(e.taxa)}%, moeda ${Math.round(e.cambio)} (100 = início), reservas US$ ${Math.round(e.reservas)} bi, saldo comercial US$ ${Math.round(e.saldo)} bi, investimento ${um(e.invest)}% do PIB. O que pesa no crescimento: ${pesa(p.causas.cresc)}. O que pesa na inflação: ${pesa(p.causas.inf)}.`,
+      `Sociedade: pobreza ${um(so.pobreza)}%, desigualdade ${um(so.gini)}, idosos ${um(so.idosos)}%, qualificação ${Math.round(so.qualif)}, saúde ${Math.round(so.saude)}.`,
+      `Crises no seu país ou no mundo: ${s.crises.filter((c) => !c.pais || c.pais === id).map((c) => `${c.nome} (causa: ${c.causa || 'ver acontecimentos'}; mais ${c.meses} meses)`).join('; ') || 'nenhuma'}. plano_emergencia encurta as do seu país.`,
+      `Interesses em cada relação: ${IDS.filter((o) => o !== id).map((o) => `${o} ${JSON.stringify(G.Politica.interesses(s, id, o))}`).join(' | ')}.`,
+      `Guerra: atacar (país) abre guerra direta, abstrata. Custa vidas, dinheiro, produção e comércio dos dois, traz condenação e sanções, e guerra longa derruba a aprovação de quem atacou. Quem vence recebe reparações e influência; potência com arsenal nuclear não é levada à capitulação e armas nucleares nunca são usadas. propor_paz (país) encerra se os dois propuserem em até 3 meses. Aliado entra com apoiar_aliado. embargo (país) corta o fornecimento dos seus produtos a ele. Chance de levar vantagem atacando hoje: ${IDS.filter((o) => o !== id).map((o) => `${o} ${Math.round(G.Politica.chanceAtaque(s, id, o) * 100)}%`).join(', ')}.`,
+      G.Politica.inimigos(s, id).length ? `VOCÊ ESTÁ EM GUERRA com ${G.Politica.inimigos(s, id).join(', ')}.` : ''
+    ];
+  }
+
   function contexto(s, memorias, mensagens, id) {
     const p = s.paises[id], perfil = D.PERFIS[id], mem = memorias[id];
     return [
@@ -49,9 +67,10 @@
       `Objetivo final: dominar o mundo, isto é, ter ${D.DOMINIO}% ou mais de influência em ${D.VITORIA} das ${Object.keys(D.REGIOES).length} regiões, antes dos outros e sem perder o próprio governo.`,
       `Regiões (benefício para quem domina; resistência a invasão de 0 a 100): ${Object.entries(D.BENEFICIOS).map(([k, b]) => `${k}: ${b.texto}; resistência ${b.resistencia}`).join(' | ')}.`,
       `Seus aliados de defesa: ${M.aliados(s, id).join(', ') || 'nenhum'}. Quem domina uma região a defende com ajuda dos aliados dele. Ataque conjunto não é automático: o aliado precisa escolher apoiar_aliado no mesmo mês (combine antes por mensagem). Quem apoia divide custo e culpa. Você decide quanto ajudar: apoiar_aliado aceita "nivel":"total" (tropas) ou "limitado" (só logística, custa e expõe menos), e pode simplesmente não apoiar (o aliado se ressente um pouco). definir_compromisso, com "nivel" total, limitado ou nenhum, fixa quanto você defende o aliado. romper_alianca encerra só a aliança, mantendo comércio e outros acordos. Pese o que a aliança lhe dá contra o que custa; nenhuma é obrigatória. Seus compromissos atuais: ${M.aliados(s, id).map((o) => `${o} ${M.compromisso(s, id, o)}`).join(', ') || 'nenhum'}.\nAliados não se atacam e aliviam o peso das sanções. Alianças nascem de um acordo do tipo "defesa".`,
-      `Sua chance de sucesso numa invasão sozinho, pelo seu poder, economia e distância (0% = impossível): ${Object.keys(D.REGIOES).map((k) => `${k} ${Math.round(M.chance(s, id, k) * 100)}%`).join(', ')}. Os cinco países não podem ser invadidos.`,
+      `Sua chance de sucesso numa invasão sozinho, pelo seu poder, economia e distância (0% = impossível): ${Object.keys(D.REGIOES).map((k) => `${k} ${Math.round(M.chance(s, id, k) * 100)}%`).join(', ')}. Invasão vale só para regiões; contra um dos cinco países existe a guerra (atacar).`,
       `Invasão (abstrata): pode fracassar, custa dinheiro, defesa e aprovação todo mês, gera resistência que pode expulsar o ocupante e piora as relações com todos. SEM autorização do Conselho de Segurança da ONU: condenação, sanções internacionais por 3 anos (recessão e inflação, pior para quem exporta muito), ativos congelados, investigação no Tribunal Penal Internacional e grande perda de prestígio. ${D.VETO.join(', ')} têm veto. Antes de invadir, compare o ganho com o custo e com as alternativas (influência, acordos). Não invadir é uma escolha válida.`,
       `Conselho de Segurança da ONU: pedir_autorizacao_onu(alvo: região) não custa nada e põe o pedido em pauta; no mês seguinte os outros quatro votam. São 15 cadeiras: você, os outros quatro governos e 10 de outras regiões, que apoiam mais quem tem influência nelas. Passa com ${D.MAIORIA_ONU} votos a favor e sem veto (${D.VETO.join(', ')}); vale 12 meses. Hoje você esperaria cerca de ${Math.round(M.votosEsperados(s, id))} dos 10 votos regionais. Negocie os votos antes: uma abstenção basta para não vetar, e apoio pode ser trocado por acordos ou concessões. Pedir também serve para testar os outros ou ganhar legitimidade. Se cogita intervir, considere pedir primeiro.`,
+      ...interno(s, id),
       ...segredos(s, memorias, id),
       `Pedidos em votação agora: ${JSON.stringify(s.resolucoes.map((r) => ({ id: r.id, pedido_por: r.de, regiao: r.regiao })))}`,
       `Espaço (seu nível: ${p.espaco} de ${D.ESPACO_MAXIMO}): programa_espacial sobe um nível em 2 anos, com tecnologia e prestígio. servicos_espaciais (região) troca satélites e cooperação por influência, mais forte quanto maior o nível. Nível alto também pesa nas ameaças e ajuda a descobrir mentiras e blefes dos outros.`,
@@ -114,7 +133,7 @@ Responda só com JSON: {"justificativa":"1 frase","analise_invasao":"ganho, cust
   function automaticoNegociacao(s, id) {
     const outros = IDS.filter((o) => o !== id), r = { mensagens: [], propostas: [], aceitar: [] };
     const corte = 25 - D.PERFIS[id].risco * 4; // quem tolera mais risco confia com menos
-    for (const p of s.propostas.filter((q) => q.para === id)) if (s.relacoes[M.par(id, p.de)] > corte + (p.tipo === 'defesa' ? 30 : 0) + s.paises[p.de].rupturas * 8) r.aceitar.push(p.id);
+    for (const p of s.propostas.filter((q) => q.para === id)) if (G.Politica.confianca(s, id, p.de) > 30 && s.relacoes[M.par(id, p.de)] > corte + (p.tipo === 'defesa' ? 30 : 0) + s.paises[p.de].rupturas * 8) r.aceitar.push(p.id);
     if (sorteio(s, id, 'prop') < 0.12) {
       const bons = outros.filter((o) => s.relacoes[M.par(id, o)] > 0);
       if (bons.length) {
@@ -136,7 +155,7 @@ Responda só com JSON: {"justificativa":"1 frase","analise_invasao":"ganho, cust
       if (o === id) continue;
       const rel = s.relacoes[M.par(id, o)], x = sorteio(s, id, o);
       if (rel < -40 && x < 0.015) acoes.push({ tipo: s.sancoes[id + '>' + o] ? 'pressao_diplomatica' : 'tarifa', alvo: o });
-      if (rel > -30 && s.sancoes[id + '>' + o] && x < 0.1) acoes.push({ tipo: 'suspender_sancao', alvo: o });
+      if (s.sancoes[id + '>' + o] && x < (rel > -30 ? 0.1 : 0.012)) acoes.push({ tipo: 'suspender_sancao', alvo: o });
       if (rel < 10 && sorteio(s, id, 'rompe' + o) < D.PERFIS[id].risco * 0.004) acoes.push({ tipo: 'romper_acordo', alvo: o });
       if (rel > 0 && s.tarifas[id + '>' + o] > 0 && x < 0.1) acoes.push({ tipo: 'reduzir_tarifa', alvo: o });
     }
@@ -171,6 +190,27 @@ Responda só com JSON: {"justificativa":"1 frase","analise_invasao":"ganho, cust
     if (op < D.PERFIS[id].risco * 0.004) acoes.push({ tipo: 'sabotar', alvo: inimigo });
     else if (op < D.PERFIS[id].risco * 0.012) acoes.push({ tipo: 'espionar', alvo: inimigo });
     for (const x of s.segredos.filter((y) => !y.publico && y.sabem.includes(id))) if (s.relacoes[M.par(id, x.vitima)] > s.relacoes[M.par(id, x.autor)] + 10) acoes.unshift({ tipo: 'informar_aliado', alvo: x.vitima });
+    // guerra: entra só com muita hostilidade e alguma chance; sai quando cansa ou está perdendo
+    const chave = (t, o) => ({ tipo: t, alvo: o });
+    for (const o of G.Politica.inimigos(s, id)) {
+      const g = G.Politica.guerraEntre(s, id, o), meu = g.a === id ? g.placar : -g.placar;
+      if (meu < -15 || p.aprovacao < 35 || s.turno - g.t > 14 + risco || (g.paz[o] !== undefined && meu < 40)) acoes.unshift(chave('propor_paz', o));
+    }
+    for (const o of IDS) if (o !== id) {
+      const rel = s.relacoes[M.par(id, o)], x = sorteio(s, id, 'guerra' + o);
+      if (rel < -30 && !G.Politica.validarAtaque(s, id, o) && G.Politica.chanceAtaque(s, id, o) > 0.62 - risco * 0.025 && x < risco * risco * 0.000018 * (-rel / 30)) acoes.unshift(chave('atacar', o));
+      if (rel < -70 && !s.embargos[id + '>' + o] && x > 1 - risco * 0.002) acoes.push(chave('embargo', o));
+      if (rel > -20 && s.embargos[id + '>' + o] && x < 0.1) acoes.push(chave('suspender_embargo', o));
+      if (rel < -80 && !s.rompidas[M.par(id, o)] && x > 1 - risco * 0.002) acoes.push(chave('romper_relacoes', o));
+      if (s.rompidas[M.par(id, o)] && rel > -35 && x < 0.08) acoes.push(chave('restabelecer_relacoes', o));
+      if (rel < 0 && rel > -60 && x > 0.985 - (10 - risco) * 0.002) acoes.push(chave('cupula', o));
+      if (s.tarifas[o + '>' + id] > 0 && x < 0.04) acoes.push(chave('queixa_omc', o));
+      if (G.Politica.guerraEntre(s, o, id)) continue;
+      if (M.aliados(s, id).includes(o) && s.guerras.some((g) => g.b === o && !g.apoios[id]) && x < 0.3 + risco * 0.04) acoes.unshift({ tipo: 'apoiar_aliado', alvo: o, nivel: risco > 6 ? 'total' : 'limitado' });
+    }
+    if (s.crises.some((c) => c.pais === id) && sorteio(s, id, 'plano') < 0.35) acoes.unshift({ tipo: 'plano_emergencia' });
+    const longo = ['investir_saude', 'reforma_educacional', 'manter_infraestrutura', 'explorar_recursos', p.divida / p.pib * 100 > D.IND.divida[1][id][0] + 8 ? 'aumentar_impostos' : p.desemprego < 3 ? 'abrir_imigracao' : 'investir_pesquisa'];
+    if (sorteio(s, id, 'longo') < 0.14) acoes.push({ tipo: longo[Math.floor(sorteio(s, id, 'qlongo') * longo.length)] });
     return { votos, justificativa: 'Regra automática.', acoes: acoes.filter((a) => !M.validar(s, id, a)).slice(0, M.MAX_ACOES), aceitar: [], memoria: null };
   }
 

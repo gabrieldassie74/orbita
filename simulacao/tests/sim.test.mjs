@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-for (const f of ['dados', 'motor', 'agentes', 'jogo']) vm.runInThisContext(readFileSync(new URL(`../${f}.js`, import.meta.url), 'utf8'));
-const { Dados: D, Motor: M, Agentes: A, Jogo: J } = globalThis;
+for (const f of ['dados', 'mundo_dados', 'economia', 'politica', 'eventos', 'imprensa', 'motor', 'agentes', 'jogo']) vm.runInThisContext(readFileSync(new URL(`../${f}.js`, import.meta.url), 'utf8'));
+const { Dados: D, Motor: M, Agentes: A, Jogo: J, Historia: G_H } = globalThis;
 const op = { rodadas: 1, teto: 1e9 };
 const rodar = async (semente, meses) => { const j = J.novaPartida(semente); for (let i = 0; i < meses; i++) await J.avancar(j, op); return j; };
 
@@ -127,6 +127,7 @@ test('aliados: defendem juntos, não se atacam e apoiam invasão só se escolher
   assert.ok(M.resistencia(s, 'RUS', 'amnorte') > D.BENEFICIOS.amnorte.resistencia);
   assert.equal(M.resolverMes(s, { acoes: { DEU: [{ tipo: 'invadir', alvo: 'amnorte' }] } }).recusas.length, 1);
   assert.ok(M.chance(s, 'USA', 'europa', [{ de: 'DEU' }]) > M.chance(s, 'USA', 'europa'));
+  s.paises.USA.pol.coalizao = [0, 1]; // maioria total: o Legislativo não barra neste teste
   assert.equal(M.resolverMes(s, { acoes: { BRA: [{ tipo: 'apoiar_aliado', alvo: 'CHN' }] } }).recusas.length, 1);
   const r = M.resolverMes(s, { acoes: { USA: [{ tipo: 'invadir', alvo: 'africa' }], DEU: [{ tipo: 'apoiar_aliado', alvo: 'USA' }] } }).estado;
   assert.ok(r.condenacoes.DEU > r.turno);
@@ -202,4 +203,87 @@ test('espionagem é secreta; só o espião lê as anotações; parceiro que flag
     assert.ok(!A.pedidoDecisao(r, mem, [], 'CHN').includes('PLANO-DEU'));
   }
   assert.ok(viu);
+});
+
+const passar = (s, n) => { for (let i = 0; i < n; i++) s = M.resolverMes(s, {}).estado; return s; };
+const maioria = (s, id) => { s.paises[id].pol.coalizao = s.paises[id].pol.partidos.map((_, i) => i); return s; };
+
+test('economia: PIB fecha, setores somam 100 e inflação/câmbio/reservas existem', () => {
+  const s = passar(M.novoEstado(2), 24);
+  for (const id of D.IDS) { const e = s.paises[id].eco; assert.ok(Math.abs(e.consumo + e.inv + e.gov + e.exp - e.imp - s.paises[id].pib) < 1e-6); assert.ok(e.ppp > 0 && e.nominal > 0 && e.cambio > 0 && e.reservas >= 0); }
+  assert.deepEqual(M.auditar(s), []);
+});
+
+test('cadeia de consequências: embargo de alimentos e minerais encarece, reduz a produção e se atenua com o tempo', () => {
+  const com = (acoes) => { let s = maioria(M.novoEstado(4), 'DEU'); s = M.resolverMes(s, { acoes }).estado; return s; };
+  let a = com({}), b = com({ CHN: [{ tipo: 'embargo', alvo: 'DEU' }] });
+  a = passar(a, 6); b = passar(b, 6);
+  const ca = b.paises.DEU.causas;
+  assert.ok(ca.cresc['falta de minerais críticos'] < 0 && ca.inf['falta de minerais críticos'] > 0);
+  assert.ok(b.paises.DEU.inflacao > a.paises.DEU.inflacao && b.paises.DEU.cresc < a.paises.DEU.cresc && b.paises.DEU.desemprego > a.paises.DEU.desemprego);
+  assert.ok(passar(b, 60).paises.DEU.causas.inf['falta de minerais críticos'] < ca.inf['falta de minerais críticos']);
+});
+
+test('sociedade: reforma educacional leva 10 anos e a população muda devagar', () => {
+  const base = maioria(M.novoEstado(5), 'BRA');
+  const com = M.resolverMes(base, { acoes: { BRA: [{ tipo: 'reforma_educacional' }] } }).estado, sem = M.resolverMes(base, {}).estado;
+  const dif = (n) => passar(com, n).paises.BRA.soc.escolar - passar(sem, n).paises.BRA.soc.escolar;
+  assert.ok(Math.abs(dif(60)) < 0.05, 'não aparece em 5 anos');
+  assert.ok(dif(130) > 0.4, 'aparece depois de 10');
+  const fim = passar(com, 120).paises.BRA.soc;
+  assert.ok(fim.idosos > 12 && fim.idosos < 25 && Math.abs(fim.urban - 88) < 8);
+});
+
+test('política: o Legislativo barra, e as eleições respeitam o calendário e o limite de mandatos', () => {
+  const s = M.novoEstado(6);
+  s.paises.USA.pol.coalizao = [0]; s.paises.USA.pol.partidos[0].cadeiras = 5; s.paises.USA.pol.partidos[1].cadeiras = 95;
+  const r = M.resolverMes(s, { acoes: { USA: [{ tipo: 'aumentar_impostos' }] } });
+  assert.ok(r.recusas.some((x) => /Legislativo/.test(x.motivo)));
+  const anos = passar(M.novoEstado(6), 12 * 25);
+  const eleicoes = anos.cronica.filter((e) => /Eleição presidencial em Brasil/.test(e[3])).map((e) => M.data(e[0]).ano);
+  assert.deepEqual(eleicoes, [2030, 2034, 2038, 2042, 2046, 2050]);
+});
+
+test('guerra: atacar rompe acordos, custa caro, aliados entram, cessar-fogo gera trégua', () => {
+  let s = maioria(M.novoEstado(7), 'RUS');
+  s = M.resolverMes(s, { acoes: { RUS: [{ tipo: 'atacar', alvo: 'DEU' }], USA: [{ tipo: 'apoiar_aliado', alvo: 'DEU' }] } }).estado;
+  assert.equal(s.guerras.length, 1);
+  assert.equal(s.guerras[0].apoios.USA.lado, 'DEU');
+  assert.ok(s.condenacoes.RUS > s.turno);
+  assert.ok(s.paises.DEU.causas.cresc.guerra < 0 && s.paises.RUS.causas.inf.guerra > 0);
+  assert.equal(M.fluxo(s, 'RUS', 'DEU') < 1, true);
+  s = M.resolverMes(s, { acoes: { RUS: [{ tipo: 'propor_paz', alvo: 'DEU' }], DEU: [{ tipo: 'propor_paz', alvo: 'RUS' }] } }).estado;
+  assert.equal(s.guerras.length, 0);
+  assert.ok(s.treguas['DEU-RUS'] > s.turno);
+  assert.equal(M.resolverMes(s, { acoes: { RUS: [{ tipo: 'atacar', alvo: 'DEU' }] } }).recusas.length, 1);
+  assert.deepEqual(M.auditar(s), []);
+});
+
+test('guerra: país sem arsenal pode capitular; potência nuclear não', () => {
+  for (const [alvo, cai] of [['BRA', true], ['CHN', false]]) {
+    let s = maioria(M.novoEstado(8), 'USA');
+    s.paises.USA.defesa = 150; s.paises[alvo].defesa = 5;
+    s = M.resolverMes(s, { acoes: { USA: [{ tipo: 'atacar', alvo }] } }).estado;
+    s = passar(s, 24);
+    assert.equal(s.cronica.some((e) => /capitula/.test(e[3])), cai, alvo);
+  }
+});
+
+test('imprensa publica só o que aconteceu; rumor vem marcado', () => {
+  const s = passar(M.novoEstado(9), 60);
+  assert.ok(s.noticias.length > 10);
+  for (const n of s.noticias.filter((x) => x.tipo === 'fato' && x.editoria !== 'Investigação')) assert.ok(s.cronica.some((e) => e[3] === n.texto), n.texto);
+  for (const n of s.noticias) assert.ok(['fato', 'declaracao', 'analise', 'editorial', 'nao_verificado'].includes(n.tipo));
+});
+
+test('décadas: anais de todos os anos, crônica completa, auditoria limpa e o passado não muda', async () => {
+  const j = await rodar(11, 360);
+  const antes = JSON.stringify(j.estado.cronica.slice(0, 50)), anais = JSON.stringify(j.estado.anais.slice(0, 5));
+  for (let i = 0; i < 120; i++) await J.avancar(j, op);
+  assert.equal(JSON.stringify(j.estado.cronica.slice(0, 50)), antes);
+  assert.equal(JSON.stringify(j.estado.anais.slice(0, 5)), anais);
+  assert.equal(j.estado.anais.length, 41);
+  assert.deepEqual(M.auditar(j.estado), []);
+  assert.ok(G_H.relatorio(j.estado, 2030, 2060).marcos.length > 10);
+  assert.deepEqual(J.refazer(j), j.estado);
 });
