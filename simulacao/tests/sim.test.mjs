@@ -177,3 +177,29 @@ test('programa espacial sobe de nível com o tempo e rende influência', () => {
   assert.equal(e.paises.BRA.espaco, 1);
   assert.ok(M.resolverMes(s, { acoes: { CHN: [{ tipo: 'servicos_espaciais', alvo: 'africa' }] } }).estado.influencia.africa.CHN > s.influencia.africa.CHN + 3);
 });
+
+test('espionagem é secreta; só o espião lê as anotações; parceiro que flagra pode informar', () => {
+  const mem = A.memoriaInicial(); mem.DEU.notas = 'PLANO-DEU';
+  let achou = false;
+  for (let k = 1; k <= 60 && !achou; k++) {
+    const r = M.resolverMes(M.novoEstado(k), { acoes: { RUS: [{ tipo: 'sabotar', alvo: 'DEU' }] } }).estado;
+    const x = r.segredos[0];
+    if (x.publico || !x.sabem.includes('USA')) continue;
+    achou = true;
+    assert.ok(!r.eventos.some((e) => /sabotagem|Sabotar/i.test(e.texto)));
+    assert.ok(!A.pedidoDecisao(r, mem, [], 'CHN').includes('fez sabotagem'));
+    assert.ok(A.pedidoDecisao(r, mem, [], 'USA').includes('RUS fez sabotagem contra DEU'));
+    const i = M.resolverMes(r, { acoes: { USA: [{ tipo: 'informar_aliado', alvo: 'DEU' }] } }).estado;
+    assert.ok(i.eventos.some((e) => e.texto.includes('informa: Rússia fez sabotagem')));
+  }
+  assert.ok(achou);
+  let viu = false;
+  for (let k = 1; k <= 20 && !viu; k++) {
+    const r = M.resolverMes(M.novoEstado(k), { acoes: { USA: [{ tipo: 'espionar', alvo: 'DEU' }] } }).estado;
+    if (!r.segredos[0].deuCerto) continue;
+    viu = true;
+    assert.ok(A.pedidoDecisao(r, mem, [], 'USA').includes('PLANO-DEU'));
+    assert.ok(!A.pedidoDecisao(r, mem, [], 'CHN').includes('PLANO-DEU'));
+  }
+  assert.ok(viu);
+});

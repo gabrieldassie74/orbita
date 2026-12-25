@@ -22,9 +22,21 @@
     };
   }
 
-  const HOSTIS = ['ameacar', 'oferecer_protecao', 'tarifa', 'sancao', 'pressao_diplomatica', 'exercicio_militar', 'romper_acordo'];
+  const HOSTIS = ['sabotar', 'espionar', 'ameacar', 'oferecer_protecao', 'tarifa', 'sancao', 'pressao_diplomatica', 'exercicio_militar', 'romper_acordo'];
   // O que os outros fizeram diretamente com este país nos últimos 3 meses.
   const feitoContra = (s, id) => s.eventos.filter((e) => e.alvo === id && e.t >= s.turno - 3);
+
+  // O que só este país sabe: o que ele espionou, o que flagrou e o dano que sofreu sem saber de quem.
+  function segredos(s, memorias, id) {
+    const r = [];
+    for (const x of s.segredos.filter((y) => y.autor === id && y.tipo === 'espionagem' && y.deuCerto && s.turno - y.t <= 2)) r.push(`Sua espionagem obteve as anotações secretas de ${x.vitima}: ${JSON.stringify(memorias[x.vitima])}`);
+    const visto = s.segredos.filter((y) => !y.publico && y.sabem.includes(id)).map((y) => `${y.autor} fez ${y.tipo} contra ${y.vitima}`);
+    if (visto.length) r.push(`Você flagrou, e a vítima não sabe: ${visto.join('; ')}. Pode usar informar_aliado(alvo = vítima) ou ficar calado, se ajudar o autor ou prejudicar a vítima convier a você.`);
+    const dano = s.segredos.filter((y) => !y.publico && y.vitima === id && y.tipo === 'sabotagem' && y.deuCerto && s.turno - y.t <= 2);
+    if (dano.length) r.push(`Você sofreu ${dano.length} sabotagem(ns) de autor desconhecido.`);
+    r.push('Operações secretas: espionar (país) revela as anotações dele; sabotar (país) atrasa tecnologia e economia. Podem falhar, ser descobertas ou ser flagradas por parceiros da vítima, o que custa prestígio e relação.');
+    return r;
+  }
 
   function contexto(s, memorias, mensagens, id) {
     const p = s.paises[id], perfil = D.PERFIS[id], mem = memorias[id];
@@ -40,6 +52,7 @@
       `Sua chance de sucesso numa invasão sozinho, pelo seu poder, economia e distância (0% = impossível): ${Object.keys(D.REGIOES).map((k) => `${k} ${Math.round(M.chance(s, id, k) * 100)}%`).join(', ')}. Os cinco países não podem ser invadidos.`,
       `Invasão (abstrata): pode fracassar, custa dinheiro, defesa e aprovação todo mês, gera resistência que pode expulsar o ocupante e piora as relações com todos. SEM autorização do Conselho de Segurança da ONU: condenação, sanções internacionais por 3 anos (recessão e inflação, pior para quem exporta muito), ativos congelados, investigação no Tribunal Penal Internacional e grande perda de prestígio. ${D.VETO.join(', ')} têm veto. Antes de invadir, compare o ganho com o custo e com as alternativas (influência, acordos). Não invadir é uma escolha válida.`,
       `Conselho de Segurança da ONU: pedir_autorizacao_onu(alvo: região) não custa nada e põe o pedido em pauta; no mês seguinte os outros quatro votam. São 15 cadeiras: você, os outros quatro governos e 10 de outras regiões, que apoiam mais quem tem influência nelas. Passa com ${D.MAIORIA_ONU} votos a favor e sem veto (${D.VETO.join(', ')}); vale 12 meses. Hoje você esperaria cerca de ${Math.round(M.votosEsperados(s, id))} dos 10 votos regionais. Negocie os votos antes: uma abstenção basta para não vetar, e apoio pode ser trocado por acordos ou concessões. Pedir também serve para testar os outros ou ganhar legitimidade. Se cogita intervir, considere pedir primeiro.`,
+      ...segredos(s, memorias, id),
       `Pedidos em votação agora: ${JSON.stringify(s.resolucoes.map((r) => ({ id: r.id, pedido_por: r.de, regiao: r.regiao })))}`,
       `Espaço (seu nível: ${p.espaco} de ${D.ESPACO_MAXIMO}): programa_espacial sobe um nível em 2 anos, com tecnologia e prestígio. servicos_espaciais (região) troca satélites e cooperação por influência, mais forte quanto maior o nível. Nível alto também pesa nas ameaças e ajuda a descobrir mentiras e blefes dos outros.`,
       `Pressão e engano: ameacar (país): ele cede (aproximação forçada, retira tarifas e sanções contra você) ou resiste (relação despenca). intimidar_regiao: mais influência que a diplomacia, mas irrita os rivais e deixa a região aberta a oferecer_protecao de outro país, que faz o intimidador perder muito. prometer_regiao: promessa que você não pretende cumprir, rende influência barata e pode ser descoberta. Em ameacar e intimidar_regiao, "nivel":"blefe" finge mais força do que tem, com risco de ser descoberto. Seu poder de ameaça é ${Math.round(M.poder(s, id))}; arsenal nuclear e regiões dominadas aumentam. programa_nuclear (só quem não tem) traz sanções e leva 5 anos. Armas nucleares nunca são usadas, só pesam na ameaça.`,
@@ -153,6 +166,11 @@ Responda só com JSON: {"justificativa":"1 frase","analise_invasao":"ganho, cust
     else if (x < risco * 0.006) acoes.unshift({ tipo: 'ameacar', alvo: rival, ...(sorteio(s, id, 'bl') < risco * 0.05 && { nivel: 'blefe' }) });
     else if (x < risco * 0.014) acoes.unshift({ tipo: sorteio(s, id, 'como') < 0.5 ? 'intimidar_regiao' : 'prometer_regiao', alvo: Object.keys(D.REGIOES)[Math.floor(sorteio(s, id, 'qr') * 8)] });
     if (p.espaco && sorteio(s, id, 'sat') < 0.06) acoes.push({ tipo: 'servicos_espaciais', alvo: Object.keys(D.REGIOES)[Math.floor(sorteio(s, id, 'satr') * 8)] });
+    const inimigo = IDS.filter((o) => o !== id).sort((a, b) => s.relacoes[M.par(id, a)] - s.relacoes[M.par(id, b)])[0];
+    const op = sorteio(s, id, 'op');
+    if (op < D.PERFIS[id].risco * 0.004) acoes.push({ tipo: 'sabotar', alvo: inimigo });
+    else if (op < D.PERFIS[id].risco * 0.012) acoes.push({ tipo: 'espionar', alvo: inimigo });
+    for (const x of s.segredos.filter((y) => !y.publico && y.sabem.includes(id))) if (s.relacoes[M.par(id, x.vitima)] > s.relacoes[M.par(id, x.autor)] + 10) acoes.unshift({ tipo: 'informar_aliado', alvo: x.vitima });
     return { votos, justificativa: 'Regra automática.', acoes: acoes.filter((a) => !M.validar(s, id, a)).slice(0, M.MAX_ACOES), aceitar: [], memoria: null };
   }
 

@@ -55,6 +55,9 @@
     prometer_regiao: { nome: 'Fazer grandes promessas a uma região', custo: 0.02, regiao: true },
     oferecer_protecao: { nome: 'Oferecer proteção a uma região', custo: 0.2, regiao: true },
     programa_espacial: { nome: 'Avançar o programa espacial', custo: 0.2, atraso: 24, efeito: { espaco: 1, tec: 3, prestigio: 3 } },
+    espionar: { nome: 'Espionar', custo: 0.05, alvo: true, secreta: true },
+    sabotar: { nome: 'Sabotar', custo: 0.1, alvo: true, secreta: true },
+    informar_aliado: { nome: 'Informar um parceiro', custo: 0, alvo: true, secreta: true },
     servicos_espaciais: { nome: 'Oferecer satélites e cooperação espacial', custo: 0.1, regiao: true },
     programa_nuclear: { nome: 'Iniciar programa nuclear', custo: 0.3, atraso: 60, efeito: { nuclear: 1 } }
   };
@@ -67,7 +70,7 @@
   // Partidas salvas antes do mapa ganham a influência inicial.
   function migrar(s) {
     for (const id of IDS) s.paises[id].nuclear ??= D.NUCLEARES.includes(id) ? 1 : 0;
-    s.coacao ||= {}; s.farsas ||= [];
+    s.coacao ||= {}; s.farsas ||= []; s.segredos ||= [];
     for (const id of IDS) s.paises[id].espaco ??= D.ESPACO[id]; s.influencia ||= inicial(); s.vencedores ||= []; s.ocupacoes ||= {}; s.autorizacoes ||= {}; s.condenacoes ||= {}; s.resolucoes ||= []; return s; }
 
   function disputar(s, id, k) {
@@ -186,7 +189,35 @@
     }
   }
 
+  // Parceiro = quem tem qualquer acordo em vigor com o país.
+  const parceiros = (s, id) => IDS.filter((o) => o !== id && s.acordos.some((a) => par(a.de, a.para) === par(id, o)));
+
+  function expor(s, seg, por) {
+    seg.publico = true;
+    const autor = D.PERFIS[seg.autor].nome, vit = D.PERFIS[seg.vitima].nome;
+    mudaRelacao(s, seg.autor, seg.vitima, seg.tipo === 'sabotagem' ? -30 : -18);
+    s.paises[seg.autor].prestigio -= seg.tipo === 'sabotagem' ? 6 : 3;
+    registrar(s, 'blefe', `${por ? D.PERFIS[por].nome + ' informa: ' : 'Descoberto: '}${autor} fez ${seg.tipo} contra ${vit}.`, seg.autor);
+    Object.assign(s.eventos[s.eventos.length - 1], { alvo: seg.vitima, acao: seg.tipo === 'sabotagem' ? 'sabotar' : 'espionar' });
+  }
+
+  // Operações secretas não geram registro público. Só viram notícia se forem descobertas ou contadas.
+  function operar(s, id, a, tipo) {
+    const p = s.paises[id], v = s.paises[a];
+    const seg = { id: 'S' + s.seq++, autor: id, vitima: a, tipo: tipo === 'sabotar' ? 'sabotagem' : 'espionagem', t: s.turno, sabem: [], publico: false };
+    seg.deuCerto = aleatorio(s) < lim(0.6 + (p.espaco - v.espaco) * 0.08 + (p.tec - v.tec) / 300, 0.2, 0.9);
+    if (seg.deuCerto && tipo === 'sabotar') { v.tec -= 2; v.choque -= 0.4; v.industria -= 0.3; }
+    if (seg.deuCerto && tipo === 'espionar') for (const f of s.farsas.filter((x) => x.de === a)) if (f.alvo === id) f.visto = true;
+    s.segredos.push(seg);
+    for (const o of parceiros(s, a)) if (o !== id && aleatorio(s) < 0.1 + s.paises[o].espaco * 0.1) seg.sabem.push(o);
+    if (aleatorio(s) < (tipo === 'sabotar' ? 0.2 : 0.08) + v.espaco * 0.05) expor(s, seg);
+  }
+  function informar(s, id, a) {
+    for (const seg of s.segredos) if (!seg.publico && seg.vitima === a && seg.sabem.includes(id)) { mudaRelacao(s, id, a, 8); mudaRelacao(s, id, seg.autor, -8); expor(s, seg, id); }
+  }
+
   function descobrirFarsas(s) {
+    s.segredos = s.segredos.filter((x) => s.turno - x.t < 12);
     s.farsas = s.farsas.filter((f) => {
       if (f.t >= s.turno) return true;
       // satélites de quem foi enganado, ou de rivais, ajudam a descobrir
@@ -269,7 +300,7 @@
 
   function novoEstado(semente) {
     const s = { versao: 1, semente, rng: semente | 0, turno: 0, paises: {}, relacoes: copia(D.RELACOES), tarifas: {}, sancoes: {},
-      acordos: [], influencia: inicial(), coacao: {}, farsas: [], vencedores: [], ocupacoes: {}, autorizacoes: {}, resolucoes: [], condenacoes: {}, propostas: [], pendentes: [], crises: [], eventos: [], historico: [], seq: 1 };
+      acordos: [], influencia: inicial(), coacao: {}, farsas: [], segredos: [], vencedores: [], ocupacoes: {}, autorizacoes: {}, resolucoes: [], condenacoes: {}, propostas: [], pendentes: [], crises: [], eventos: [], historico: [], seq: 1 };
     for (const id of IDS) {
       const p = D.PERFIS[id], v = (k) => D.IND[k][1][id][0];
       s.paises[id] = {
@@ -314,6 +345,7 @@
     if (acao.tipo === 'retirar_tropas' && s.ocupacoes[acao.alvo]?.por !== id) return 'não há tropas suas nessa região';
     if (acao.tipo === 'programa_espacial' && s.paises[id].espaco + s.pendentes.filter((e) => e.pais === id && e.efeito.espaco).length >= D.ESPACO_MAXIMO) return 'programa espacial no nível máximo';
     if (acao.tipo === 'servicos_espaciais' && !s.paises[id].espaco) return 'precisa de um programa espacial';
+    if (acao.tipo === 'informar_aliado' && !s.segredos.some((x) => !x.publico && x.vitima === acao.alvo && x.sabem.includes(id))) return 'você não viu nada contra esse país';
     if (acao.tipo === 'programa_nuclear' && (s.paises[id].nuclear || s.pendentes.some((e) => e.pais === id && e.efeito.nuclear))) return 'já tem arsenal ou programa em andamento';
     if (acao.tipo === 'intimidar_regiao' && !s.paises[id].nuclear && Object.hasOwn(D.REGIOES, acao.alvo) && poder(s, id) < D.BENEFICIOS[acao.alvo].resistencia * 0.6) return 'força insuficiente para intimidar essa região';
     if (acao.tipo === 'oferecer_protecao' && !Object.entries(s.coacao[acao.alvo] || {}).some(([o, v]) => o !== id && v >= 1)) return 'ninguém está intimidando essa região';
@@ -333,6 +365,8 @@
   function executar(s, id, acao, apoios = []) {
     const def = ACOES[acao.tipo], p = s.paises[id], a = acao.alvo, nome = D.PERFIS[id].nome;
     if (def.custo) p.gastos.push({ c: def.custo, m: 12 });
+    if (acao.tipo === 'informar_aliado') return informar(s, id, a);
+    if (def.secreta) return operar(s, id, a, acao.tipo);
     if (def.agora) aplicarEfeito(p, def.agora);
     if (def.efeito) {
       if (def.atraso) s.pendentes.push({ em: s.turno + def.atraso, pais: id, efeito: def.efeito, nome: def.nome });
@@ -579,5 +613,5 @@
     return { estado: s, recusas };
   }
 
-  G.Motor = { COEF, PESOS, ACOES, TIPOS_ACORDO, MAX_ACOES, NOMES, novoEstado, resolverMes, proporAcordos, hegemonia, migrar, poder, votosEsperados, compromisso, aliados, resistencia, chance, dono, dominadas, fluxo, validar, data, par };
+  G.Motor = { COEF, PESOS, ACOES, TIPOS_ACORDO, MAX_ACOES, NOMES, novoEstado, resolverMes, proporAcordos, hegemonia, migrar, parceiros, poder, votosEsperados, compromisso, aliados, resistencia, chance, dono, dominadas, fluxo, validar, data, par };
 })(globalThis);
