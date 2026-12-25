@@ -95,7 +95,7 @@
     return IDS.map((id) => {
       const p = s.paises[id], perfil = D.PERFIS[id], mem = jogo.memorias[id];
       const campos = [['PIB (US$ bi de 2025)', n1(Math.round(p.pib))], ['Crescimento', n1(p.cresc) + '%'], ['Inflação', n1(p.inflacao) + '%'], ['Desemprego', n1(p.desemprego) + '%'], ['Dívida/PIB', Math.round(p.divida / p.pib * 100) + '%'], ['População (mi)', n1(p.pop)], ['Aprovação*', Math.round(p.aprovacao)], ['Estabilidade*', Math.round(p.estabilidade)], ['Tecnologia*', n1(p.tec)], ['Defesa*', n1(p.defesa)], ['Indústria', n1(p.industria) + '% PIB'], ['Acordos rompidos', p.rupturas]];
-      return `<div class="folha pais" style="--c:var(--${id})"><h3>${perfil.nome}</h3><p class="suave">${esc(M.NOMES[id][p.governante])}, personagem fictício. Risco ${perfil.risco}/10.</p>
+      return `<div class="folha pais" style="--c:var(--${id})"><h3>${perfil.nome}</h3><p class="suave">${esc(M.NOMES[id][p.governante])}, personagem fictício. Risco ${perfil.risco}/10. Aliados: ${M.aliados(s, id).map(nome).join(', ') || 'nenhum'}.</p>
       <dl>${campos.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>
       <details id="d-${id}"><summary>Caráter e memória secreta</summary>
       <p><b>Prioridades:</b> ${perfil.prioridades.map(esc).join('; ')}.</p><p><b>Linhas vermelhas:</b> ${perfil.linhas.map(esc).join('; ')}.</p>

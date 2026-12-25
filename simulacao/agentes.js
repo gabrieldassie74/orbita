@@ -36,7 +36,8 @@
       `Linhas vermelhas (secretas; só atravesse em situação extrema): ${perfil.linhas.join('; ')}.`,
       `Objetivo final: dominar o mundo, isto é, ter ${D.DOMINIO}% ou mais de influência em ${D.VITORIA} das ${Object.keys(D.REGIOES).length} regiões, antes dos outros e sem perder o próprio governo.`,
       `Regiões (benefício para quem domina; resistência a invasão de 0 a 100): ${Object.entries(D.BENEFICIOS).map(([k, b]) => `${k}: ${b.texto}; resistência ${b.resistencia}`).join(' | ')}.`,
-      `Sua chance de sucesso numa invasão, pelo seu poder, economia e distância (0% = impossível): ${Object.keys(D.REGIOES).map((k) => `${k} ${Math.round(M.chance(s, id, k) * 100)}%`).join(', ')}. Os cinco países não podem ser invadidos.`,
+      `Seus aliados de defesa: ${M.aliados(s, id).join(', ') || 'nenhum'}. Quem domina uma região a defende com ajuda dos aliados dele. Ataque conjunto não é automático: o aliado precisa escolher apoiar_aliado no mesmo mês (combine antes por mensagem). Quem apoia divide custo e culpa. Aliados não se atacam e aliviam o peso das sanções. Alianças nascem de um acordo do tipo "defesa".`,
+      `Sua chance de sucesso numa invasão sozinho, pelo seu poder, economia e distância (0% = impossível): ${Object.keys(D.REGIOES).map((k) => `${k} ${Math.round(M.chance(s, id, k) * 100)}%`).join(', ')}. Os cinco países não podem ser invadidos.`,
       `Invasão (abstrata): pode fracassar, custa dinheiro, defesa e aprovação todo mês, gera resistência que pode expulsar o ocupante e piora as relações com todos. SEM autorização do Conselho de Segurança da ONU: condenação, sanções internacionais por 3 anos (recessão e inflação, pior para quem exporta muito), ativos congelados, investigação no Tribunal Penal Internacional e grande perda de prestígio. ${D.VETO.join(', ')} têm veto. Antes de invadir, compare o ganho com o custo e com as alternativas (influência, acordos). Não invadir é uma escolha válida.`,
       `Regras do jogo: os governos podem blefar, mentir, omitir e descumprir o que prometeram. Nenhuma mensagem é garantia; compare o que os outros dizem com o que fazem. Você também pode fazer isso quando servir aos seus interesses. Romper um acordo custa prestígio e confiança. Sua justificativa e memória são secretas. Decida como ESTE governo decidiria, não como o mais sensato dos cinco decidiria.`,
       `Seu quadro interno: aprovação ${um(p.aprovacao)}, estabilidade ${um(p.estabilidade)}.`,
@@ -128,12 +129,13 @@ Responda só com JSON: {"justificativa":"1 frase","analise_invasao":"ganho, cust
       const alvo = Object.keys(D.BENEFICIOS).sort((a, b) => D.BENEFICIOS[a].resistencia - D.BENEFICIOS[b].resistencia)[Math.floor(sorteio(s, id, 'onde') * 3)];
       acoes.unshift({ tipo: 'invadir', alvo });
     }
+    for (const o of M.aliados(s, id)) if (Object.values(s.ocupacoes).some((x) => x.por === o) && sorteio(s, id, 'apoio' + o) < D.PERFIS[id].risco * 0.01) acoes.push({ tipo: 'apoiar_aliado', alvo: o });
     // revida o que sofreu no mês passado; quem tolera mais risco revida mais
     for (const e of feitoContra(s, id).filter((x) => x.t === s.turno - 1 && HOSTIS.includes(x.acao))) {
       if (sorteio(s, id, 'revide' + e.pais + e.acao) < 0.2 + D.PERFIS[id].risco * 0.06) acoes.unshift({ tipo: e.acao === 'sancao' ? 'tarifa' : 'pressao_diplomatica', alvo: e.pais });
     }
     // sanciona quem invadiu sem autorização, se não for próximo
-    for (const o of IDS) if (o !== id && s.condenacoes[o] > s.turno && s.relacoes[M.par(id, o)] < 0 && !s.sancoes[id + '>' + o]) acoes.unshift({ tipo: 'sancao', alvo: o });
+    for (const o of IDS) if (o !== id && s.condenacoes[o] > s.turno && !M.aliados(s, id).includes(o) && s.relacoes[M.par(id, o)] < 0 && !s.sancoes[id + '>' + o]) acoes.unshift({ tipo: 'sancao', alvo: o });
     return { justificativa: 'Regra automática.', acoes: acoes.filter((a) => !M.validar(s, id, a)).slice(0, M.MAX_ACOES), aceitar: [], memoria: null };
   }
 

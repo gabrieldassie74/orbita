@@ -28,8 +28,8 @@ test('ações impossíveis são recusadas com motivo', () => {
 test('acordo só vale se o destinatário aceitar aquela proposta', () => {
   let s = M.resolverMes(M.novoEstado(3), { propostas: [{ de: 'BRA', para: 'DEU', tipo: 'comercio', texto: 'x' }] }).estado;
   const id = s.propostas[0].id;
-  assert.equal(M.resolverMes(s, { aceites: [{ pais: 'USA', id }] }).estado.acordos.length, 0);
-  assert.equal(M.resolverMes(s, { aceites: [{ pais: 'DEU', id }] }).estado.acordos.length, 1);
+  assert.equal(M.resolverMes(s, { aceites: [{ pais: 'USA', id }] }).estado.acordos.length, 2);
+  assert.equal(M.resolverMes(s, { aceites: [{ pais: 'DEU', id }] }).estado.acordos.length, 3);
 });
 
 test('educação leva anos para aparecer', () => {
@@ -71,7 +71,7 @@ test('romper acordo desfaz o acordo e custa prestígio e confiança', () => {
   let s = M.resolverMes(M.novoEstado(3), { propostas: [{ de: 'BRA', para: 'DEU', tipo: 'comercio', texto: 'x' }] }).estado;
   s = M.resolverMes(s, { aceites: [{ pais: 'DEU', id: s.propostas[0].id }] }).estado;
   const r = M.resolverMes(s, { acoes: { BRA: [{ tipo: 'romper_acordo', alvo: 'DEU' }] } }).estado;
-  assert.equal(r.acordos.length, 0);
+  assert.equal(r.acordos.length, 2);
   assert.equal(r.paises.BRA.rupturas, 1);
   assert.ok(r.relacoes['BRA-DEU'] < s.relacoes['BRA-DEU'] - 15);
 });
@@ -115,4 +115,15 @@ test('diferença de poder: Brasil não invade a Europa e ninguém invade os cinc
   for (const k of Object.keys(D.REGIOES)) assert.equal(M.chance(s, 'BRA', k), 0, k);
   assert.ok(M.chance(s, 'USA', 'africa') > M.chance(s, 'RUS', 'africa'));
   assert.equal(M.resolverMes(s, { acoes: { BRA: [{ tipo: 'invadir', alvo: 'USA' }] } }).recusas.length, 1);
+});
+
+test('aliados: defendem juntos, não se atacam e apoiam invasão só se escolherem', () => {
+  const s = M.novoEstado(3);
+  assert.deepEqual(M.aliados(s, 'USA'), ['DEU']);
+  assert.ok(M.resistencia(s, 'RUS', 'amnorte') > D.BENEFICIOS.amnorte.resistencia);
+  assert.equal(M.resolverMes(s, { acoes: { DEU: [{ tipo: 'invadir', alvo: 'amnorte' }] } }).recusas.length, 1);
+  assert.ok(M.chance(s, 'USA', 'europa', ['DEU']) > M.chance(s, 'USA', 'europa'));
+  assert.equal(M.resolverMes(s, { acoes: { BRA: [{ tipo: 'apoiar_aliado', alvo: 'CHN' }] } }).recusas.length, 1);
+  const r = M.resolverMes(s, { acoes: { USA: [{ tipo: 'invadir', alvo: 'africa' }], DEU: [{ tipo: 'apoiar_aliado', alvo: 'USA' }] } }).estado;
+  assert.ok(r.condenacoes.DEU > r.turno);
 });
