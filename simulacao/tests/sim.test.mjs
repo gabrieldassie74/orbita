@@ -96,6 +96,7 @@ test('invasão: sem ONU pune, com veto é negada, sem defesa é recusada', () =>
   assert.ok(r.paises.RUS.prestigio < s.paises.RUS.prestigio - 8);
   assert.ok(r.relacoes['DEU-RUS'] < s.relacoes['DEU-RUS'] - 15);
   const p = M.resolverMes(s, { acoes: { RUS: [{ tipo: 'pedir_autorizacao_onu', alvo: 'africa' }] } }).estado;
+  for (const r of Object.values(p.influencia)) Object.assign(r, { BRA: 0, USA: 0, CHN: 0, RUS: 80, DEU: 0 });
   const rid = p.resolucoes[0].id, voto = (USA) => M.resolverMes(p, { votos: { USA: { [rid]: USA }, CHN: { [rid]: 'favor' } } }).estado;
   assert.deepEqual(voto('contra').autorizacoes, {});
   const ok = voto('abstencao');
@@ -144,4 +145,10 @@ test('o aliado escolhe quanto ajudar e pode sair só da aliança', () => {
   const fim = M.resolverMes(dois, { acoes: { DEU: [{ tipo: 'romper_alianca', alvo: 'USA' }] } }).estado;
   assert.deepEqual(M.aliados(fim, 'DEU'), []);
   assert.ok(fim.acordos.some((a) => a.tipo === 'comercio'));
+});
+
+test('mais influência rende mais votos na ONU', () => {
+  const s = M.novoEstado(3), antes = M.votosEsperados(s, 'BRA');
+  for (const r of Object.values(s.influencia)) r.BRA = 45;
+  assert.ok(M.votosEsperados(s, 'BRA') > antes + 3);
 });

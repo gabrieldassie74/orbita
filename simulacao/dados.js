@@ -91,7 +91,10 @@
     DEU: { longe: 0.6, perto: ['europa'] }
   };
   const FORCA_MINIMA = 0.6; // abaixo desta fração da resistência, a invasão é impossível
+  // As 10 cadeiras rotativas do Conselho de Segurança, por região (aproximação da divisão real).
+  const CADEIRAS = { africa: 3, amlatina: 2, europa: 2, orientemedio: 1, asiacentral: 1, asialeste: 1 };
+  const MAIORIA_ONU = 9;
   const VETO = ['USA', 'CHN', 'RUS'];
   const DOMINIO = 50, VITORIA = 5;
-  G.Dados = { BENEFICIOS, ALCANCE, FORCA_MINIMA, VETO, REGIOES, DOMINIO, VITORIA, IDS, FONTES, IND, COMERCIO, PERFIS, RELACOES, MARCOS };
+  G.Dados = { BENEFICIOS, CADEIRAS, MAIORIA_ONU, ALCANCE, FORCA_MINIMA, VETO, REGIOES, DOMINIO, VITORIA, IDS, FONTES, IND, COMERCIO, PERFIS, RELACOES, MARCOS };
 })(globalThis);

@@ -69,6 +69,12 @@
 
   // Conselho de Segurança: o pedido fica em pauta e é votado no mês seguinte pelos outros quatro.
   // EUA, China e Rússia têm veto. Passa sem veto e com mais votos a favor do que contra.
+  // Chance de cada cadeira de uma região votar a favor: sobe com a influência de quem pede e cai com a de quem é contra.
+  function apoioRegional(s, de, k, contra = []) {
+    const r = s.influencia[k], rival = Math.max(0, ...contra.map((o) => r[o]));
+    return lim(0.2 + r[de] * 0.017 - rival * 0.012, 0.02, 0.95);
+  }
+  const votosEsperados = (s, de) => Object.entries(D.CADEIRAS).reduce((t, [k, n]) => t + n * apoioRegional(s, de, k), 0);
   function pedirONU(s, id, k) {
     if (s.resolucoes.some((r) => r.de === id && r.regiao === k)) return;
     s.resolucoes.push({ id: 'R' + s.seq++, de: id, regiao: k, t: s.turno });
@@ -80,9 +86,13 @@
       const v = Object.fromEntries(IDS.filter((o) => o !== r.de).map((o) => [o, ['favor', 'contra'].includes(votos?.[o]?.[r.id]) ? votos[o][r.id] : 'abstencao']));
       const conta = (x) => Object.values(v).filter((y) => y === x).length;
       const vetos = D.VETO.filter((o) => v[o] === 'contra');
-      const passou = !vetos.length && conta('favor') > conta('contra');
+      const contra = Object.keys(v).filter((o) => v[o] === 'contra');
+      let regionais = 0;
+      for (const [k, n] of Object.entries(D.CADEIRAS)) for (let i = 0; i < n; i++) if (aleatorio(s) < apoioRegional(s, r.de, k, contra)) regionais++;
+      const total = 1 + conta('favor') + regionais; // quem pede vota a favor
+      const passou = !vetos.length && total >= D.MAIORIA_ONU;
       if (passou) s.autorizacoes[r.de + '>' + r.regiao] = s.turno + 12;
-      registrar(s, 'onu', `Conselho de Segurança ${passou ? 'APROVA' : 'rejeita'} o pedido de ${D.PERFIS[r.de].nome} para ${D.REGIOES[r.regiao][0]}: ${Object.entries(v).map(([o, x]) => `${o} ${x === 'favor' ? 'a favor' : x === 'contra' ? 'contra' : 'abstém'}`).join(', ')}${vetos.length ? ' (veto)' : ''}.`, r.de);
+      registrar(s, 'onu', `Conselho de Segurança ${passou ? 'APROVA' : 'rejeita'} o pedido de ${D.PERFIS[r.de].nome} para ${D.REGIOES[r.regiao][0]}: ${Object.entries(v).map(([o, x]) => `${o} ${x === 'favor' ? 'a favor' : x === 'contra' ? 'contra' : 'abstém'}`).join(', ')}; outras regiões ${regionais} de 10. Total ${total} de 15, precisa de ${D.MAIORIA_ONU}${vetos.length ? ', mas houve veto' : ''}.`, r.de);
       return false;
     });
   }
@@ -465,5 +475,5 @@
     return { estado: s, recusas };
   }
 
-  G.Motor = { COEF, PESOS, ACOES, TIPOS_ACORDO, MAX_ACOES, NOMES, novoEstado, resolverMes, proporAcordos, hegemonia, migrar, compromisso, aliados, resistencia, chance, dono, dominadas, fluxo, validar, data, par };
+  G.Motor = { COEF, PESOS, ACOES, TIPOS_ACORDO, MAX_ACOES, NOMES, novoEstado, resolverMes, proporAcordos, hegemonia, migrar, votosEsperados, compromisso, aliados, resistencia, chance, dono, dominadas, fluxo, validar, data, par };
 })(globalThis);
