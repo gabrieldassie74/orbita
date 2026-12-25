@@ -12,7 +12,7 @@
   let jogo = J.novaPartida(2027), aba = 'mundo', ocupado = false, sinal = null, sample = null, banco = null;
   let cfg = { modo: 'auto', rodadas: 1, tier: 'default', teto: 300, periodo: 1, sensibilidade: 'grave', intervalo: 12 };
   let obs = { visao: 'rankings', ordem: 'pib', atras: 999, regiao: 'america', tipo: 'nacionais' }, ultimo = null;
-  let camada = 'influencia', ampliado = false, regiao = null;
+  let camada = 'regioes', ampliado = false, regiao = null;
   let paisAtual = 'BRA', parAtual = 'RUS-USA', visao = 'cronologia', anoVisto = null, periodo = null, filtroImprensa = 'todos';
   let consulta = { pais: 'BRA', pergunta: '', resposta: '' }, teste = '';
 
@@ -47,24 +47,50 @@
   const lider = (r) => Object.keys(r).reduce((a, b) => (r[b] > r[a] ? b : a));
   const cor = (id) => `var(--${id}, var(--suave))`;
   const SUB_DE = Object.fromEntries(Geo.paises.map((x) => [x[0], x[2]]).concat(Geo.territorios.map((x) => [x[0], x[2]])));
+  const BANDEIRAS = { BRA: ['🇧🇷', 256, 188], USA: ['🇺🇸', 164, 90], CHN: ['🇨🇳', 566, 100], RUS: ['🇷🇺', 540, 46], DEU: ['🇩🇪', 381, 66] };
+  const CAMADAS = { regioes: 'Regiões', influencia: 'Influência', territorio: 'Territórios' };
   function territorio() {
-    const s = jogo.estado, inf = camada === 'influencia';
+    const s = jogo.estado;
     const areas = Object.keys(Mapa).map((k) => {
-      const sub = SUB_DE[k] || 'af_norte', o = s.ocupacoes[sub];
-      if (IDS.includes(k)) return `<path d="${Mapa[k]}" data-regiao="${sub}" style="fill:var(--${k})"/>`;
-      if (o) return `<path d="${Mapa[k]}" data-regiao="${sub}" style="fill:${cor(o.por)};fill-opacity:.55;stroke:var(--ruim);stroke-width:1;stroke-dasharray:3 2"/>`;
-      const l = lider(s.influencia[sub]), v = s.influencia[sub][l];
-      return `<path d="${Mapa[k]}" data-regiao="${sub}" style="fill:${inf ? cor(l) : 'var(--linha)'};fill-opacity:${inf ? (v >= D.DOMINIO ? 0.65 : 0.12 + v / 200) : 1}"/>`;
+      const sub = SUB_DE[k] || 'af_norte', o = s.ocupacoes[sub], l = lider(s.influencia[sub]), v = s.influencia[sub][l];
+      let estilo = IDS.includes(k) ? `fill:var(--${k})` : 'fill:var(--terra)';
+      if (!IDS.includes(k) && camada === 'regioes') estilo = `fill:var(--r-${W.regiaoDe(sub)})`;
+      if (!IDS.includes(k) && camada === 'influencia') estilo = `fill:${cor(l)};fill-opacity:${v >= D.DOMINIO ? 0.75 : 0.15 + v / 160}`;
+      if (!IDS.includes(k) && o) estilo = `fill:${cor(o.por)};fill-opacity:.6;stroke:var(--ruim);stroke-width:1.2;stroke-dasharray:3 2`;
+      return `<path d="${Mapa[k]}" data-regiao="${sub}" style="${estilo}"/>`;
     }).join('');
-    let detalhe = 'Toque numa área do mapa para ver a sub-região.';
+    const marcas = Object.entries(BANDEIRAS).map(([id, [b, x, y]]) => `<g data-pais="${id}" style="cursor:pointer"><circle cx="${x}" cy="${y}" r="13" fill="var(--folha)" stroke="var(--${id})" stroke-width="2"/><text x="${x}" y="${y + 5}" text-anchor="middle" style="font-size:14px">${b}</text></g>`).join('');
+    const legenda = camada === 'regioes' ? Object.entries(D.REGIOES).map(([k, r]) => `<span><i style="background:var(--r-${k})"></i>${r.nome}</span>`).join('')
+      : IDS.map((id) => `<span><i style="background:var(--${id})"></i>${nome(id)}</span>`).join('');
+    let detalhe = 'Toque no mapa para ver a sub-região, ou numa bandeira para escolher o país.';
     if (regiao && D.SUB[regiao]) detalhe = `<b>${D.SUB[regiao][0]}</b> (${D.REGIOES[W.regiaoDe(regiao)].nome}): ${Object.entries(s.influencia[regiao]).filter((x) => x[1] >= 3).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([id, v]) => `${tag(id)} ${Math.round(v)}%`).join(' · ')}<br><span class="suave">Benefício: ${D.BENEFICIOS[regiao].texto}. Resistência a invasão: ${D.BENEFICIOS[regiao].resistencia}/100. Chance de sucesso hoje: ${IDS.map((id) => { const c = M.chance(s, id, regiao); return `${id} ${c ? Math.round(c * 100) + '%' : 'sem poder'}`; }).join(', ')}.${Object.entries(s.coacao?.[regiao] || {}).filter(([, v]) => v >= 1).map(([o]) => ` Sob intimidação de ${nome(o)}.`).join('')}${s.ocupacoes[regiao] ? ` Ocupada por ${nome(s.ocupacoes[regiao].por)}${s.ocupacoes[regiao].legal ? ' com autorização' : ' sem autorização'} da ONU.` : ''}</span>`;
-    return `<h2>Mapa do mundo</h2><div class="folha">
-      <div class="botoes topo"><button data-camada="territorio" aria-pressed="${!inf}">Território atual</button><button data-camada="influencia" aria-pressed="${inf}">Influência</button><button data-acao="ampliar">${ampliado ? 'Reduzir' : 'Ampliar'}</button></div>
-      <div class="rolar" id="rolagem"><svg class="mundo" style="width:${ampliado ? 260 : 100}%" viewBox="0 0 720 284" role="img" aria-label="Mapa-múndi por país">${areas}</svg></div>
-      <p>${detalhe}</p>
-      <p><b>As cinco grandes regiões</b></p><ul>${Object.entries(D.REGIOES).map(([k, r]) => { const [l, v] = W.placarRegiao(s, k)[0]; return `<li><button class="reg" data-grande="${k}"><span>${r.nome}</span><span>${tag(l)} ${Math.round(v)}% ${v >= D.DOMINIO ? 'domina' : 'lidera'}</span></button></li>`; }).join('')}</ul>
-      <p>${IDS.map((id) => `${tag(id)} ${W.regioesDe(s, id).length}/${D.VITORIA}`).join(' · ')}</p>
-      <p class="suave">Vence quem dominar as cinco grandes regiões, com ${D.DOMINIO}% ou mais em cada. Sub-regiões não contam sozinhas. Contorno tracejado é ocupação militar. Fronteiras de fato da base Natural Earth, o que não significa reconhecimento (ela mostra a Crimeia com a Rússia). As parcelas iniciais são hipótese do modelo.</p></div>`;
+    return `<div class="mapa-caixa"><div class="rolar" id="rolagem"><svg class="mundo" style="width:${ampliado ? 260 : 100}%" viewBox="0 0 720 284" role="img" aria-label="Mapa-múndi por país">${areas}${marcas}</svg></div>
+      <div class="camadas">${Object.entries(CAMADAS).map(([k, t]) => `<button data-camada="${k}" aria-pressed="${k === camada}">${t}</button>`).join('')}<button data-acao="ampliar">${ampliado ? '−' : '+'}</button></div>
+      <div class="legenda">${legenda}</div></div>
+      <p class="detalhe">${detalhe}</p>`;
+  }
+  function numerosGlobais() {
+    const s = jogo.estado, c = W.ISOS.map((i) => W.cap(s, i)), soma = (f) => c.reduce((a, x) => a + f(x), 0), pib = soma((x) => x.pib);
+    return [['PIB mundial', 'US$ ' + n1(pib / 1000) + ' tri'], ['População', n1(W.ISOS.reduce((a, i) => a + (s.paises[i]?.pop ?? s.nac[i].pop), 0) / 1000) + ' bi'], ['Tecnologia*', Math.round(soma((x) => x.tec * x.pib) / pib)], ['Estabilidade*', Math.round(soma((x) => x.estab * x.pib) / pib) + '%']]
+      .map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join('');
+  }
+  function cartaoPais() {
+    const s = jogo.estado, id = IDS.includes(paisAtual) ? paisAtual : 'BRA', p = s.paises[id], a = s.anais.slice(-30), v = a.map((x) => x.p[id].pib).concat(p.pib);
+    const min = Math.min(...v), max = Math.max(...v), pts = v.map((n, i) => `${i / Math.max(1, v.length - 1) * 300},${56 - (n - min) / (max - min || 1) * 50}`).join(' ');
+    return `<div class="folha cartao" style="--c:var(--${id})"><h3>${BANDEIRAS[id][0]} ${nome(id)}</h3>
+      ${dl([['PIB', bi(p.pib)], ['Crescimento ao ano', sinal2(p.cresc) + '%'], ['População (mi)', n1(p.pop)], ['Influência (0 a 100)', n1(W.influencia(s, id).total)], ['Estabilidade*', Math.round(p.estabilidade)], ['Aprovação*', Math.round(p.aprovacao)]])}
+      ${a.length ? `<p class="suave">PIB de ${a[0].ano} até hoje</p><svg viewBox="0 0 300 60" role="img" aria-label="Evolução do PIB"><polyline fill="none" stroke="var(--${id})" stroke-width="2.5" points="${pts}"/></svg>` : ''}
+      <div class="botoes"><button data-ver="${id}">Ver o país completo</button></div></div>`;
+  }
+  function cartoes() {
+    const s = jogo.estado, id = IDS.includes(paisAtual) ? paisAtual : 'BRA', g = Projetos.prog(s, id);
+    const top = W.ISOS.map((i) => [i, W.influencia(s, i).total]).sort((a, b) => b[1] - a[1]).slice(0, 6);
+    return `${cartaoPais()}
+      <div class="folha"><h3>Projetos em andamento, ${nome(id)}</h3>${g.lista.slice(0, 5).map((x) => `<div class="linha"><span>${Projetos.CAT[x.k][0]}</span><span class="num">${Math.round(x.f * 100)}%</span></div><div class="barra" style="--c:var(--realce)"><i style="width:${x.f * 100}%"></i></div>`).join('') || '<p class="suave">Nenhum agora.</p>'}</div>
+      <div class="folha"><h3>Influência mundial</h3><ol class="ranking">${top.map(([i, v]) => `<li><button class="reg" data-ver="${i}"><span>${esc(nome(i))}</span><span class="num">${n1(v)}</span></button></li>`).join('')}</ol></div>
+      <div class="folha"><h3>As cinco grandes regiões</h3><ul>${Object.entries(D.REGIOES).map(([k, r]) => { const [l, v] = W.placarRegiao(s, k)[0]; return `<li><button class="reg" data-grande="${k}"><span><i class="ponto" style="background:var(--r-${k})"></i>${r.nome}</span><span>${tag(l)} ${Math.round(v)}% ${v >= D.DOMINIO ? 'domina' : 'lidera'}</span></button></li>`; }).join('')}</ul>
+        <p class="suave">Vence quem dominar as cinco, com ${D.DOMINIO}% ou mais em cada. ${IDS.map((i) => `${tag(i)} ${W.regioesDe(s, i).length}/${D.VITORIA}`).join(' · ')}</p></div>
+      <div class="folha"><h3>Últimos acontecimentos</h3><ul>${s.eventos.slice(-6).reverse().map((e) => `<li><span class="suave">${quando(e.t)}</span><br>${esc(e.texto)}</li>`).join('') || '<li>Nada ainda. Toque em Avançar.</li>'}</ul></div>`;
   }
   function mapa() {
     const pos = { USA: [62, 70], BRA: [130, 190], DEU: [190, 55], RUS: [268, 40], CHN: [300, 125] }, s = jogo.estado, h = M.hegemonia(s);
@@ -87,11 +113,11 @@
   }
   function telaMundo() {
     const h = M.hegemonia(jogo.estado), ordem = [...IDS].sort((a, b) => h[b].total - h[a].total), s = jogo.estado;
-    return `${jogo.curso ? '<p class="folha aviso">Este mês ficou pela metade. Toque em “Continuar o mês”; o que já foi respondido não é pedido de novo.</p>' : ''}${s.vencedores.length ? `<p class="folha"><b>Domínio mundial:</b> ${s.vencedores.map(nome).join(', ')}.</p>` : ''}${guerras()}${Observatorio.relatorio(ultimo)}${territorio()}
-    <h2>Relações</h2>${mapa()}
+    return `${jogo.curso ? '<p class="folha aviso">Este mês ficou pela metade. Toque em “Continuar o mês”; o que já foi respondido não é pedido de novo.</p>' : ''}${s.vencedores.length ? `<p class="folha"><b>Domínio mundial:</b> ${s.vencedores.map(nome).join(', ')}.</p>` : ''}${guerras()}${Observatorio.relatorio(ultimo)}${territorio()}${cartoes()}
+    <details id="d-rel"><summary>Relações e hegemonia</summary>${mapa()}
     <h2>Hegemonia</h2><div class="folha">${ordem.map((id) => `<div class="linha"><span>${tag(id)} ${nome(id)}</span><b class="num">${n1(h[id].total)}</b></div><div class="barra" style="--c:var(--${id})"><i style="width:${Math.min(100, h[id].total * 2)}%"></i></div>`).join('')}
     ${grafico()}<p class="suave">Índice de 0 a 100 dividido entre os cinco. Pesos: ${Object.entries(M.PESOS).map(([k, v]) => `${({ industria: 'indústria', prestigio: 'prestígio' })[k] || k} ${v * 100}%`).join(', ')}.</p></div>
-    <h2>Crises em curso</h2><div class="folha">${s.crises.length ? `<ul>${s.crises.map((c) => `<li>${esc(c.nome)}, ${c.pais ? nome(c.pais) : 'mundial'} <span class="suave">(mais ${c.meses} meses)</span></li>`).join('')}</ul>` : 'Nenhuma agora.'}</div>`;
+    </details><h2>Crises em curso</h2><div class="folha">${s.crises.length ? `<ul>${s.crises.map((c) => `<li>${esc(c.nome)}, ${c.pais ? nome(c.pais) : 'mundial'} <span class="suave">(mais ${c.meses} meses)</span></li>`).join('')}</ul>` : 'Nenhuma agora.'}</div>`;
   }
   const dl = (campos) => `<dl>${campos.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>`;
   const bi = (v) => 'US$ ' + Math.round(v).toLocaleString('pt-BR') + ' bi';
@@ -230,6 +256,8 @@
     $('parar').hidden = !ocupado;
     $('tela').innerHTML = ABAS[aba][1]();
     abertos.forEach((id) => $(id) && ($(id).open = true));
+    $('globais').innerHTML = numerosGlobais();
+    $('menu').textContent = `☰ ${ABAS[aba][0]}`;
     $('abas').innerHTML = Object.entries(ABAS).map(([k, [t]]) => `<button data-aba="${k}" ${k === aba ? 'aria-current="page"' : ''}>${t}</button>`).join('');
   }
 
@@ -283,7 +311,12 @@
     const grande = ev.target.closest('[data-grande]');
     if (grande) { obs.regiao = grande.dataset.grande; obs.visao = 'regioes'; aba = 'global'; desenhar(); scrollTo(0, 0); return; }
     if (area) { const x = $('rolagem')?.scrollLeft; regiao = area.dataset.regiao; desenhar(); if ($('rolagem')) $('rolagem').scrollLeft = x; return; }
-    const b = ev.target.closest('button'); if (!b) return;
+    const marca = ev.target.closest('g[data-pais]');
+    if (marca) { paisAtual = marca.dataset.pais; desenhar(); return; }
+    const b = ev.target.closest('button');
+    if (b?.id === 'menu') { document.body.classList.toggle('menu-aberto'); return; }
+    document.body.classList.remove('menu-aberto');
+    if (!b) return;
     if (b.dataset.aba) { aba = b.dataset.aba; desenhar(); scrollTo(0, 0); return; }
     if (b.id === 'avancar') return avancar(cfg.periodo);
     if (b.id === 'parar') return sinal?.abort();
