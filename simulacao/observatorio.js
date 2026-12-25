@@ -17,9 +17,10 @@
   function programas(s, iso) {
     const g = P.prog(s, iso);
     const andando = g.lista.length ? `<ul>${g.lista.map((x) => { const c = P.CAT[x.k]; return `<li><b>${c[0]}</b> ${x.pausa ? '<span class="ruim">parado</span>' : ''}<br><span class="suave">etapa ${Math.min(4, x.etapa + 1)} de 4 · ${Math.round(x.f * 100)}% do trabalho · começou em ${quando(x.ini)}, prazo de ${c[2]} anos · gasto ${bi(x.gasto)} · ${c[3]}% do PIB por ano${x.atraso ? ` · ${x.atraso} meses de atraso` : ''}${x.com ? ' · com ' + W.nome(x.com) : ''} · esperado 100%, obtido até agora ${Math.round(x.obtido * 100)}%</span><div class="barra" style="--c:var(--realce)"><i style="width:${x.f * 100}%"></i></div></li>`; }).join('')}</ul>` : '<p class="suave">Nenhum projeto em andamento.</p>';
-    const situacao = s.arsenais.includes(iso) ? (P.RECONHECIDOS.includes(iso) ? 'potência nuclear reconhecida pelo tratado de não proliferação' : 'tem capacidade nuclear militar') : P.FORA_TNP.includes(iso) ? 'fora do tratado de não proliferação' : 'sem arsenal; comprometido com o tratado de não proliferação';
+    const situacao = s.arsenais.includes(iso) ? (P.RECONHECIDOS.includes(iso) ? 'potência nuclear reconhecida pelo tratado de não proliferação' : 'tem capacidade nuclear militar') : P.FORA_TNP.includes(iso) ? 'fora do tratado de não proliferação' : s.denuncias[iso] !== undefined ? 'abandonou os compromissos de não proliferação' : s.contido[iso] > s.turno ? `sob acordo de contenção até ${quando(s.contido[iso])}` : 'sem arsenal';
+    const presos = W.compromissos(s, iso);
     return sec('proj', `Projetos nacionais (${g.lista.length})`, `${andando}<p class="suave">Concluídos: ${g.feitos}. Cancelados: ${g.falhas}.</p>`)
-      + sec('nuc', 'Programa nuclear', `<p>${situacao[0].toUpperCase() + situacao.slice(1)}.</p><p><b>Civil</b></p>${Object.entries(P.NUC).filter(([k]) => k !== 'estrategico').map(([k, t]) => barra(t, g.nuc[k])).join('')}<p><b>Estratégico (indicador abstrato)</b></p>${barra(P.NUC.estrategico, g.nuc.estrategico)}`)
+      + sec('nuc', 'Programa nuclear', `<p>${situacao[0].toUpperCase() + situacao.slice(1)}.</p>${presos.length ? `<p class="suave">O que segura este país: ${presos.join('; ')}.</p>` : ''}<p><b>Civil</b></p>${Object.entries(P.NUC).filter(([k]) => k !== 'estrategico').map(([k, t]) => barra(t, g.nuc[k])).join('')}<p><b>Estratégico (indicador abstrato)</b></p>${barra(P.NUC.estrategico, g.nuc.estrategico)}`)
       + sec('esp', 'Programa espacial', Object.entries(P.ESP).map(([k, t]) => barra(t, g.esp[k])).join(''));
   }
   function influencia(s, iso) {

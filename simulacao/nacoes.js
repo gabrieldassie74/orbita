@@ -76,7 +76,7 @@
   }
   function iniciar(s) {
     s.nac ||= Object.fromEntries(OUTROS.map((i) => [i, iniciarNacao(i)]));
-    s.prog ||= {}; s.relN ||= {}; s.mem ||= {}; s.tratados ||= []; s.ofertas ||= []; s.pauta ||= []; s.arsenais ||= [...P.ARSENAL];
+    s.prog ||= {}; s.relN ||= {}; s.mem ||= {}; s.tratados ||= []; s.ofertas ||= []; s.pauta ||= []; s.arsenais ||= [...P.ARSENAL]; s.denuncias ||= {}; s.contido ||= {}; s.expostos ||= {}; s.rigor ||= 0;
     if (!s.alvoInf) { s.struct0 = estrutura(s); s.alvoInf = Object.fromEntries(Object.entries(s.influencia).map(([k, r]) => [k, { ...r }])); }
     for (const id of IDS) { P.prog(s, id); s.paises[id].espaco = P.nivelEsp(s, id); if (s.paises[id].nuclear && !s.arsenais.includes(id)) s.arsenais.push(id); }
   }
@@ -162,9 +162,17 @@
       com = ['USA', 'CHN', 'FRA', 'RUS', 'DEU', 'JPN', 'IND'].filter((o) => o !== iso && rel(s, iso, o) > -10).sort((a, b) => rel(s, iso, b) - rel(s, iso, a))[0];
       if (!com) return 'nenhum fornecedor estrangeiro aceita vender os satélites';
     }
+    let rompe = false;
+    if (chave === 'nuc:estrategico' && !P.FORA_TNP.includes(iso) && !s.arsenais.includes(iso) && s.denuncias[iso] === undefined) {
+      if (s.contido[iso] > s.turno) return 'há um acordo de contenção nuclear em vigor';
+      if (!emPerigo(s, iso)) return 'os tratados de não proliferação proíbem, e não há ameaça grave que justifique abandoná-los';
+      const falta = P.falta(s, iso, chave, cap(s, iso));
+      if (falta) return falta;
+      rompe = true;
+    }
     const erro = P.iniciar(s, iso, chave, cap(s, iso), com);
+    if (!erro && rompe) denunciar(s, iso);
     if (!erro && (IDS.includes(iso) || (relevante(iso) && (chave.includes(':'))))) registrar(s, 'projeto', `${nome(iso)} inicia: ${P.CAT[chave][0].toLowerCase()}${com ? ', com ' + nome(com) : ''}.`, iso);
-    if (!erro && chave === 'nuc:estrategico' && !P.FORA_TNP.includes(iso) && s.paises[iso]) s.paises[iso].prestigio -= 2;
     return erro;
   }
   function cancelarProjeto(s, iso, chave) {
@@ -179,8 +187,7 @@
     let melhor = null, nota = 0;
     for (const [k, d] of Object.entries(P.CAT)) {
       if (andando.includes(k) || (filtro && !filtro(k)) || P.falta(s, iso, k, c)) continue;
-      const ambicao = !s.arsenais.includes(iso) && c.pib > 200 && c.tec > 35 && !P.FORA_TNP.includes(iso)
-        && ((prio.seguranca + Math.min(0.35, s.turno / 500) > 0.65 && ameacado(s, iso)) || (c.pib > 3000 && s.turno > 120 && prio.autonomia > 0.6)); // ameaça, ou ambição de grande potência
+      const ambicao = !s.arsenais.includes(iso) && s.denuncias[iso] !== undefined; // só quem abandonou os compromissos
       if (k === 'nuc:estrategico' && !ambicao) continue;
       const lacuna = k.includes(':') ? (100 - P.area(s, iso, k)) / 100 : 0.7;
       const peso = k.startsWith('nuc:') ? 0.75 : k.startsWith('esp:') ? 0.85 : 1;
@@ -192,6 +199,37 @@
   }
   const ameacado = (s, iso) => Object.keys(s.mem[iso]?.saldo || {}).some((o) => s.mem[iso].saldo[o] < -25) || s.arsenais.some((o) => o !== iso && rel(s, iso, o) < -30)
     || Object.entries(REL0).some(([k, v]) => v <= -45 && k.split('-').includes(iso)) || (IDS.includes(iso) && G.Politica.inimigos(s, iso).length > 0);
+
+  // ---------- não proliferação: compromissos reais que seguram quem não tem a bomba ----------
+  const ZONAS = [['Tratado de Tlatelolco (América Latina e Caribe sem armas nucleares)', (i) => ['am_sul', 'am_central', 'caribe'].includes(BASE[i].sub)],
+    ['Tratado de Pelindaba (África sem armas nucleares)', (i) => BASE[i].sub.startsWith('af_')], ['Tratado de Bangkok (Sudeste Asiático sem armas nucleares)', (i) => BASE[i].sub === 'as_sudeste'],
+    ['Tratado de Rarotonga (Pacífico Sul sem armas nucleares)', (i) => BASE[i].sub === 'oceania'], ['Tratado de Semipalatinsk (Ásia Central sem armas nucleares)', (i) => BASE[i].sub === 'as_central']];
+  const LEIS = { BRA: 'Constituição (só uso pacífico) e fiscalização mútua com a Argentina (ABACC)', ARG: 'Fiscalização mútua com o Brasil (ABACC)', DEU: 'Tratado 2+4, de 1990, em que renunciou a armas nucleares', JPN: 'Três princípios não nucleares e Constituição pacifista' };
+  const GUARDA_CHUVA = lista('ALB BEL BGR CAN HRV CZE DNK EST FIN GRC HUN ISL ITA LVA LTU LUX MNE NLD MKD NOR POL PRT ROU SVK SVN ESP SWE TUR DEU JPN KOR AUS');
+  const protegido = (s, iso) => (GUARDA_CHUVA.includes(iso) && rel(s, iso, 'USA') > 20) || s.acordos.some((a) => a.tipo === 'defesa' && (a.de === iso ? s.arsenais.includes(a.para) : a.para === iso && s.arsenais.includes(a.de)))
+    || vigentes(s, iso).some((t) => t.tipo === 'defesa' && s.arsenais.includes(t.a === iso ? t.b : t.a));
+  const emPerigo = (s, iso) => (IDS.includes(iso) && G.Politica.inimigos(s, iso).length > 0) || s.arsenais.some((o) => o !== iso && rel(s, iso, o) <= -50);
+  function compromissos(s, iso) {
+    if (P.FORA_TNP.includes(iso) || P.RECONHECIDOS.includes(iso)) return [];
+    if (s.denuncias[iso] !== undefined) return [];
+    return ['Tratado de Não Proliferação (TNP), com inspeções da agência atômica'].concat(ZONAS.filter((z) => z[1](iso)).map((z) => z[0]), LEIS[iso] || [], protegido(s, iso) ? 'Proteção do guarda-chuva nuclear de um aliado' : []);
+  }
+  // Abandonar os compromissos é uma decisão rara e cara; só depois dela a pesquisa militar pode começar.
+  function denunciar(s, iso) {
+    s.denuncias[iso] = s.turno; delete s.contido[iso];
+    for (const o of IDS) if (o !== iso) { mudaRel(s, iso, o, -10); lembrar(s, o, iso, -10, 'abandonou os compromissos de não proliferação'); }
+    if (s.paises[iso]) s.paises[iso].prestigio -= 5;
+    registrar(s, 'nuclear', `${nome(iso)} anuncia que abandona os compromissos de não proliferação. Fornecedores cortam equipamento sensível.`, iso);
+  }
+  const elegivel = (s, iso) => { const c = cap(s, iso); return !s.arsenais.includes(iso) && !P.FORA_TNP.includes(iso) && s.denuncias[iso] === undefined && !(s.contido[iso] > s.turno) && c.pib > 200 && c.tec > 35; };
+  function romper(s, iso) {
+    if (!elegivel(s, iso)) return;
+    const prio = prioridades(s, iso), c = cap(s, iso);
+    let chance = emPerigo(s, iso) ? (protegido(s, iso) ? 0.002 : 0.02) : (s.turno > 240 && c.pib > 3000 && prio.autonomia > 0.75 && !protegido(s, iso) ? 0.002 : 0);
+    if (ZONAS.some((z) => z[1](iso))) chance *= 0.4;
+    if (LEIS[iso]) chance *= 0.4;
+    if (chance && rnd(s) < chance) denunciar(s, iso);
+  }
 
   // Resultado parcial de um projeto aplicado ao país.
   function efeito(s, iso, k, f) {
@@ -225,6 +263,7 @@
         x.com = null; x.atraso += 18; x.f = Math.max(0, x.f - 0.1);
       }
       const p = s.paises[iso], c = cap(s, iso);
+      c.embargo = s.denuncias[iso] !== undefined; // controle de exportações dos fornecedores nucleares
       P.passo(s, iso, c, () => rnd(s), (tipo, texto, x, marco) => {
         const n = s.nac[iso];
         if (n && /cancelado|falha/.test(texto)) n.apr[P.CAT[x.k][1]] = (n.apr[P.CAT[x.k][1]] ?? 1) * 0.75; // aprende com o fracasso
@@ -234,23 +273,36 @@
     }
   }
 
-  // Parte estratégica nuclear: fiscalização, descoberta, sanções e arsenal.
+  // Parte estratégica nuclear: fiscalização, sanções, acordo de contenção e arsenal.
   function passoNuclear(s) {
+    if (s.turno % 60 === 59) registrar(s, 'nuclear', `Conferência de revisão do TNP: ${s.rigor ? 'os países aprovam inspeções mais duras' : 'os compromissos são reafirmados'}.`, null);
     for (const iso of Object.keys(s.prog)) {
       const g = s.prog[iso];
-      if (g.nuc.estrategico >= 100 && !s.arsenais.includes(iso)) {
+      if (s.turno % 12 === 0) romper(s, iso);
+      if (s.arsenais.includes(iso)) continue;
+      if (g.nuc.estrategico >= 100) {
         s.arsenais.push(iso); if (s.paises[iso]) s.paises[iso].nuclear = 1;
+        s.rigor = Math.min(3, s.rigor + 1);
         for (const o of IDS) if (o !== iso) mudaRel(s, iso, o, -10);
         registrar(s, 'nuclear', `${nome(iso)} passa a ter capacidade nuclear militar. O mundo reage.`, iso);
+        continue;
       }
-      if (s.turno % 12 || s.arsenais.includes(iso) || !g.lista.some((x) => x.k === 'nuc:estrategico') || P.FORA_TNP.includes(iso)) continue;
-      if (rnd(s) < 0.35 * (1 - g.nuc.salvaguardas / 180)) {
-        if (s.paises[iso]) s.condenacoes[iso] = Math.max(s.condenacoes[iso] || 0, s.turno + 30); else s.nac[iso].sancao = s.turno + 36;
-        for (const o of ['USA', 'CHN', 'DEU', 'GBR', 'FRA', 'JPN']) if (o !== iso) { mudaRel(s, iso, o, -12); lembrar(s, o, iso, -10, 'pesquisa nuclear estratégica descoberta'); }
-        registrar(s, 'nuclear', `Fiscalização internacional aponta pesquisa estratégica em ${nome(iso)}: sanções e restrições de tecnologia.`, iso);
-        const n = s.nac[iso];
-        if (n && (n.prio.seguranca < 0.7 || n.estab < 30)) { cancelarProjeto(s, iso, 'nuc:estrategico'); n.apr.seguranca = 0.5; }
-      }
+      if (P.FORA_TNP.includes(iso) || !g.lista.some((x) => x.k === 'nuc:estrategico')) continue;
+      if (s.denuncias[iso] === undefined) { cancelarProjeto(s, iso, 'nuc:estrategico'); continue; }
+      // depois de exposto e de recusar o acordo, não há mais o que descobrir
+      if (s.turno % 12 || s.expostos[iso] === s.denuncias[iso] || rnd(s) >= (0.15 + 0.04 * s.rigor) * (1 - g.nuc.salvaguardas / 300)) continue;
+      // descoberto: sanções e, em seguida, a oferta das potências (suspender o programa em troca do fim das sanções)
+      registrar(s, 'nuclear', `Fiscalização internacional aponta pesquisa estratégica em ${nome(iso)}: sanções e restrições de tecnologia.`, iso);
+      for (const o of ['USA', 'CHN', 'DEU', 'GBR', 'FRA', 'JPN']) if (o !== iso) { mudaRel(s, iso, o, -12); lembrar(s, o, iso, -10, 'pesquisa nuclear estratégica descoberta'); }
+      s.rigor = Math.min(3, s.rigor + 0.5);
+      s.expostos[iso] = s.denuncias[iso];
+      if (rnd(s) < (emPerigo(s, iso) ? 0.3 : 0.7)) {
+        cancelarProjeto(s, iso, 'nuc:estrategico'); g.nuc.estrategico = Math.min(g.nuc.estrategico, 25);
+        s.contido[iso] = s.turno + 180; delete s.denuncias[iso];
+        for (const o of IDS) if (o !== iso) mudaRel(s, iso, o, 8);
+        registrar(s, 'nuclear', `Acordo de contenção: ${nome(iso)} suspende o programa militar, aceita inspeções por 15 anos e tem as sanções retiradas.`, iso);
+      } else if (s.paises[iso]) s.condenacoes[iso] = Math.max(s.condenacoes[iso] || 0, s.turno + 30);
+      else s.nac[iso].sancao = s.turno + 36;
     }
   }
 
@@ -415,5 +467,5 @@
   }
 
   G.Mundo = { BASE, ISOS, OUTROS, ATORES, BLOCOS, TRATADOS, TEMAS, PESO, nome, regiaoDe, rel, mudaRel, lembrar, saldo, iniciar, cap, prioridades, utilidade, negociar, propor, firmar, encerrar, responder, vigentes,
-    iniciarProjeto, cancelarProjeto, escolherProjeto, ameacado, passo, naRegiao, placarRegiao, donoRegiao, regioesDe, influencia, foto, AUTORITARIOS };
+    iniciarProjeto, cancelarProjeto, escolherProjeto, ameacado, passo, naRegiao, placarRegiao, donoRegiao, regioesDe, influencia, foto, AUTORITARIOS, compromissos, emPerigo };
 })(globalThis);

@@ -669,7 +669,7 @@
       p.energiaImp = lim(p.energiaImp, -100, 100);
       p.juros = lim(p.juros * 0.9, -3, 3);
       p.choque *= 0.9;
-      p.potencial = lim(p.potencial + (perfil.potencial - p.potencial) * 0.005, -1, 6);
+      p.potencial = lim(p.potencial + (perfil.potencial - p.potencial) * 0.012, -1, Math.min(6, perfil.potencial + 0.5)); // ganho de potencial é limitado e se desgasta
     }
     for (const id of IDS) G.Economia.atualizar(s, id);
     for (const k of Object.keys(s.relacoes)) s.relacoes[k] += ((D.RELACOES[k] - s.relacoes[k]) * 0.01);

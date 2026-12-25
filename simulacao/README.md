@@ -31,6 +31,10 @@ Classificações: Alemanha, Áustria, Suíça e Liechtenstein na Europa Ocidenta
 
 Um governo protagonista é consultado no começo, quando há motivo (crise, guerra, ameaça, troca de governo, proposta nova, projeto com problema, condição que ele definiu) e no relatório periódico. Os outros países decidem por regras; os afetados entram numa chamada conjunta, no máximo uma por ano. Todo o resto é calculado pelo motor.
 
+## Não proliferação
+
+Quem não tem a bomba está preso ao TNP e, conforme o caso, a zonas livres de armas nucleares (Tlatelolco, Pelindaba, Bangkok, Rarotonga, Semipalatinsk), a leis próprias (Brasil, Argentina, Alemanha, Japão) e à proteção de um aliado. Abandonar isso é raro, quase só sob ameaça grave. Depois vêm controle de exportações, inspeções, sanções e a oferta de um acordo de contenção (suspensão por 15 anos em troca do fim das sanções). Os gatilhos e as probabilidades são hipóteses do modelo.
+
 ## Limites conhecidos
 
 - Coeficientes são hipóteses calibradas por simulação, não previsões.

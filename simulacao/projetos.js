@@ -80,7 +80,7 @@
       }
       x.pausa = 0;
       const folga = Math.min(1, cap.pib * c[3] / 100 / c[4]); // país pequeno anda mais devagar
-      const ritmo = lim(0.55 + cap.tec / 200 + (cap.estab - 50) / 300, 0.35, 1.2) * (0.3 + 0.7 * folga) * (cap.crise ? 0.6 : 1) * (x.com ? 1.3 : 1);
+      const ritmo = lim(0.55 + cap.tec / 200 + (cap.estab - 50) / 300, 0.35, 1.2) * (0.3 + 0.7 * folga) * (cap.crise ? 0.6 : 1) * (x.com ? 1.3 : 1) * (cap.embargo && (x.k === 'nuc:estrategico' || x.k === 'nuc:industria') ? 0.8 : 1);
       custear(c[3]); x.gasto += cap.pib * c[3] / 1200;
       if (rnd() < 0.004 + (cap.crise ? 0.02 : 0) + Math.max(0, 40 - cap.estab) / 2000) { x.atraso += 6; x.f = Math.max(0, x.f - 6 / x.meses); if (x.atraso % 24 === 6) avisar('projeto', `${nome} sofre atraso e estouro de custo (${cap.crise ? 'crise' : 'problemas de execução'}).`, x); }
       const antes = x.f;

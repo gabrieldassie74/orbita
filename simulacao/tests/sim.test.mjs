@@ -344,3 +344,12 @@ test('avanço para quando algo grave acontece, conforme a sensibilidade', async 
   const j = J.novaPartida(2), r = await J.avancarPeriodo(j, 240, { ...op, sensibilidade: 'alta' });
   assert.ok(r.parou && r.feitos < 240);
 });
+
+test('não proliferação: sem ameaça grave, o Brasil não começa o programa militar', () => {
+  const s = globalThis.Motor.novoEstado(1), W = globalThis.Mundo;
+  assert.ok(W.compromissos(s, 'BRA').some((c) => c.includes('Tlatelolco')));
+  assert.ok(W.compromissos(s, 'DEU').some((c) => c.includes('2+4')));
+  Object.assign(globalThis.Projetos.prog(s, 'BRA').nuc, { pesquisa: 80, industria: 80, pessoal: 80 });
+  assert.match(W.iniciarProjeto(s, 'BRA', 'nuc:estrategico'), /não proliferação/);
+  assert.equal(s.denuncias.BRA, undefined);
+});

@@ -56,7 +56,7 @@
       const v = bruto - 0.8 * e.adapta[k];
       if (v <= 0.005) continue; cresc['falta de ' + W.BENS[k].nome] = -v * W.BENS[k].peso * 3.5; inf['falta de ' + W.BENS[k].nome] = v * W.BENS[k].peso * 5;
     }
-    cresc['infraestrutura'] = (media(p.geo.infra) - b.infra) * 0.05;
+    cresc['infraestrutura'] = Math.min(0.35, (media(p.geo.infra) - b.infra) * 0.025); // obra ajuda, com retorno decrescente
     cresc['qualificação da população'] = (so.qualif - b.qualif) * 0.015;
     cresc['população em idade de trabalhar'] = (100 - so.jovens - so.idosos - b.ativos) * 0.12;
     cresc['investimento'] = (e.invest - b.invest) * 0.06;
