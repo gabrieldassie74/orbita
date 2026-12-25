@@ -24,7 +24,7 @@
   const orientacao = (s, id) => s.paises[id].pol.partidos[s.paises[id].pol.governo].linha;
 
   // Decisões que passam pelo Legislativo, com o quanto cada uma é difícil de aprovar.
-  const VOTACAO = { programa_social: 8, austeridade: -8, cortar_impostos: 6, aumentar_impostos: -14, reforma_institucional: -8, reforma_educacional: -2, politica_migratoria: -4, investir_defesa: 4, programa_nuclear: -15, atacar: -18, invadir: -12 };
+  const VOTACAO = { programa_social: 8, austeridade: -8, cortar_impostos: 6, aumentar_impostos: -14, reforma_institucional: -8, reforma_educacional: -2, politica_migratoria: -4, investir_defesa: 4, programa_nuclear: -4, atacar: -18, invadir: -12 };
   // Devolve null se aprovado, ou o placar se o Legislativo barrou.
   function legislativo(s, id, tipo) {
     if (!(tipo in VOTACAO)) return null;

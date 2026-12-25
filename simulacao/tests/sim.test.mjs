@@ -287,3 +287,9 @@ test('décadas: anais de todos os anos, crônica completa, auditoria limpa e o p
   assert.ok(G_H.relatorio(j.estado, 2030, 2060).marcos.length > 10);
   assert.deepEqual(J.refazer(j), j.estado);
 });
+
+test('governos automáticos buscam espaço e arsenal nuclear com o tempo', async () => {
+  const p = (await rodar(1, 180)).estado.paises;
+  assert.ok(p.BRA.nuclear && p.DEU.nuclear);
+  assert.ok(p.BRA.espaco >= 2);
+});

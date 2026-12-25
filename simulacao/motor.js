@@ -59,7 +59,7 @@
     sabotar: { nome: 'Sabotar', custo: 0.1, alvo: true, secreta: true },
     informar_aliado: { nome: 'Informar um parceiro', custo: 0, alvo: true, secreta: true },
     servicos_espaciais: { nome: 'Oferecer satélites e cooperação espacial', custo: 0.1, regiao: true },
-    programa_nuclear: { nome: 'Iniciar programa nuclear', custo: 0.3, atraso: 60, efeito: { nuclear: 1 } },
+    programa_nuclear: { nome: 'Iniciar programa nuclear', custo: 0.3, atraso: 36, efeito: { nuclear: 1 } },
     atacar: { nome: 'Atacar um país (guerra)', custo: 1.0, alvo: true },
     propor_paz: { nome: 'Propor cessar-fogo', custo: 0, alvo: true },
     embargo: { nome: 'Embargar exportações para', custo: 0, alvo: true },

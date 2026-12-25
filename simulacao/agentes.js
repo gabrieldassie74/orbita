@@ -74,7 +74,8 @@
       ...segredos(s, memorias, id),
       `Pedidos em votação agora: ${JSON.stringify(s.resolucoes.map((r) => ({ id: r.id, pedido_por: r.de, regiao: r.regiao })))}`,
       `Espaço (seu nível: ${p.espaco} de ${D.ESPACO_MAXIMO}): programa_espacial sobe um nível em 2 anos, com tecnologia e prestígio. servicos_espaciais (região) troca satélites e cooperação por influência, mais forte quanto maior o nível. Nível alto também pesa nas ameaças e ajuda a descobrir mentiras e blefes dos outros.`,
-      `Pressão e engano: ameacar (país): ele cede (aproximação forçada, retira tarifas e sanções contra você) ou resiste (relação despenca). intimidar_regiao: mais influência que a diplomacia, mas irrita os rivais e deixa a região aberta a oferecer_protecao de outro país, que faz o intimidador perder muito. prometer_regiao: promessa que você não pretende cumprir, rende influência barata e pode ser descoberta. Em ameacar e intimidar_regiao, "nivel":"blefe" finge mais força do que tem, com risco de ser descoberto. Seu poder de ameaça é ${Math.round(M.poder(s, id))}; arsenal nuclear e regiões dominadas aumentam. programa_nuclear (só quem não tem) traz sanções e leva 5 anos. Armas nucleares nunca são usadas, só pesam na ameaça.`,
+      `Países que se desenvolvem costumam buscar capacidades estratégicas: subir no espaço e, se não têm arsenal, considerar o programa nuclear para não ficarem vulneráveis. Reavalie isso a cada ano, conforme seus interesses e as ameaças que sofre.`,
+      `Pressão e engano: ameacar (país): ele cede (aproximação forçada, retira tarifas e sanções contra você) ou resiste (relação despenca). intimidar_regiao: mais influência que a diplomacia, mas irrita os rivais e deixa a região aberta a oferecer_protecao de outro país, que faz o intimidador perder muito. prometer_regiao: promessa que você não pretende cumprir, rende influência barata e pode ser descoberta. Em ameacar e intimidar_regiao, "nivel":"blefe" finge mais força do que tem, com risco de ser descoberto. Seu poder de ameaça é ${Math.round(M.poder(s, id))}; arsenal nuclear e regiões dominadas aumentam. programa_nuclear (só quem não tem) traz condenação e perda de confiança e leva 3 anos. Armas nucleares nunca são usadas, só pesam na ameaça.`,
       `Regiões sob intimidação agora: ${JSON.stringify(Object.entries(s.coacao).flatMap(([k, r]) => Object.entries(r).filter(([, v]) => v >= 1).map(([o]) => `${o} em ${k}`)))}`,
       `Suas mentiras ainda não descobertas: ${JSON.stringify(s.farsas.filter((f) => f.de === id).map((f) => f.regiao || f.alvo))}`,
       `Regras do jogo: os governos podem blefar, mentir, omitir e descumprir o que prometeram. Nenhuma mensagem é garantia; compare o que os outros dizem com o que fazem. Você também pode fazer isso quando servir aos seus interesses. Romper um acordo custa prestígio e confiança. Sua justificativa e memória são secretas. Decida como ESTE governo decidiria, não como o mais sensato dos cinco decidiria.`,
@@ -211,6 +212,11 @@ Responda só com JSON: {"justificativa":"1 frase","analise_invasao":"ganho, cust
     if (s.crises.some((c) => c.pais === id) && sorteio(s, id, 'plano') < 0.35) acoes.unshift({ tipo: 'plano_emergencia' });
     const longo = ['investir_saude', 'reforma_educacional', 'manter_infraestrutura', 'explorar_recursos', p.divida / p.pib * 100 > D.IND.divida[1][id][0] + 8 ? 'aumentar_impostos' : p.desemprego < 3 ? 'abrir_imigracao' : 'investir_pesquisa'];
     if (sorteio(s, id, 'longo') < 0.14) acoes.push({ tipo: longo[Math.floor(sorteio(s, id, 'qlongo') * longo.length)] });
+    // ao se desenvolver, o país avança no espaço e, sem arsenal, acaba buscando um (bem antes se estiver sob ameaça)
+    const emObra = (k) => s.pendentes.some((e) => e.pais === id && e.efeito[k]);
+    if (s.turno >= 6 && !emObra('espaco') && sorteio(s, id, 'espaco') < 0.12) acoes.unshift({ tipo: 'programa_espacial' });
+    const ameacado = G.Politica.inimigos(s, id).length > 0 || feitoContra(s, id).some((e) => s.turno - e.t <= 12 && ['ameacar', 'atacar', 'sabotar'].includes(e.acao));
+    if (s.turno >= 12 && sorteio(s, id, 'nuclear') < (ameacado ? 0.3 : 0.07)) acoes.unshift({ tipo: 'programa_nuclear' });
     return { votos, justificativa: 'Regra automática.', acoes: acoes.filter((a) => !M.validar(s, id, a)).slice(0, M.MAX_ACOES), aceitar: [], memoria: null };
   }
 
