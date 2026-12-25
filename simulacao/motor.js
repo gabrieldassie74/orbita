@@ -394,7 +394,7 @@
       executar(s, id, acao, apoios);
     }
 
-    apurar(s, entradas.votos);
+    if (!entradas.semVoto) apurar(s, entradas.votos);
 
     s.pendentes = s.pendentes.filter((e) => {
       if (e.em > s.turno) return true;

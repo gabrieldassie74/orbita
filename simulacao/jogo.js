@@ -13,6 +13,16 @@
     if (erro) throw erro;
   }
 
+  // Mês sem consulta: os governos só mantêm a disputa de influência da última decisão. Votações esperam a próxima consulta.
+  async function manterRumo(jogo, salvar) {
+    const ultimo = jogo.log[jogo.log.length - 1]?.acoes || {};
+    const entradas = { acoes: Object.fromEntries(IDS.map((id) => [id, (ultimo[id] || []).filter((a) => a.tipo === 'buscar_influencia')])), semVoto: true };
+    jogo.estado = M.resolverMes(jogo.estado, entradas).estado;
+    jogo.log.push(entradas);
+    await salvar?.();
+    return jogo;
+  }
+
   // Avança um mês. Cada resposta recebida é guardada; se cair no meio, continua sem pagar de novo.
   async function avancar(jogo, { ia, rodadas, teto, salvar, progresso, sinal }) {
     const c = jogo.curso || (jogo.curso = novoCurso());
@@ -85,5 +95,5 @@
     return s;
   }
 
-  G.Jogo = { novaPartida, avancar, refazer };
+  G.Jogo = { novaPartida, avancar, manterRumo, refazer };
 })(globalThis);

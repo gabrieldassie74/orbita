@@ -145,8 +145,9 @@
     $('quando').textContent = `${quando(jogo.estado.turno)} · mês ${jogo.estado.turno + 1} · ${usaIA ? 'governos com Claude' : 'governos automáticos'}`;
     $('avancar').textContent = jogo.curso ? 'Continuar o mês' : 'Avançar 1 mês';
     $('avancar').disabled = ocupado;
+    $('ano').disabled = ocupado;
     $('parar').hidden = !ocupado;
-    $('tela').innerHTML = ABAS[aba][1]() + (aba === 'mundo' && !usaIA ? '<div class="botoes"><button data-acao="ano">Avançar 12 meses (automático)</button></div>' : '');
+    $('tela').innerHTML = ABAS[aba][1]();
     abertos.forEach((id) => $(id) && ($(id).open = true));
     $('abas').innerHTML = Object.entries(ABAS).map(([k, [t]]) => `<button data-aba="${k}" ${k === aba ? 'aria-current="page"' : ''}>${t}</button>`).join('');
   }
@@ -156,13 +157,15 @@
   const mensagemErro = (e) => ERROS[e?.code] || 'A chamada falhou. Toque em continuar para tentar de novo.';
   const ia = (texto) => sample.json(texto, { modelTier: cfg.tier, cache: false, signal: sinal.signal });
 
-  async function avancar(meses) {
+  async function avancar(meses, rapido) {
     if (ocupado) return;
-    ocupado = true; sinal = new AbortController(); desenhar();
+    ocupado = true; sinal = new AbortController(); $('escolha').hidden = true; desenhar();
     let erro = '';
     try {
       for (let i = 0; i < meses && !sinal.signal.aborted; i++) {
-        await J.avancar(jogo, { ia: cfg.modo === 'ia' && sample ? ia : null, rodadas: cfg.rodadas, teto: cfg.teto, salvar: meses > 1 ? null : salvar, sinal: sinal.signal, progresso: (t) => { $('status').textContent = t + '…'; } });
+        // no ano rápido os governos decidem a cada 3 meses (um mês pela metade é sempre terminado)
+        if (rapido && i % 3 && !jogo.curso) { await J.manterRumo(jogo, null); continue; }
+        await J.avancar(jogo, { ia: cfg.modo === 'ia' && sample ? ia : null, rodadas: cfg.rodadas, teto: cfg.teto, salvar: meses > 1 && !(cfg.modo === 'ia' && sample) ? null : salvar, sinal: sinal.signal, progresso: (t) => { $('status').textContent = t + '…'; } });
       }
     } catch (e) { erro = mensagemErro(e); if (!e?.code) console.error(e); }
     ocupado = false; $('status').textContent = erro; await salvar(); desenhar();
@@ -201,10 +204,18 @@
     if (b.dataset.aba) { aba = b.dataset.aba; desenhar(); scrollTo(0, 0); return; }
     if (b.id === 'avancar') return avancar(1);
     if (b.id === 'parar') return sinal?.abort();
+    if (b.id === 'ano') {
+      if (!(cfg.modo === 'ia' && sample)) return avancar(12);
+      const porConsulta = (cfg.rodadas + 1) * 5, resta = Math.max(0, cfg.teto - jogo.chamadas);
+      $('escolha').innerHTML = `<button data-acao="ano-rapido" class="principal">Rápido: ${porConsulta * 4} chamadas</button><button data-acao="ano-todo">Completo: ${porConsulta * 12} chamadas</button><button data-acao="ano-nao">Cancelar</button><p class="suave">Rápido: decidem a cada 3 meses. Completo: todo mês, bem mais demorado. Restam ${resta} chamadas no teto.</p>`;
+      $('escolha').hidden = false; return;
+    }
     const a = b.dataset.acao;
     if (b.dataset.camada) { camada = b.dataset.camada; desenhar(); return; }
     if (a === 'ampliar') { ampliado = !ampliado; desenhar(); return; }
-    if (a === 'ano') return avancar(12);
+    if (a === 'ano-rapido') return avancar(12, true);
+    if (a === 'ano-todo') return avancar(12);
+    if (a === 'ano-nao') { $('escolha').hidden = true; return; }
     if (a === 't-vazamento') { const f = A.testeVazamento(jogo.estado); teste = f.length ? `<p>Falhou: ${esc(f.slice(0, 5).join('; '))}</p>` : '<p>Passou: nenhum país recebe memória, linhas vermelhas ou mensagem privada de outro.</p>'; desenhar(); }
     if (a === 't-refazer') { const igual = JSON.stringify(J.refazer(jogo)) === JSON.stringify(jogo.estado); teste = `<p>${igual ? `Passou: refazer a partida (meses: ${jogo.log.length}) deu exatamente o mesmo mundo.` : 'Falhou: a partida refeita ficou diferente.'}</p>`; desenhar(); }
     if (a === 't-diferenca') return testarDiferenca();
