@@ -47,19 +47,21 @@
     const s = jogo.estado, inf = camada === 'influencia';
     const areas = Object.keys(Mapa).map((k) => {
       if (IDS.includes(k)) return `<path d="${Mapa[k]}" data-regiao="${k}" style="fill:var(--${k})"/>`;
+      const o = s.ocupacoes[k];
+      if (o) return `<path d="${Mapa[k]}" data-regiao="${k}" style="fill:var(--${o.por});fill-opacity:.55;stroke:var(--ruim);stroke-width:1.5;stroke-dasharray:3 2"/>`;
       const l = lider(s.influencia[k]), v = s.influencia[k][l];
       return `<path d="${Mapa[k]}" data-regiao="${k}" style="fill:${inf ? `var(--${l})` : 'var(--linha)'};fill-opacity:${inf ? (v >= D.DOMINIO ? 0.65 : 0.12 + v / 200) : 1}"/>`;
     }).join('');
     let detalhe = 'Toque numa área do mapa ou num nome abaixo.';
     if (regiao && IDS.includes(regiao)) detalhe = `<b>${nome(regiao)}</b>: território próprio. Domina ${M.dominadas(s, regiao).length} de ${D.VITORIA} regiões necessárias.`;
-    else if (regiao) detalhe = `<b>${D.REGIOES[regiao][0]}</b>: ${[...IDS].sort((a, b) => s.influencia[regiao][b] - s.influencia[regiao][a]).map((id) => `${tag(id)} ${Math.round(s.influencia[regiao][id])}%`).join(' · ')}`;
+    else if (regiao) detalhe = `<b>${D.REGIOES[regiao][0]}</b>: ${[...IDS].sort((a, b) => s.influencia[regiao][b] - s.influencia[regiao][a]).map((id) => `${tag(id)} ${Math.round(s.influencia[regiao][id])}%`).join(' · ')}<br><span class="suave">Benefício: ${D.BENEFICIOS[regiao].texto}. Resistência a invasão: ${D.BENEFICIOS[regiao].resistencia}/100.${s.ocupacoes[regiao] ? ` Ocupada por ${nome(s.ocupacoes[regiao].por)}${s.ocupacoes[regiao].legal ? ' com autorização' : ' sem autorização'} da ONU.` : ''}</span>`;
     return `<h2>Mapa do mundo</h2><div class="folha">
       <div class="botoes topo"><button data-camada="territorio" aria-pressed="${!inf}">Território atual</button><button data-camada="influencia" aria-pressed="${inf}">Influência</button><button data-acao="ampliar">${ampliado ? 'Reduzir' : 'Ampliar'}</button></div>
       <div class="rolar" id="rolagem"><svg class="mundo" style="width:${ampliado ? 260 : 100}%" viewBox="0 0 720 284" role="img" aria-label="Mapa-múndi com os territórios dos cinco países">${areas}</svg></div>
       <p>${detalhe}</p>
-      <ul>${Object.entries(D.REGIOES).map(([k, [t]]) => { const l = lider(s.influencia[k]), v = s.influencia[k][l]; return `<li><button class="reg" data-regiao="${k}"><span>${t}</span><span>${tag(l)} ${Math.round(v)}% ${v >= D.DOMINIO ? 'domina' : 'lidera'}</span></button></li>`; }).join('')}</ul>
+      <ul>${Object.entries(D.REGIOES).map(([k, [t]]) => { const o = s.ocupacoes[k], l = o ? o.por : lider(s.influencia[k]), v = s.influencia[k][l]; return `<li><button class="reg" data-regiao="${k}"><span>${t}</span><span>${tag(l)} ${Math.round(v)}% ${o ? 'ocupa' : v >= D.DOMINIO ? 'domina' : 'lidera'}</span></button></li>`; }).join('')}</ul>
       <p>${IDS.map((id) => `${tag(id)} ${M.dominadas(s, id).length}/${D.VITORIA}`).join(' · ')}</p>
-      <p class="suave">Domina uma região quem chega a ${D.DOMINIO}% de influência; domina o mundo quem domina ${D.VITORIA}. As cores cheias são o território atual de cada país. Fronteiras de fato da base Natural Earth, o que não significa reconhecimento (ela mostra a Crimeia com a Rússia). As parcelas iniciais são hipótese do modelo.</p></div>`;
+      <p class="suave">Domina uma região quem chega a ${D.DOMINIO}% de influência; domina o mundo quem domina ${D.VITORIA}. Contorno tracejado é ocupação militar. As cores cheias são o território atual de cada país. Fronteiras de fato da base Natural Earth, o que não significa reconhecimento (ela mostra a Crimeia com a Rússia). As parcelas iniciais são hipótese do modelo.</p></div>`;
   }
   function mapa() {
     const pos = { USA: [62, 70], BRA: [130, 190], DEU: [190, 55], RUS: [268, 40], CHN: [300, 125] }, s = jogo.estado, h = M.hegemonia(s);
@@ -97,7 +99,7 @@
       <dl>${campos.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>
       <details id="d-${id}"><summary>Caráter e memória secreta</summary>
       <p><b>Prioridades:</b> ${perfil.prioridades.map(esc).join('; ')}.</p><p><b>Linhas vermelhas:</b> ${perfil.linhas.map(esc).join('; ')}.</p>
-      ${[['Última justificativa', mem.ultima], ['Curto prazo', mem.curto], ['Médio prazo', mem.medio], ['Longo prazo', mem.longo], ['Notas', mem.notas]].filter((x) => x[1]).map(([k, v]) => `<p><b>${k}:</b> ${esc(v)}</p>`).join('')}</details></div>`;
+      ${[['Última justificativa', mem.ultima], ['Última conta sobre invasão', mem.invasao], ['Curto prazo', mem.curto], ['Médio prazo', mem.medio], ['Longo prazo', mem.longo], ['Notas', mem.notas]].filter((x) => x[1]).map(([k, v]) => `<p><b>${k}:</b> ${esc(v)}</p>`).join('')}</details></div>`;
     }).join('') + '<p class="suave">* Índices do modelo, não são dados coletados.</p>' +
     `<h2>Perguntar a um governo</h2><div class="folha">${sample ? `<label for="c-pais">Governo</label><select id="c-pais">${IDS.map((id) => `<option value="${id}" ${id === consulta.pais ? 'selected' : ''}>${nome(id)}</option>`).join('')}</select>
     <label for="c-perg">Pergunta</label><input id="c-perg" maxlength="300" value="${esc(consulta.pergunta)}"><div class="botoes"><button data-acao="perguntar">Perguntar</button></div><p id="c-resp">${esc(consulta.resposta)}</p><p class="suave">Ele também pode blefar. A conversa não muda a simulação.</p>` : 'Disponível quando esta página é aberta no Claude.'}</div>`;
@@ -131,7 +133,7 @@
       <div class="botoes"><button data-acao="nova">Começar de novo</button></div><p id="nova-conf" class="suave">A semente define os imprevistos.</p></div>
     <h2>Dados iniciais</h2><div class="folha">${Object.entries(D.IND).map(([k, [t, v]]) => `<details id="d-i-${k}"><summary>${t}</summary><div class="rolar"><table>${IDS.map((id) => `<tr><td>${id}</td><td class="num">${n1(v[id][0])}</td><td>${v[id][1]}, ${v[id][2]}</td><td>${D.FONTES[v[id][3]]}</td></tr>`).join('')}</table></div></details>`).join('')}
     <details id="d-com"><summary>Comércio entre os cinco, 2024 (US$ bi)</summary><div class="rolar"><table><tr><th>de \\ para</th>${IDS.map((i) => `<th>${i}</th>`).join('')}</tr>${IDS.map((a) => `<tr><th>${a}</th>${IDS.map((b) => `<td class="num">${a === b ? '' : n1(D.COMERCIO[a][b])}</td>`).join('')}</tr>`).join('')}</table></div><p class="suave">${D.FONTES.ct}. Rússia: ${D.FONTES.ctm}.</p></details>
-    <p class="suave">Sem dado coletado (instituições V-Dem, aprovação, estabilidade, grupos de pressão, relações, prioridades): hipóteses do modelo. Fórmulas e coeficientes também são hipóteses, não previsões. Território não muda nesta versão.</p></div>`;
+    <p class="suave">Sem dado coletado (instituições V-Dem, aprovação, estabilidade, grupos de pressão, relações, prioridades): hipóteses do modelo. Fórmulas e coeficientes também são hipóteses, não previsões. Invasões são abstratas e não mudam as fronteiras oficiais. Na vida real a reação a uma invasão sem aval varia muito (a do Iraque em 2003 não gerou sanções amplas; a da Ucrânia em 2022 gerou); aqui a punição é igual para todos, o que é uma simplificação.</p></div>`;
   }
 
   const ABAS = { mundo: ['Mundo', telaMundo], paises: ['Países', telaPaises], diplomacia: ['Diplomacia', telaDiplomacia], tempo: ['Linha do tempo', telaTempo], ajustes: ['Ajustes', telaAjustes] };

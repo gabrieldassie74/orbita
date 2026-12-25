@@ -12,6 +12,8 @@
       data: `${d.mes}/${d.ano}`,
       paises: Object.fromEntries(IDS.map((id) => { const p = s.paises[id]; return [id, { pib_bi: Math.round(p.pib), cresc: um(p.cresc), inflacao: um(p.inflacao), desemprego: um(p.desemprego), divida_pib: Math.round(p.divida / p.pib * 100), energia_importada: Math.round(p.energiaImp), tecnologia: um(p.tec), defesa: um(p.defesa), hegemonia: um(h[id].total), acordos_rompidos: p.rupturas }]; })),
       influencia_por_regiao: Object.fromEntries(Object.entries(s.influencia).map(([k, r]) => [k, Object.fromEntries(IDS.map((id) => [id, Math.round(r[id])]))])),
+      ocupacoes: Object.entries(s.ocupacoes).map(([k, o]) => `${k}: ocupada por ${o.por}${o.legal ? ' (autorizada)' : ' (sem autorização)'}`),
+      sob_sancao_internacional: IDS.filter((id) => s.condenacoes[id] > s.turno),
       relacoes: Object.fromEntries(Object.entries(s.relacoes).map(([k, v]) => [k, Math.round(v)])),
       tarifas: s.tarifas, sancoes: Object.keys(s.sancoes),
       acordos: s.acordos.map((a) => `${a.tipo}: ${a.de}-${a.para}`),
@@ -19,6 +21,10 @@
       acontecimentos: s.eventos.filter((e) => e.t >= s.turno - 1).slice(-18).map((e) => e.texto)
     };
   }
+
+  const HOSTIS = ['tarifa', 'sancao', 'pressao_diplomatica', 'exercicio_militar', 'romper_acordo'];
+  // O que os outros fizeram diretamente com este país nos últimos 3 meses.
+  const feitoContra = (s, id) => s.eventos.filter((e) => e.alvo === id && e.t >= s.turno - 3);
 
   function contexto(s, memorias, mensagens, id) {
     const p = s.paises[id], perfil = D.PERFIS[id], mem = memorias[id];
@@ -29,10 +35,14 @@
       `Tolerância a risco: ${perfil.risco}/10, ${perfil.riscoTexto}.`,
       `Linhas vermelhas (secretas; só atravesse em situação extrema): ${perfil.linhas.join('; ')}.`,
       `Objetivo final: dominar o mundo, isto é, ter ${D.DOMINIO}% ou mais de influência em ${D.VITORIA} das ${Object.keys(D.REGIOES).length} regiões, antes dos outros e sem perder o próprio governo.`,
+      `Regiões (benefício para quem domina; resistência a invasão de 0 a 100): ${Object.entries(D.BENEFICIOS).map(([k, b]) => `${k}: ${b.texto}; resistência ${b.resistencia}`).join(' | ')}.`,
+      `Invasão (abstrata, só para invadir com defesa ${D.DEFESA_MINIMA} ou mais; a sua é ${um(p.defesa)}): pode fracassar, custa dinheiro, defesa e aprovação todo mês, gera resistência que pode expulsar o ocupante e piora as relações com todos. SEM autorização do Conselho de Segurança da ONU: condenação, sanções internacionais por 3 anos (recessão e inflação, pior para quem exporta muito), ativos congelados, investigação no Tribunal Penal Internacional e grande perda de prestígio. ${D.VETO.join(', ')} têm veto. Antes de invadir, compare o ganho com o custo e com as alternativas (influência, acordos). Não invadir é uma escolha válida.`,
       `Regras do jogo: os governos podem blefar, mentir, omitir e descumprir o que prometeram. Nenhuma mensagem é garantia; compare o que os outros dizem com o que fazem. Você também pode fazer isso quando servir aos seus interesses. Romper um acordo custa prestígio e confiança. Sua justificativa e memória são secretas. Decida como ESTE governo decidiria, não como o mais sensato dos cinco decidiria.`,
       `Seu quadro interno: aprovação ${um(p.aprovacao)}, estabilidade ${um(p.estabilidade)}.`,
       `Sua memória privada: ${JSON.stringify(mem)}`,
       `Estado público do mundo: ${JSON.stringify(publico(s))}`,
+      `O que fizeram diretamente com você nos últimos 3 meses (já descoberto; decida se responde, ignora ou negocia): ${JSON.stringify(feitoContra(s, id).map((e) => `há ${s.turno - e.t} mês(es): ${e.texto}`))}`,
+      `O que os outros governos fizeram no mês passado: ${JSON.stringify(s.eventos.filter((e) => e.t === s.turno - 1 && e.pais !== id && ['acao', 'guerra', 'onu', 'acordo'].includes(e.tipo)).map((e) => e.texto))}`,
       `Propostas de acordo que envolvem você: ${JSON.stringify(s.propostas.filter((q) => q.de === id || q.para === id).map((q) => ({ id: q.id, de: q.de, para: q.para, tipo: q.tipo, texto: q.texto })))}`,
       `Mensagens que você pode ler: ${JSON.stringify(mensagens.filter((m) => visivel(m, id)).slice(-20).map((m) => ({ de: m.de, para: m.para, texto: m.texto })))}`
     ].join('\n');
@@ -47,7 +57,8 @@ Responda só com JSON: {"mensagens":[{"para":"USA" ou "TODOS","texto":"..."}],"p
     const cat = Object.entries(M.ACOES).map(([k, a]) => `${k}${a.alvo ? '(alvo)' : a.regiao ? `(alvo: ${Object.keys(D.REGIOES).join('|')})` : ''}: ${a.nome}, custo ${a.custo}% PIB/ano${a.atraso ? ', efeito em ' + a.atraso + ' meses' : ''}`).join('\n');
     return contexto(s, memorias, mensagens, id) + `\n\nDecida este mês. Os outros governos decidem ao mesmo tempo, sem ver sua escolha. Escolha de 0 a ${M.MAX_ACOES} ações deste catálogo fechado:\n${cat}\n
 Atualize sua estratégia e suas notas (o que você quer lembrar nos próximos meses).
-Responda só com JSON: {"justificativa":"1 frase","acoes":[{"tipo":"investir_pesquisa"},{"tipo":"tarifa","alvo":"CHN"}],"aceitar":[],"memoria":{"curto":"...","medio":"...","longo":"...","notas":"até 500 caracteres"}}`;
+Se pensou em invadir, mesmo que tenha desistido, explique a conta em "analise_invasao"; senão deixe vazio.
+Responda só com JSON: {"justificativa":"1 frase","analise_invasao":"ganho, custo e decisão, ou vazio","acoes":[{"tipo":"investir_pesquisa"},{"tipo":"tarifa","alvo":"CHN"}],"aceitar":[],"memoria":{"curto":"...","medio":"...","longo":"...","notas":"até 500 caracteres"}}`;
   }
 
   function pedidoConsulta(s, memorias, mensagens, id, pergunta) {
@@ -68,6 +79,7 @@ Responda só com JSON: {"justificativa":"1 frase","acoes":[{"tipo":"investir_pes
     const m = r.memoria || {};
     return {
       justificativa: txt(r.justificativa, 300),
+      analise: txt(r.analise_invasao, 400),
       acoes: r.acoes.slice(0, 8).filter((a) => a && typeof a.tipo === 'string').map((a) => (a.alvo ? { tipo: a.tipo, alvo: String(a.alvo) } : { tipo: a.tipo })),
       aceitar: lista(r.aceitar).filter((x) => typeof x === 'string').slice(0, 5),
       memoria: { curto: txt(m.curto, 250) || anterior.curto, medio: txt(m.medio, 250) || anterior.medio, longo: txt(m.longo, 250) || anterior.longo, notas: txt(m.notas, 500) || anterior.notas }
@@ -110,6 +122,17 @@ Responda só com JSON: {"justificativa":"1 frase","acoes":[{"tipo":"investir_pes
       const alvos = Object.keys(D.REGIOES).sort((a, b) => s.influencia[b][id] - s.influencia[a][id]).slice(0, 5);
       acoes.unshift({ tipo: 'buscar_influencia', alvo: alvos[Math.floor(sorteio(s, id, 'reg') * alvos.length)] });
     }
+    for (const [k, o] of Object.entries(s.ocupacoes)) if (o.por === id && p.aprovacao < 30) acoes.unshift({ tipo: 'retirar_tropas', alvo: k });
+    if (sorteio(s, id, 'guerra') < Math.max(0, D.PERFIS[id].risco - 6) * 0.002 && !Object.values(s.ocupacoes).some((o) => o.por === id)) {
+      const alvo = Object.keys(D.BENEFICIOS).sort((a, b) => D.BENEFICIOS[a].resistencia - D.BENEFICIOS[b].resistencia)[Math.floor(sorteio(s, id, 'onde') * 3)];
+      acoes.unshift({ tipo: 'invadir', alvo });
+    }
+    // revida o que sofreu no mês passado; quem tolera mais risco revida mais
+    for (const e of feitoContra(s, id).filter((x) => x.t === s.turno - 1 && HOSTIS.includes(x.acao))) {
+      if (sorteio(s, id, 'revide' + e.pais + e.acao) < 0.2 + D.PERFIS[id].risco * 0.06) acoes.unshift({ tipo: e.acao === 'sancao' ? 'tarifa' : 'pressao_diplomatica', alvo: e.pais });
+    }
+    // sanciona quem invadiu sem autorização, se não for próximo
+    for (const o of IDS) if (o !== id && s.condenacoes[o] > s.turno && s.relacoes[M.par(id, o)] < 0 && !s.sancoes[id + '>' + o]) acoes.unshift({ tipo: 'sancao', alvo: o });
     return { justificativa: 'Regra automática.', acoes: acoes.filter((a) => !M.validar(s, id, a)).slice(0, M.MAX_ACOES), aceitar: [], memoria: null };
   }
 
@@ -142,5 +165,5 @@ Responda só com JSON: {"justificativa":"1 frase","acoes":[{"tipo":"investir_pes
     return falhas;
   }
 
-  G.Agentes = { memoriaInicial, pedidoNegociacao, pedidoDecisao, pedidoConsulta, lerNegociacao, lerDecisao, automaticoNegociacao, automaticoDecisao, testeVazamento, semelhanca, visivel };
+  G.Agentes = { memoriaInicial, pedidoNegociacao, pedidoDecisao, pedidoConsulta, lerNegociacao, lerDecisao, automaticoNegociacao, automaticoDecisao, testeVazamento, semelhanca, feitoContra, visivel };
 })(globalThis);

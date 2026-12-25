@@ -65,6 +65,7 @@
       for (const pid of d.aceitar) if (!entradas.aceites.some((a) => a.id === pid) && v.propostas.some((p) => p.id === pid && p.para === id)) entradas.aceites.push({ pais: id, id: pid });
       if (d.memoria) jogo.memorias[id] = d.memoria;
       jogo.memorias[id].ultima = d.justificativa;
+      if (d.analise) jogo.memorias[id].invasao = d.analise;
     }
     const { estado, recusas } = M.resolverMes(s, entradas);
     jogo.avisos.push(...recusas.map((x) => ({ t: s.turno, texto: `${D.PERFIS[x.pais].nome}: ${x.motivo}.` })));

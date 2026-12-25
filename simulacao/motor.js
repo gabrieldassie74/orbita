@@ -43,16 +43,19 @@
     pressao_diplomatica: { nome: 'Pressão diplomática', custo: 0, alvo: true },
     exercicio_militar: { nome: 'Exercício militar', custo: 0.05, alvo: true },
     romper_acordo: { nome: 'Romper acordos', custo: 0, alvo: true },
-    buscar_influencia: { nome: 'Buscar influência numa região', custo: 0.1, regiao: true }
+    buscar_influencia: { nome: 'Buscar influência numa região', custo: 0.1, regiao: true },
+    pedir_autorizacao_onu: { nome: 'Pedir autorização ao Conselho de Segurança', custo: 0, regiao: true },
+    invadir: { nome: 'Invadir uma região', custo: 1.2, regiao: true },
+    retirar_tropas: { nome: 'Retirar tropas', custo: 0, regiao: true }
   };
   const TIPOS_ACORDO = { comercio: 'Comércio', tecnologia: 'Tecnologia', energia: 'Energia', defesa: 'Defesa', clima: 'Clima' };
   const MAX_ACOES = 3, DURACAO_ACORDO = 60, VALIDADE_PROPOSTA = 2;
 
   const inicial = () => Object.fromEntries(Object.entries(D.REGIOES).map(([k, r]) => [k, { ...r[1] }]));
-  const dono = (inf, k) => IDS.find((id) => inf[k][id] >= D.DOMINIO) || null;
-  const dominadas = (s, id) => Object.keys(D.REGIOES).filter((k) => dono(s.influencia, k) === id);
+  const dono = (s, k) => s.ocupacoes[k]?.por || IDS.find((id) => s.influencia[k][id] >= D.DOMINIO) || null;
+  const dominadas = (s, id) => Object.keys(D.REGIOES).filter((k) => dono(s, k) === id);
   // Partidas salvas antes do mapa ganham a influência inicial.
-  function migrar(s) { s.influencia ||= inicial(); s.vencedores ||= []; return s; }
+  function migrar(s) { s.influencia ||= inicial(); s.vencedores ||= []; s.ocupacoes ||= {}; s.autorizacoes ||= {}; s.condenacoes ||= {}; return s; }
 
   function disputar(s, id, k) {
     const r = s.influencia[k], p = s.paises[id];
@@ -60,6 +63,57 @@
     const soma = IDS.reduce((t, o) => t + r[o], 0);
     if (soma > 100) for (const o of IDS) if (o !== id) r[o] *= (100 - r[id]) / (soma - r[id]); // ganho de um sai dos outros
   }
+
+  // Voto no Conselho de Segurança. EUA, China e Rússia vetam quem não é próximo; os demais membros entram como sorteio.
+  function votarONU(s, id, k) {
+    const vetos = D.VETO.filter((o) => o !== id && s.relacoes[par(id, o)] < 30);
+    const passou = !vetos.length && aleatorio(s) < 0.5;
+    if (passou) s.autorizacoes[id + '>' + k] = s.turno + 12;
+    registrar(s, 'onu', `Conselho de Segurança ${passou ? 'autoriza' : 'nega'} ação de ${D.PERFIS[id].nome} em ${D.REGIOES[k][0]}${vetos.length ? ' (veto: ' + vetos.map((o) => D.PERFIS[o].nome).join(', ') + ')' : ''}.`, id);
+  }
+
+  function invadir(s, id, k) {
+    const p = s.paises[id], nome = D.PERFIS[id].nome, legal = (s.autorizacoes[id + '>' + k] || 0) > s.turno;
+    const venceu = aleatorio(s) < lim((p.defesa - D.BENEFICIOS[k].resistencia) / 100 + 0.55, 0.05, 0.9);
+    const anterior = s.ocupacoes[k]?.por;
+    p.defesa -= 4; // perdas do próprio invasor
+    p.aprovacao -= legal ? 3 : 8;
+    for (const o of IDS) if (o !== id) mudaRelacao(s, id, o, legal ? -5 : -25);
+    if (venceu) {
+      s.ocupacoes[k] = { por: id, desde: s.turno, legal };
+      const r = s.influencia[k];
+      for (const o of IDS) if (o !== id) r[o] *= 0.3;
+      r[id] = Math.min(100 - IDS.reduce((t, o) => t + (o === id ? 0 : r[o]), 0), Math.max(r[id], 60));
+    } else { p.defesa -= 4; p.prestigio -= 4; }
+    registrar(s, 'guerra', `${nome} invade ${D.REGIOES[k][0]}${legal ? ' com' : ' SEM'} autorização da ONU: ${venceu ? (anterior ? 'expulsa o ocupante e toma o controle' : 'toma o controle') : 'a invasão fracassa'}.`, id);
+    if (!legal) {
+      p.prestigio -= 10; p.rupturas++;
+      s.condenacoes[id] = s.turno + 36;
+      registrar(s, 'onu', `Assembleia Geral condena ${nome}; sanções internacionais, ativos congelados e investigação no Tribunal Penal Internacional.`, id);
+    }
+  }
+
+  function guerra(s) { // custos e ganhos que duram enquanto houver ocupação ou domínio
+    for (const [k, o] of Object.entries(s.ocupacoes)) {
+      const p = s.paises[o.por], meses = s.turno - o.desde, res = D.BENEFICIOS[k].resistencia;
+      p.gastos.push({ c: res / 100 * 0.08, m: 1 }); // tropas e administração
+      p.aprovacao -= Math.min(1.2, 0.2 + meses * 0.02);
+      p.defesa -= res / 600;
+      if (aleatorio(s) < res / 3000 + Math.max(0, 25 - p.aprovacao) / 500) {
+        delete s.ocupacoes[k];
+        s.influencia[k][o.por] *= 0.3; p.prestigio -= 5;
+        registrar(s, 'guerra', `Resistência em ${D.REGIOES[k][0]} força a saída de ${D.PERFIS[o.por].nome}.`, o.por);
+      }
+    }
+    for (const k of Object.keys(D.REGIOES)) {
+      const id = dono(s, k);
+      if (!id) continue;
+      const p = s.paises[id], b = D.BENEFICIOS[k];
+      p.tec += b.tec || 0; p.defesa += b.defesa || 0; p.prestigio += b.prestigio || 0; p.industria += b.industria || 0;
+      if (b.energia && p.energiaImp > 0) p.energiaImp -= b.energia;
+    }
+  }
+  const bonus = (s, id, campo) => dominadas(s, id).reduce((t, k) => t + (D.BENEFICIOS[k][campo] || 0), 0);
 
   function aleatorio(s) { // mulberry32 com o estado guardado na partida
     s.rng = (s.rng + 0x6D2B79F5) | 0;
@@ -74,7 +128,7 @@
 
   function novoEstado(semente) {
     const s = { versao: 1, semente, rng: semente | 0, turno: 0, paises: {}, relacoes: copia(D.RELACOES), tarifas: {}, sancoes: {},
-      acordos: [], influencia: inicial(), vencedores: [], propostas: [], pendentes: [], crises: [], eventos: [], historico: [], seq: 1 };
+      acordos: [], influencia: inicial(), vencedores: [], ocupacoes: {}, autorizacoes: {}, condenacoes: {}, propostas: [], pendentes: [], crises: [], eventos: [], historico: [], seq: 1 };
     for (const id of IDS) {
       const p = D.PERFIS[id], v = (k) => D.IND[k][1][id][0];
       s.paises[id] = {
@@ -109,6 +163,9 @@
     const def = ACOES[acao && acao.tipo];
     if (!def) return 'ação fora do catálogo';
     if (def.regiao && !Object.hasOwn(D.REGIOES, acao.alvo)) return 'região inválida';
+    if (acao.tipo === 'invadir' && s.paises[id].defesa < D.DEFESA_MINIMA) return `defesa insuficiente para invadir (mínimo ${D.DEFESA_MINIMA})`;
+    if (acao.tipo === 'invadir' && s.ocupacoes[acao.alvo]?.por === id) return 'a região já está ocupada por você';
+    if (acao.tipo === 'retirar_tropas' && s.ocupacoes[acao.alvo]?.por !== id) return 'não há tropas suas nessa região';
     if (def.alvo && (!IDS.includes(acao.alvo) || acao.alvo === id)) return 'alvo inválido';
     const p = s.paises[id];
     if (def.custo > 0 && p.divida / p.pib * 100 >= COEF.dividaTeto) return 'sem espaço no orçamento (dívida no teto)';
@@ -131,7 +188,8 @@
       else aplicarEfeito(p, def.efeito);
     }
     const outro = a ? (def.regiao ? D.REGIOES[a][0] : D.PERFIS[a].nome) : '';
-    if (def.regiao) disputar(s, id, a);
+    if (acao.tipo === 'buscar_influencia') disputar(s, id, a);
+    if (acao.tipo === 'retirar_tropas') { delete s.ocupacoes[a]; p.aprovacao += 3; for (const o of IDS) if (o !== id) mudaRelacao(s, id, o, 4); }
     if (acao.tipo === 'tarifa') { s.tarifas[id + '>' + a] = (s.tarifas[id + '>' + a] || 0) + 1; mudaRelacao(s, id, a, -7); }
     if (acao.tipo === 'reduzir_tarifa') { s.tarifas[id + '>' + a]--; mudaRelacao(s, id, a, 4); }
     if (acao.tipo === 'sancao') { s.sancoes[id + '>' + a] = true; mudaRelacao(s, id, a, -18); }
@@ -144,7 +202,10 @@
       mudaRelacao(s, id, a, -22); p.prestigio -= 4; p.rupturas++;
       for (const o of IDS) if (o !== id && o !== a) mudaRelacao(s, id, o, -3);
     }
+    if (acao.tipo === 'pedir_autorizacao_onu') return votarONU(s, id, a); // o resultado já vira o registro
+    if (acao.tipo === 'invadir') return invadir(s, id, a);
     registrar(s, 'acao', `${nome}: ${def.nome.toLowerCase()}${outro ? ' (' + outro + ')' : ''}.`, id);
+    if (def.alvo) Object.assign(s.eventos[s.eventos.length - 1], { alvo: a, acao: acao.tipo });
   }
 
   function sortearCrises(s) {
@@ -274,8 +335,14 @@
       }
     }
 
+    guerra(s);
     for (const id of IDS) {
       const p = s.paises[id], perfil = D.PERFIS[id], c = impactoCrises(s, id);
+      if (s.condenacoes[id] > s.turno) { // isolamento: pesa mais em quem depende de exportar
+        const aberto = p.exportacoes0 / p.pib0;
+        c.cresc -= 1.2 + aberto * 10; c.inf += 2.5; c.aprov -= 3;
+      }
+      c.cresc += bonus(s, id, 'cresc'); c.inf += bonus(s, id, 'inf');
       const razao = p.divida / p.pib * 100;
       const comercio = (exportacoes(s, id) - p.exportacoes0 * (p.pib / p.pib0)) / p.pib * 100;
       const alvo = p.potencial + p.choque + c.cresc + comercio * COEF.comercio - p.juros * COEF.jurosCresc - Math.max(0, razao - 90) * COEF.arrasto + (p.tec - perfil.tec) * 0.02;
@@ -329,5 +396,5 @@
     return { estado: s, recusas };
   }
 
-  G.Motor = { COEF, PESOS, ACOES, TIPOS_ACORDO, MAX_ACOES, NOMES, novoEstado, resolverMes, proporAcordos, hegemonia, migrar, dono, dominadas, fluxo, validar, data, par };
+  G.Motor = { COEF, PESOS, ACOES, TIPOS_ACORDO, MAX_ACOES, NOMES, novoEstado, resolverMes, proporAcordos, hegemonia, migrar, votarONU, dono, dominadas, fluxo, validar, data, par };
 })(globalThis);

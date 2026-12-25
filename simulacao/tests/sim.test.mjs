@@ -79,11 +79,33 @@ test('romper acordo desfaz o acordo e custa prestígio e confiança', () => {
 test('influência: ganho de um sai dos outros, domínio dá vitória e partida antiga é migrada', () => {
   let s = M.novoEstado(3);
   for (let i = 0; i < 12; i++) s = M.resolverMes(s, { acoes: { CHN: [{ tipo: 'buscar_influencia', alvo: 'africa' }] } }).estado;
-  assert.equal(M.dono(s.influencia, 'africa'), 'CHN');
+  assert.equal(M.dono(s, 'africa'), 'CHN');
   for (const r of Object.values(s.influencia)) assert.ok(D.IDS.reduce((t, id) => t + r[id], 0) <= 100.001);
   for (const k of ['amlatina', 'europa', 'asialeste', 'oceania', 'amnorte']) Object.assign(s.influencia[k], { BRA: 0, USA: 10, CHN: 70, RUS: 0, DEU: 0 });
   assert.deepEqual(M.resolverMes(s, {}).estado.vencedores, ['CHN']);
   assert.equal(M.resolverMes(s, { acoes: { BRA: [{ tipo: 'buscar_influencia', alvo: 'lua' }] } }).recusas.length, 1);
   const antigo = M.novoEstado(3); delete antigo.influencia; delete antigo.vencedores;
   assert.ok(M.migrar(antigo).influencia.europa);
+});
+
+test('invasão: sem ONU pune, com veto é negada, sem defesa é recusada', () => {
+  const s = M.novoEstado(3);
+  assert.equal(M.resolverMes(s, { acoes: { BRA: [{ tipo: 'invadir', alvo: 'africa' }] } }).recusas.length, 1);
+  const r = M.resolverMes(s, { acoes: { RUS: [{ tipo: 'invadir', alvo: 'africa' }] } }).estado;
+  assert.ok(r.condenacoes.RUS > r.turno);
+  assert.ok(r.paises.RUS.prestigio < s.paises.RUS.prestigio - 8);
+  assert.ok(r.relacoes['DEU-RUS'] < s.relacoes['DEU-RUS'] - 15);
+  const v = M.resolverMes(s, { acoes: { RUS: [{ tipo: 'pedir_autorizacao_onu', alvo: 'africa' }] } }).estado;
+  assert.deepEqual(v.autorizacoes, {});
+  assert.ok(v.eventos.some((e) => e.tipo === 'onu' && e.texto.includes('veto')));
+});
+
+test('quem sofre uma ação fica sabendo no mês seguinte e pode revidar', () => {
+  const s = M.resolverMes(M.novoEstado(3), { acoes: { USA: [{ tipo: 'tarifa', alvo: 'CHN' }] } }).estado;
+  assert.equal(A.feitoContra(s, 'CHN').length, 1);
+  assert.equal(A.feitoContra(s, 'BRA').length, 0);
+  assert.ok(A.pedidoDecisao(s, A.memoriaInicial(), [], 'CHN').includes('há 1 mês(es): Estados Unidos: elevar tarifa (China).'));
+  let revidou = 0;
+  for (let k = 0; k < 40; k++) { const e = { ...s, semente: k }; if (A.automaticoDecisao(e, 'CHN').acoes.some((a) => a.alvo === 'USA')) revidou++; }
+  assert.ok(revidou > 8, String(revidou));
 });

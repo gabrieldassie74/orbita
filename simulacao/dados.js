@@ -70,6 +70,19 @@
     asialeste: ['Leste e Sudeste Asiático', { BRA: 1, USA: 35, CHN: 37, RUS: 3, DEU: 5 }],
     oceania: ['Oceania', { BRA: 1, USA: 52, CHN: 22, RUS: 1, DEU: 5 }]
   };
+  // Benefícios para quem domina (por influência ou ocupação) e resistência a uma invasão (0 a 100). Hipóteses do modelo.
+  // cresc/inf: pontos por ano enquanto durar; tec/defesa/prestigio/industria/energia: ganho por mês.
+  const BENEFICIOS = {
+    amlatina: { texto: 'alimentos e minérios: inflação menor e mais crescimento', inf: -0.5, cresc: 0.2, resistencia: 55 },
+    amnorte: { texto: 'energia e rotas do Ártico: menos dependência de energia e mais defesa', energia: 0.3, defesa: 0.08, resistencia: 75 },
+    europa: { texto: 'tecnologia e mercado rico: tecnologia e crescimento', tec: 0.12, cresc: 0.4, resistencia: 95 },
+    africa: { texto: 'minerais críticos: mais indústria e crescimento', industria: 0.05, cresc: 0.2, resistencia: 40 },
+    orientemedio: { texto: 'petróleo e gás: energia segura e inflação menor', energia: 0.6, inf: -0.4, resistencia: 60 },
+    asiacentral: { texto: 'mercado e rotas continentais: crescimento', cresc: 0.4, resistencia: 75 },
+    asialeste: { texto: 'semicondutores e manufatura: tecnologia e indústria', tec: 0.15, industria: 0.05, resistencia: 85 },
+    oceania: { texto: 'minérios e posição no Pacífico: defesa e prestígio', defesa: 0.08, prestigio: 0.1, resistencia: 45 }
+  };
+  const DEFESA_MINIMA = 30, VETO = ['USA', 'CHN', 'RUS'];
   const DOMINIO = 50, VITORIA = 5;
-  G.Dados = { REGIOES, DOMINIO, VITORIA, IDS, FONTES, IND, COMERCIO, PERFIS, RELACOES, MARCOS };
+  G.Dados = { BENEFICIOS, DEFESA_MINIMA, VETO, REGIOES, DOMINIO, VITORIA, IDS, FONTES, IND, COMERCIO, PERFIS, RELACOES, MARCOS };
 })(globalThis);
