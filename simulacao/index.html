@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Cinco Potências</title>
+<meta name="claude:search" content="Simulação geopolítica em português com cinco governos (Brasil, EUA, China, Rússia e Alemanha) conduzidos por Claude ou por regras automáticas. A cada mês eles negociam, blefam, fazem e rompem acordos; você observa mapa, hegemonia, diplomacia, crises e linha do tempo.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Condensed:wght@600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<header>
+  <div><h1>Cinco Potências</h1><p id="quando"></p></div>
+  <div class="acoes-topo"><button id="avancar" class="principal">Avançar 1 mês</button><button id="parar" hidden>Parar</button></div>
+  <p id="status" role="status"></p>
+</header>
+<main id="tela"></main>
+<nav id="abas"></nav>
+<script src="dados.js"></script><script src="motor.js"></script><script src="agentes.js"></script><script src="jogo.js"></script><script src="app.js"></script>
+</body>
+</html>

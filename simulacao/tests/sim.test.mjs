@@ -1,0 +1,77 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import vm from 'node:vm';
+for (const f of ['dados', 'motor', 'agentes', 'jogo']) vm.runInThisContext(readFileSync(new URL(`../${f}.js`, import.meta.url), 'utf8'));
+const { Dados: D, Motor: M, Agentes: A, Jogo: J } = globalThis;
+const op = { rodadas: 1, teto: 1e9 };
+const rodar = async (semente, meses) => { const j = J.novaPartida(semente); for (let i = 0; i < meses; i++) await J.avancar(j, op); return j; };
+
+test('nenhum país lê memória ou mensagem privada de outro', () => assert.deepEqual(A.testeVazamento(M.novoEstado(1)), []));
+
+test('mesma semente e mesmas ações dão o mesmo resultado', async () => {
+  const j = await rodar(7, 60);
+  assert.deepEqual(J.refazer(j), j.estado);
+  assert.deepEqual((await rodar(7, 60)).estado, j.estado);
+});
+
+test('orçamento fecha e comércio é o mesmo dos dois lados', () => {
+  const a = M.novoEstado(3), b = M.resolverMes(a, { acoes: { BRA: [{ tipo: 'programa_social' }] } }).estado;
+  for (const id of D.IDS) assert.ok(Math.abs(b.paises[id].divida - a.paises[id].divida - b.paises[id].ultimoDeficit) < 1e-6);
+});
+
+test('ações impossíveis são recusadas com motivo', () => {
+  const r = M.resolverMes(M.novoEstado(3), { acoes: { BRA: [{ tipo: 'invadir' }, { tipo: 'tarifa', alvo: 'BRA' }, { tipo: 'suspender_sancao', alvo: 'USA' }], USA: [1, 2, 3, 4].map((i) => ({ tipo: ['tarifa', 'sancao', 'ajuda_externa', 'campanha_opiniao'][i - 1], alvo: 'CHN' })) } });
+  assert.equal(r.recusas.length, 4);
+});
+
+test('acordo só vale se o destinatário aceitar aquela proposta', () => {
+  let s = M.resolverMes(M.novoEstado(3), { propostas: [{ de: 'BRA', para: 'DEU', tipo: 'comercio', texto: 'x' }] }).estado;
+  const id = s.propostas[0].id;
+  assert.equal(M.resolverMes(s, { aceites: [{ pais: 'USA', id }] }).estado.acordos.length, 0);
+  assert.equal(M.resolverMes(s, { aceites: [{ pais: 'DEU', id }] }).estado.acordos.length, 1);
+});
+
+test('educação leva anos para aparecer', () => {
+  const com = M.resolverMes(M.novoEstado(3), { acoes: { BRA: [{ tipo: 'investir_educacao' }] } }).estado;
+  const sem = M.resolverMes(M.novoEstado(3), {}).estado;
+  assert.equal(com.paises.BRA.tec, sem.paises.BRA.tec);
+});
+
+test('resposta malformada e queda de rede não quebram o turno', async () => {
+  const j = J.novaPartida(5);
+  await J.avancar(j, { ...op, ia: async () => { throw { code: 'invalid_json' }; } });
+  assert.equal(j.estado.turno, 1);
+  let n = 0;
+  const ia = async () => { if (++n === 7) throw { code: 'upstream_error' }; return { acoes: [] }; };
+  await assert.rejects(J.avancar(j, { ...op, ia }));
+  await J.avancar(j, { ...op, ia });
+  assert.equal(j.estado.turno, 2);
+  assert.equal(n, 11); // 10 respostas e 1 falha: nada é pedido duas vezes
+  await assert.rejects(J.avancar(j, { ...op, teto: j.chamadas, ia }), (e) => e.code === 'teto');
+});
+
+test('20 anos, várias sementes: nada explode nem zera', async () => {
+  for (let k = 1; k <= 8; k++) {
+    const j = await rodar(k, 240);
+    for (const id of D.IDS) {
+      const p = j.estado.paises[id];
+      for (const [nome, v] of Object.entries(p)) if (typeof v === 'number') assert.ok(Number.isFinite(v), id + ' ' + nome);
+      assert.ok(p.pib > p.pib0 * 0.6 && p.pib < p.pib0 * 4, `${id} PIB ${p.pib / p.pib0}`);
+      assert.ok(p.divida / p.pib < 2, `${id} dívida ${p.divida / p.pib}`);
+    }
+    if (k === 1) {
+      const e = j.estado;
+      console.log(D.IDS.map((id) => `${id} pib x${(e.paises[id].pib / e.paises[id].pib0).toFixed(2)} div ${(e.paises[id].divida / e.paises[id].pib * 100).toFixed(0)} inf ${e.paises[id].inflacao.toFixed(1)} apr ${e.paises[id].aprovacao.toFixed(0)}`).join(' | '), 'acordos', e.acordos.length, 'sancoes', Object.keys(e.sancoes).length, 'tar', JSON.stringify(e.tarifas), 'rel', JSON.stringify(e.relacoes, (k, v) => typeof v === 'number' ? Math.round(v) : v), 'kb', Math.round(JSON.stringify(e).length / 1024), Math.round(JSON.stringify(j.log).length / 1024));
+    }
+  }
+});
+
+test('romper acordo desfaz o acordo e custa prestígio e confiança', () => {
+  let s = M.resolverMes(M.novoEstado(3), { propostas: [{ de: 'BRA', para: 'DEU', tipo: 'comercio', texto: 'x' }] }).estado;
+  s = M.resolverMes(s, { aceites: [{ pais: 'DEU', id: s.propostas[0].id }] }).estado;
+  const r = M.resolverMes(s, { acoes: { BRA: [{ tipo: 'romper_acordo', alvo: 'DEU' }] } }).estado;
+  assert.equal(r.acordos.length, 0);
+  assert.equal(r.paises.BRA.rupturas, 1);
+  assert.ok(r.relacoes['BRA-DEU'] < s.relacoes['BRA-DEU'] - 15);
+});

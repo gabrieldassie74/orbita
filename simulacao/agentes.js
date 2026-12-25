@@ -1,0 +1,140 @@
+// Os cinco governos. Cada pedido é montado só com: estado público, memória do país e mensagens dele.
+(function (G) {
+  const D = G.Dados, M = G.Motor, IDS = D.IDS;
+  const um = (v) => Math.round(v * 10) / 10;
+
+  const memoriaInicial = () => Object.fromEntries(IDS.map((id) => [id, { curto: '', medio: '', longo: '', notas: '' }]));
+  const visivel = (m, id) => m.para === 'TODOS' || m.para === id || m.de === id;
+
+  function publico(s) {
+    const d = M.data(s.turno), h = M.hegemonia(s);
+    return {
+      data: `${d.mes}/${d.ano}`,
+      paises: Object.fromEntries(IDS.map((id) => { const p = s.paises[id]; return [id, { pib_bi: Math.round(p.pib), cresc: um(p.cresc), inflacao: um(p.inflacao), desemprego: um(p.desemprego), divida_pib: Math.round(p.divida / p.pib * 100), energia_importada: Math.round(p.energiaImp), tecnologia: um(p.tec), defesa: um(p.defesa), hegemonia: um(h[id].total), acordos_rompidos: p.rupturas }]; })),
+      relacoes: Object.fromEntries(Object.entries(s.relacoes).map(([k, v]) => [k, Math.round(v)])),
+      tarifas: s.tarifas, sancoes: Object.keys(s.sancoes),
+      acordos: s.acordos.map((a) => `${a.tipo}: ${a.de}-${a.para}`),
+      crises: s.crises.map((c) => c.nome + (c.pais ? ' (' + c.pais + ')' : ' (mundial)')),
+      acontecimentos: s.eventos.filter((e) => e.t >= s.turno - 1).slice(-18).map((e) => e.texto)
+    };
+  }
+
+  function contexto(s, memorias, mensagens, id) {
+    const p = s.paises[id], perfil = D.PERFIS[id], mem = memorias[id];
+    return [
+      `Você governa ${perfil.nome} (${id}) numa simulação de jogo, fictícia. Governante: ${M.NOMES[id][p.governante]} (personagem inventado).`,
+      `Perfil: ${perfil.tracos} Grupos de pressão: ${perfil.grupos.join(', ')}.`,
+      `Prioridades, em ordem: ${perfil.prioridades.map((x, i) => `${i + 1}. ${x}`).join('; ')}.`,
+      `Tolerância a risco: ${perfil.risco}/10, ${perfil.riscoTexto}.`,
+      `Linhas vermelhas (secretas; só atravesse em situação extrema): ${perfil.linhas.join('; ')}.`,
+      `Regras do jogo: os governos podem blefar, mentir, omitir e descumprir o que prometeram. Nenhuma mensagem é garantia; compare o que os outros dizem com o que fazem. Você também pode fazer isso quando servir aos seus interesses. Romper um acordo custa prestígio e confiança. Sua justificativa e memória são secretas. Decida como ESTE governo decidiria, não como o mais sensato dos cinco decidiria.`,
+      `Seu quadro interno: aprovação ${um(p.aprovacao)}, estabilidade ${um(p.estabilidade)}.`,
+      `Sua memória privada: ${JSON.stringify(mem)}`,
+      `Estado público do mundo: ${JSON.stringify(publico(s))}`,
+      `Propostas de acordo que envolvem você: ${JSON.stringify(s.propostas.filter((q) => q.de === id || q.para === id).map((q) => ({ id: q.id, de: q.de, para: q.para, tipo: q.tipo, texto: q.texto })))}`,
+      `Mensagens que você pode ler: ${JSON.stringify(mensagens.filter((m) => visivel(m, id)).slice(-20).map((m) => ({ de: m.de, para: m.para, texto: m.texto })))}`
+    ].join('\n');
+  }
+
+  function pedidoNegociacao(s, memorias, mensagens, id, rodada, total) {
+    return contexto(s, memorias, mensagens, id) + `\n\nRodada ${rodada} de ${total} de negociação. Envie no máximo 2 mensagens curtas, se fizer sentido. Para propor um acordo, use "propostas". Mensagens podem conter blefes. Para aceitar uma proposta dirigida a você exatamente como está, ponha o id em "aceitar". Não há detalhes militares operacionais neste jogo.
+Responda só com JSON: {"mensagens":[{"para":"USA" ou "TODOS","texto":"..."}],"propostas":[{"para":"CHN","tipo":"${Object.keys(M.TIPOS_ACORDO).join('|')}","texto":"..."}],"aceitar":["P1"]}`;
+  }
+
+  function pedidoDecisao(s, memorias, mensagens, id) {
+    const cat = Object.entries(M.ACOES).map(([k, a]) => `${k}${a.alvo ? '(alvo)' : ''}: ${a.nome}, custo ${a.custo}% PIB/ano${a.atraso ? ', efeito em ' + a.atraso + ' meses' : ''}`).join('\n');
+    return contexto(s, memorias, mensagens, id) + `\n\nDecida este mês. Os outros governos decidem ao mesmo tempo, sem ver sua escolha. Escolha de 0 a ${M.MAX_ACOES} ações deste catálogo fechado:\n${cat}\n
+Atualize sua estratégia e suas notas (o que você quer lembrar nos próximos meses).
+Responda só com JSON: {"justificativa":"1 frase","acoes":[{"tipo":"investir_pesquisa"},{"tipo":"tarifa","alvo":"CHN"}],"aceitar":[],"memoria":{"curto":"...","medio":"...","longo":"...","notas":"até 500 caracteres"}}`;
+  }
+
+  function pedidoConsulta(s, memorias, mensagens, id, pergunta) {
+    return contexto(s, memorias, mensagens, id) + `\n\nUm observador externo pergunta: "${pergunta}"\nResponda como o governo, em até 120 palavras, em português. A conversa não altera a simulação.`;
+  }
+
+  const txt = (v, n) => (typeof v === 'string' ? v.slice(0, n) : '');
+  const lista = (v) => (Array.isArray(v) ? v : []);
+  function lerNegociacao(r, id) {
+    return {
+      mensagens: lista(r?.mensagens).slice(0, 2).filter((m) => m && m.para !== id && (IDS.includes(m.para) || m.para === 'TODOS') && txt(m.texto, 1)).map((m) => ({ de: id, para: m.para, texto: txt(m.texto, 300) })),
+      propostas: lista(r?.propostas).slice(0, 2).filter(Boolean).map((p) => ({ de: id, para: p.para, tipo: p.tipo, texto: txt(p.texto, 240) })),
+      aceitar: lista(r?.aceitar).filter((x) => typeof x === 'string').slice(0, 5)
+    };
+  }
+  function lerDecisao(r, anterior) {
+    if (!r || !Array.isArray(r.acoes)) throw { code: 'invalid_json' };
+    const m = r.memoria || {};
+    return {
+      justificativa: txt(r.justificativa, 300),
+      acoes: r.acoes.slice(0, 8).filter((a) => a && typeof a.tipo === 'string').map((a) => (a.alvo ? { tipo: a.tipo, alvo: String(a.alvo) } : { tipo: a.tipo })),
+      aceitar: lista(r.aceitar).filter((x) => typeof x === 'string').slice(0, 5),
+      memoria: { curto: txt(m.curto, 250) || anterior.curto, medio: txt(m.medio, 250) || anterior.medio, longo: txt(m.longo, 250) || anterior.longo, notas: txt(m.notas, 500) || anterior.notas }
+    };
+  }
+
+  // Governos automáticos (sem IA): regras simples, custo zero.
+  function sorteio(s, id, n) { let h = 2166136261; for (const c of `${s.semente}|${s.turno}|${id}|${n}`) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return ((h >>> 0) % 10000) / 10000; }
+  const GOSTOS = { BRA: ['investir_educacao', 'investir_infraestrutura', 'programa_social'], USA: ['investir_pesquisa', 'investir_defesa', 'cortar_impostos'], CHN: ['investir_industria', 'investir_pesquisa', 'investir_energia'], RUS: ['investir_defesa', 'investir_energia', 'campanha_opiniao'], DEU: ['investir_energia', 'investir_industria', 'reforma_institucional'] };
+  function automaticoNegociacao(s, id) {
+    const outros = IDS.filter((o) => o !== id), r = { mensagens: [], propostas: [], aceitar: [] };
+    const corte = 25 - D.PERFIS[id].risco * 4; // quem tolera mais risco confia com menos
+    for (const p of s.propostas.filter((q) => q.para === id)) if (s.relacoes[M.par(id, p.de)] > corte + (p.tipo === 'defesa' ? 30 : 0) + s.paises[p.de].rupturas * 8) r.aceitar.push(p.id);
+    if (sorteio(s, id, 'prop') < 0.12) {
+      const bons = outros.filter((o) => s.relacoes[M.par(id, o)] > 0);
+      if (bons.length) {
+        const para = bons[Math.floor(sorteio(s, id, 'quem') * bons.length)], tipos = Object.keys(M.TIPOS_ACORDO);
+        const tipo = tipos[Math.floor(sorteio(s, id, 'tipo') * tipos.length)];
+        r.propostas.push({ de: id, para, tipo, texto: `Cooperação em ${M.TIPOS_ACORDO[tipo].toLowerCase()} por cinco anos.` });
+      }
+    }
+    return r;
+  }
+  function automaticoDecisao(s, id) {
+    const p = s.paises[id], perfil = D.PERFIS[id], acoes = [];
+    if (p.inflacao > perfil.metaInf + 2) acoes.push({ tipo: 'apertar_juros' });
+    else if (p.cresc < p.potencial - 1) acoes.push({ tipo: 'afrouxar_juros' });
+    if (p.divida / p.pib * 100 > D.IND.divida[1][id][0] + 12 && sorteio(s, id, 'aj') < 0.3) acoes.push({ tipo: 'austeridade' });
+    else if (p.aprovacao < 35 && sorteio(s, id, 'ps') < 0.3) acoes.push({ tipo: 'programa_social' });
+    if (sorteio(s, id, 'inv') < 0.18) acoes.push({ tipo: GOSTOS[id][Math.floor(sorteio(s, id, 'qual') * 3)] });
+    for (const o of IDS) {
+      if (o === id) continue;
+      const rel = s.relacoes[M.par(id, o)], x = sorteio(s, id, o);
+      if (rel < -40 && x < 0.015) acoes.push({ tipo: s.sancoes[id + '>' + o] ? 'pressao_diplomatica' : 'tarifa', alvo: o });
+      if (rel > -30 && s.sancoes[id + '>' + o] && x < 0.1) acoes.push({ tipo: 'suspender_sancao', alvo: o });
+      if (rel < 10 && sorteio(s, id, 'rompe' + o) < D.PERFIS[id].risco * 0.004) acoes.push({ tipo: 'romper_acordo', alvo: o });
+      if (rel > 0 && s.tarifas[id + '>' + o] > 0 && x < 0.1) acoes.push({ tipo: 'reduzir_tarifa', alvo: o });
+    }
+    return { justificativa: 'Regra automática.', acoes: acoes.filter((a) => !M.validar(s, id, a)).slice(0, M.MAX_ACOES), aceitar: [], memoria: null };
+  }
+
+  // Semelhança entre as decisões: parte das ações em comum (índice de Jaccard), por par de países.
+  function semelhanca(decisoes) {
+    const ids = IDS.filter((id) => decisoes[id]), pares = [];
+    for (let i = 0; i < ids.length; i++) for (let j = i + 1; j < ids.length; j++) {
+      const a = new Set(decisoes[ids[i]].map((x) => x.tipo)), b = new Set(decisoes[ids[j]].map((x) => x.tipo));
+      const uniao = new Set([...a, ...b]).size;
+      pares.push({ a: ids[i], b: ids[j], v: uniao ? [...a].filter((x) => b.has(x)).length / uniao : 1 });
+    }
+    const media = pares.length ? pares.reduce((t, p) => t + p.v, 0) / pares.length : 0;
+    const iguais = pares.filter((p) => p.v >= 0.6);
+    return { pares, media, iguais, parecidos: media >= 0.35 || iguais.length > 0 };
+  }
+
+  // Teste de vazamento: um código secreto na memória de cada país não pode aparecer no pedido de outro.
+  function testeVazamento(s) {
+    const mem = memoriaInicial(), msgs = [];
+    for (const a of IDS) { mem[a].notas = 'SEGREDO-' + a; for (const b of IDS) if (a !== b) msgs.push({ de: a, para: b, texto: `PRIVADA-${a}>${b}.` }); }
+    const falhas = [];
+    for (const id of IDS) {
+      const pedidos = [pedidoNegociacao(s, mem, msgs, id, 1, 1), pedidoDecisao(s, mem, msgs, id), pedidoConsulta(s, mem, msgs, id, 'oi')];
+      for (const t of pedidos) {
+        for (const o of IDS) if (o !== id && t.includes('SEGREDO-' + o)) falhas.push(`${id} leu a memória de ${o}`);
+        for (const o of IDS) if (o !== id && D.PERFIS[o].linhas.some((l) => t.includes(l))) falhas.push(`${id} leu as linhas vermelhas de ${o}`);
+        for (const m of msgs) if (m.de !== id && m.para !== id && t.includes(m.texto)) falhas.push(`${id} leu mensagem ${m.de}>${m.para}`);
+      }
+    }
+    return falhas;
+  }
+
+  G.Agentes = { memoriaInicial, pedidoNegociacao, pedidoDecisao, pedidoConsulta, lerNegociacao, lerDecisao, automaticoNegociacao, automaticoDecisao, testeVazamento, semelhanca, visivel };
+})(globalThis);
