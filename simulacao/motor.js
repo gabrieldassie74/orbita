@@ -54,12 +54,16 @@
     intimidar_regiao: { nome: 'Intimidar uma região', custo: 0.1, regiao: true },
     prometer_regiao: { nome: 'Fazer grandes promessas a uma região', custo: 0.02, regiao: true },
     oferecer_protecao: { nome: 'Oferecer proteção a uma região', custo: 0.2, regiao: true },
-    programa_espacial: { nome: 'Avançar o programa espacial', custo: 0.2, atraso: 24, efeito: { espaco: 1, tec: 3, prestigio: 3 } },
     espionar: { nome: 'Espionar', custo: 0.05, alvo: true, secreta: true },
     sabotar: { nome: 'Sabotar', custo: 0.1, alvo: true, secreta: true },
     informar_aliado: { nome: 'Informar um parceiro', custo: 0, alvo: true, secreta: true },
     servicos_espaciais: { nome: 'Oferecer satélites e cooperação espacial', custo: 0.1, regiao: true },
-    programa_nuclear: { nome: 'Iniciar programa nuclear', custo: 0.3, atraso: 36, efeito: { nuclear: 1 } },
+    iniciar_projeto: { nome: 'Iniciar projeto nacional', custo: 0, projeto: true },
+    encerrar_projeto: { nome: 'Encerrar projeto nacional', custo: 0, projeto: true },
+    propor_tratado: { nome: 'Propor tratado', custo: 0, tratado: true },
+    encerrar_tratado: { nome: 'Encerrar tratado', custo: 0 },
+    aceitar_oferta: { nome: 'Aceitar proposta de outro país', custo: 0 },
+    recusar_oferta: { nome: 'Recusar proposta de outro país', custo: 0 },
     atacar: { nome: 'Atacar um país (guerra)', custo: 1.0, alvo: true },
     propor_paz: { nome: 'Propor cessar-fogo', custo: 0, alvo: true },
     embargo: { nome: 'Embargar exportações para', custo: 0, alvo: true },
@@ -80,25 +84,47 @@
   const TIPOS_ACORDO = { comercio: 'Comércio', tecnologia: 'Tecnologia', energia: 'Energia', defesa: 'Aliança de defesa', clima: 'Clima' };
   const MAX_ACOES = 3, DURACAO_ACORDO = 60, VALIDADE_PROPOSTA = 2;
 
-  const inicial = () => Object.fromEntries(Object.entries(D.REGIOES).map(([k, r]) => [k, { ...r[1] }]));
-  const dono = (s, k) => s.ocupacoes[k]?.por || IDS.find((id) => s.influencia[k][id] >= D.DOMINIO) || null;
-  const dominadas = (s, id) => Object.keys(D.REGIOES).filter((k) => dono(s, k) === id);
+  const inicial = () => Object.fromEntries(Object.entries(D.SUB).map(([k, r]) => [k, { BRA: 0, USA: 0, CHN: 0, RUS: 0, DEU: 0, ...r[1] }]));
+  const dono = (s, k) => s.ocupacoes[k]?.por || Object.keys(s.influencia[k]).find((id) => s.influencia[k][id] >= D.DOMINIO) || null;
+  const dominadas = (s, id) => Object.keys(D.SUB).filter((k) => dono(s, k) === id); // sub-regiões: dão benefícios, não vitória
+  // Partidas antigas tinham oito regiões: cada uma é repartida entre as sub-regiões que a compõem, sem reiniciar nada.
+  const ANTIGAS = { amlatina: ['am_central', 'caribe', 'am_sul'], amnorte: ['am_norte'], europa: ['eu_oeste', 'eu_norte', 'eu_sul', 'eu_leste'], africa: ['af_oeste', 'af_central', 'af_leste', 'af_austral'],
+    orientemedio: ['as_oeste', 'af_norte'], asiacentral: ['as_central', 'as_sul'], asialeste: ['as_sudeste', 'as_leste'], oceania: ['oceania'] };
+  function migrarRegioes(s) {
+    if (!s.influencia?.amlatina) return;
+    const novas = (k) => ANTIGAS[k] || [k], inf = inicial();
+    for (const [k, r] of Object.entries(s.influencia)) for (const n of novas(k)) inf[n] = { ...inf[n], ...r };
+    for (const r of Object.values(inf)) { // o que veio da partida antiga fica intacto; só as potências médias cedem espaço
+      const extra = Object.keys(r).filter((o) => !IDS.includes(o)), antigos = IDS.reduce((t, o) => t + r[o], 0), soma = extra.reduce((t, o) => t + r[o], 0);
+      if (antigos + soma > 100) for (const o of extra) r[o] *= Math.max(0, 100 - antigos) / soma;
+    }
+    s.influencia = inf;
+    const mapear = (o) => Object.fromEntries(Object.entries(o || {}).flatMap(([k, v]) => novas(k).map((n) => [n, JSON.parse(JSON.stringify(v))])));
+    s.ocupacoes = mapear(s.ocupacoes); s.coacao = mapear(s.coacao);
+    s.autorizacoes = Object.fromEntries(Object.entries(s.autorizacoes || {}).flatMap(([c, v]) => { const [id, k] = c.split('>'); return novas(k).map((n) => [id + '>' + n, v]); }));
+    for (const x of (s.resolucoes || []).concat(s.farsas || [])) if (x.regiao) x.regiao = novas(x.regiao)[0];
+    for (const e of s.pendentes || []) delete e.efeito.espaco, delete e.efeito.nuclear;
+    delete s.alvoInf;
+    s.cronica.push([s.turno, 'sistema', null, 'O mapa passa a ter cinco grandes regiões; a influência anterior foi repartida entre as sub-regiões.']);
+  }
   // Partidas salvas antes dos sistemas novos ganham os valores iniciais deles.
   function migrar(s) {
     G.Politica.iniciarDiplomacia(s);
     s.noticias ||= []; s.anais ||= []; s.cronica ||= (s.eventos || []).map((e) => [e.t, e.tipo, e.pais, e.texto]);
+    migrarRegioes(s);
     for (const id of IDS) s.paises[id].nuclear ??= D.NUCLEARES.includes(id) ? 1 : 0;
     s.coacao ||= {}; s.farsas ||= []; s.segredos ||= [];
-    for (const id of IDS) s.paises[id].espaco ??= D.ESPACO[id]; s.influencia ||= inicial(); s.vencedores ||= []; s.ocupacoes ||= {}; s.autorizacoes ||= {}; s.condenacoes ||= {}; s.resolucoes ||= []; s.sancoes ||= {}; s.tarifas ||= {}; s.crises ||= [];
+    s.influencia ||= inicial(); s.vencedores ||= []; s.ocupacoes ||= {}; s.autorizacoes ||= {}; s.condenacoes ||= {}; s.resolucoes ||= []; s.sancoes ||= {}; s.tarifas ||= {}; s.crises ||= [];
     for (const id of IDS) { G.Politica.iniciar(s, id); if (!s.paises[id].eco) G.Economia.iniciar(s, id); }
+    G.Mundo.iniciar(s);
     return s;
   }
 
   function disputar(s, id, k) {
     const r = s.influencia[k], p = s.paises[id];
     r[id] = Math.min(95, r[id] + 2 + p.prestigio / 25);
-    const soma = IDS.reduce((t, o) => t + r[o], 0);
-    if (soma > 100) for (const o of IDS) if (o !== id) r[o] *= (100 - r[id]) / (soma - r[id]); // ganho de um sai dos outros
+    const soma = Object.values(r).reduce((a, b) => a + b, 0);
+    if (soma > 100) for (const o of Object.keys(r)) if (o !== id) r[o] *= (100 - r[id]) / (soma - r[id]); // ganho de um sai dos outros
   }
 
   // Conselho de Segurança: o pedido fica em pauta e é votado no mês seguinte pelos outros quatro.
@@ -112,7 +138,7 @@
   function pedirONU(s, id, k) {
     if (s.resolucoes.some((r) => r.de === id && r.regiao === k)) return;
     s.resolucoes.push({ id: 'R' + s.seq++, de: id, regiao: k, t: s.turno });
-    registrar(s, 'onu', `${D.PERFIS[id].nome} pede ao Conselho de Segurança autorização para intervir em ${D.REGIOES[k][0]}.`, id);
+    registrar(s, 'onu', `${D.PERFIS[id].nome} pede ao Conselho de Segurança autorização para intervir em ${D.SUB[k][0]}.`, id);
   }
   function apurar(s, votos) {
     s.resolucoes = s.resolucoes.filter((r) => {
@@ -126,7 +152,7 @@
       const total = 1 + conta('favor') + regionais; // quem pede vota a favor
       const passou = !vetos.length && total >= D.MAIORIA_ONU;
       if (passou) s.autorizacoes[r.de + '>' + r.regiao] = s.turno + 12;
-      registrar(s, 'onu', `Conselho de Segurança ${passou ? 'APROVA' : 'rejeita'} o pedido de ${D.PERFIS[r.de].nome} para ${D.REGIOES[r.regiao][0]}: ${Object.entries(v).map(([o, x]) => `${o} ${x === 'favor' ? 'a favor' : x === 'contra' ? 'contra' : 'abstém'}`).join(', ')}; outras regiões ${regionais} de 10. Total ${total} de 15, precisa de ${D.MAIORIA_ONU}${vetos.length ? ', mas houve veto' : ''}.`, r.de);
+      registrar(s, 'onu', `Conselho de Segurança ${passou ? 'APROVA' : 'rejeita'} o pedido de ${D.PERFIS[r.de].nome} para ${D.SUB[r.regiao][0]}: ${Object.entries(v).map(([o, x]) => `${o} ${x === 'favor' ? 'a favor' : x === 'contra' ? 'contra' : 'abstém'}`).join(', ')}; outras regiões ${regionais} de 10. Total ${total} de 15, precisa de ${D.MAIORIA_ONU}${vetos.length ? ', mas houve veto' : ''}.`, r.de);
       return false;
     });
   }
@@ -144,7 +170,7 @@
   // Poder militar e tamanho da economia, reduzidos pela distância.
   function forca(s, id, k) {
     const p = s.paises[id], a = D.ALCANCE[id];
-    return (p.defesa * 0.7 + Math.min(30, p.pib / 1000) + 3 * dominadas(s, id).length) * // influência dominante também é força
+    return (p.defesa * 0.7 + Math.min(30, p.pib / 1000) + 1.5 * dominadas(s, id).length) * // influência dominante também é força
       (a.perto.includes(k) ? 1 : a.longe);
   }
   function chance(s, id, k, apoios = []) { // 0 = impossível
@@ -153,11 +179,11 @@
   }
 
   // Peso de uma ameaça: força militar, influência e arsenal nuclear (que só serve para intimidar; nunca é usado no jogo).
-  const poder = (s, id) => { const p = s.paises[id]; return p.defesa * 0.7 + Math.min(30, p.pib / 1000) + 3 * dominadas(s, id).length + 2 * p.espaco + (p.nuclear ? 25 : 0); };
+  const poder = (s, id) => { const p = s.paises[id]; return p.defesa * 0.7 + Math.min(30, p.pib / 1000) + 1.5 * dominadas(s, id).length + 2 * p.espaco + (p.nuclear ? 25 : 0); };
   const ganhar = (s, id, k, g) => {
-    const r = s.influencia[k]; r[id] = lim(r[id] + g, 0, 95);
-    const soma = IDS.reduce((t, o) => t + r[o], 0);
-    if (soma > 100) for (const o of IDS) if (o !== id) r[o] *= (100 - r[id]) / (soma - r[id]);
+    const r = s.influencia[k]; r[id] = lim((r[id] || 0) + g, 0, 95);
+    const soma = Object.values(r).reduce((a, b) => a + b, 0);
+    if (soma > 100) for (const o of Object.keys(r)) if (o !== id) r[o] *= (100 - r[id]) / (soma - r[id]);
   };
 
   // Ameaça a um país: ele cede (aproximação forçada) ou resiste. "blefe" finge mais força do que tem.
@@ -183,7 +209,7 @@
     (s.coacao[k] ||= {})[id] = (s.coacao[k][id] || 0) + g;
     p.prestigio -= 1;
     for (const o of IDS) if (o !== id && s.influencia[k][o] >= 20) mudaRelacao(s, id, o, -5);
-    registrar(s, 'ameaca', `${D.PERFIS[id].nome} intimida ${D.REGIOES[k][0]} e ganha influência à força.`, id);
+    registrar(s, 'ameaca', `${D.PERFIS[id].nome} intimida ${D.SUB[k][0]} e ganha influência à força.`, id);
     if (blefe) s.farsas.push({ de: id, regiao: k, ganho: g, t: s.turno });
   }
 
@@ -191,7 +217,7 @@
     const g = 3 + s.paises[id].prestigio / 15;
     ganhar(s, id, k, g);
     s.farsas.push({ de: id, regiao: k, ganho: g, t: s.turno });
-    registrar(s, 'acao', `${D.PERFIS[id].nome}: promete grandes vantagens a ${D.REGIOES[k][0]}.`, id);
+    registrar(s, 'acao', `${D.PERFIS[id].nome}: promete grandes vantagens a ${D.SUB[k][0]}.`, id);
   }
 
   function proteger(s, id, k) {
@@ -205,7 +231,7 @@
         ganhar(s, id, k, 4 + perda / 2); s.paises[id].prestigio += 1.5;
       }
       mudaRelacao(s, id, o, -8);
-      registrar(s, 'ameaca', `${nome} oferece proteção a ${D.REGIOES[k][0]} contra ${D.PERFIS[o].nome}: ${ok ? D.PERFIS[o].nome + ' perde muita influência' : 'a região não confia na proteção'}.`, id);
+      registrar(s, 'ameaca', `${nome} oferece proteção a ${D.SUB[k][0]} contra ${D.PERFIS[o].nome}: ${ok ? D.PERFIS[o].nome + ' perde muita influência' : 'a região não confia na proteção'}.`, id);
       Object.assign(s.eventos[s.eventos.length - 1], { alvo: o, acao: 'oferecer_protecao' });
     }
   }
@@ -247,7 +273,7 @@
       s.paises[f.de].prestigio -= 5; s.paises[f.de].aprovacao -= 1;
       if (f.regiao) {
         s.influencia[f.regiao][f.de] = Math.max(0, s.influencia[f.regiao][f.de] - f.ganho * 1.8);
-        registrar(s, 'blefe', `Descoberto: ${nome} mentiu para ${D.REGIOES[f.regiao][0]} e perde influência.`, f.de);
+        registrar(s, 'blefe', `Descoberto: ${nome} mentiu para ${D.SUB[f.regiao][0]} e perde influência.`, f.de);
       } else {
         mudaRelacao(s, f.de, f.alvo, -20);
         registrar(s, 'blefe', `Descoberto: a ameaça de ${nome} contra ${D.PERFIS[f.alvo].nome} era blefe.`, f.de);
@@ -274,10 +300,10 @@
     if (venceu) {
       s.ocupacoes[k] = { por: id, desde: s.turno, legal };
       const r = s.influencia[k];
-      for (const o of IDS) if (o !== id) r[o] *= 0.3;
-      r[id] = Math.min(100 - IDS.reduce((t, o) => t + (o === id ? 0 : r[o]), 0), Math.max(r[id], 60));
+      for (const o of Object.keys(r)) if (o !== id) r[o] *= 0.3;
+      r[id] = Math.min(100 - Object.keys(r).reduce((t, o) => t + (o === id ? 0 : r[o]), 0), Math.max(r[id], 60));
     } else { p.defesa -= 4; p.prestigio -= 4; }
-    registrar(s, 'guerra', `${nome} invade ${D.REGIOES[k][0]}${legal ? ' com' : ' SEM'} autorização da ONU: ${venceu ? (anterior ? 'expulsa o ocupante e toma o controle' : 'toma o controle') : 'a invasão fracassa'}.`, id);
+    registrar(s, 'guerra', `${nome} invade ${D.SUB[k][0]}${legal ? ' com' : ' SEM'} autorização da ONU: ${venceu ? (anterior ? 'expulsa o ocupante e toma o controle' : 'toma o controle') : 'a invasão fracassa'}.`, id);
     if (!legal) {
       p.prestigio -= 10; p.rupturas++;
       s.condenacoes[id] = s.turno + 36;
@@ -294,10 +320,10 @@
       if (aleatorio(s) < res / 3000 + Math.max(0, 25 - p.aprovacao) / 500) {
         delete s.ocupacoes[k];
         s.influencia[k][o.por] *= 0.3; p.prestigio -= 5;
-        registrar(s, 'guerra', `Resistência em ${D.REGIOES[k][0]} força a saída de ${D.PERFIS[o.por].nome}.`, o.por);
+        registrar(s, 'guerra', `Resistência em ${D.SUB[k][0]} força a saída de ${D.PERFIS[o.por].nome}.`, o.por);
       }
     }
-    for (const k of Object.keys(D.REGIOES)) {
+    for (const k of Object.keys(D.SUB)) {
       const id = dono(s, k);
       if (!id) continue;
       const p = s.paises[id], b = D.BENEFICIOS[k];
@@ -327,7 +353,7 @@
         pop: v('pop'), pib: v('pib'), pib0: v('pib'), cresc: v('cresc'), inflacao: v('inflacao'), desemprego: v('desemprego'),
         divida: v('divida') * v('pib') / 100, militar: v('militar'), pd: v('pd'), industria: v('industria'), energiaImp: v('energiaImp'),
         potencial: p.potencial, tec: p.tec, defesa: p.defesa, prestigio: p.prestigio, aprovacao: p.aprovacao, estabilidade: p.estabilidade,
-        juros: 0, choque: 0, nuclear: D.NUCLEARES.includes(id) ? 1 : 0, espaco: D.ESPACO[id], gastos: [], governante: 0, rupturas: 0, exportacoes0: Object.values(D.COMERCIO[id]).reduce((a, b) => a + b, 0)
+        juros: 0, choque: 0, nuclear: D.NUCLEARES.includes(id) ? 1 : 0, espaco: 0, gastos: [], governante: 0, rupturas: 0, exportacoes0: Object.values(D.COMERCIO[id]).reduce((a, b) => a + b, 0)
       };
     }
     // Vínculos que já existem hoje: OTAN (EUA e Alemanha) e a parceria de energia entre China e Rússia (sem defesa mútua).
@@ -336,7 +362,7 @@
     migrar(s);
     registrar(s, 'inicio', 'Início da simulação.', null, 1);
     s.historico.push(foto(s));
-    s.anais.push(G.Historia.anual(s));
+    s.anais.push({ ...G.Historia.anual(s), mundo: G.Mundo.foto(s) });
     return s;
   }
 
@@ -364,17 +390,21 @@
   function validar(s, id, acao) {
     const def = ACOES[acao && acao.tipo];
     if (!def) return 'ação fora do catálogo';
-    if (def.regiao && !Object.hasOwn(D.REGIOES, acao.alvo)) return 'região inválida';
+    if (def.regiao && !Object.hasOwn(D.SUB, acao.alvo)) return 'região inválida';
     if (acao.tipo === 'invadir' && aliados(s, id).includes(dono(s, acao.alvo))) return 'a região é de um aliado; rompa a aliança antes';
     if (acao.tipo === 'invadir' && !chance(s, id, acao.alvo, aliados(s, id).map((de) => ({ de })))) return 'diferença de poder grande demais para invadir essa região';
     if (['apoiar_aliado', 'definir_compromisso', 'romper_alianca'].includes(acao.tipo) && !aliados(s, id).includes(acao.alvo)) return 'não há aliança de defesa com esse país';
     if (acao.tipo === 'invadir' && s.ocupacoes[acao.alvo]?.por === id) return 'a região já está ocupada por você';
     if (acao.tipo === 'retirar_tropas' && s.ocupacoes[acao.alvo]?.por !== id) return 'não há tropas suas nessa região';
-    if (acao.tipo === 'programa_espacial' && s.paises[id].espaco + s.pendentes.filter((e) => e.pais === id && e.efeito.espaco).length >= D.ESPACO_MAXIMO) return 'programa espacial no nível máximo';
+    if (acao.tipo === 'iniciar_projeto') return !G.Projetos.CAT[acao.alvo] ? 'projeto desconhecido' : G.Projetos.prog(s, id).lista.some((x) => x.k === acao.alvo) ? 'projeto já em andamento'
+      : G.Projetos.prog(s, id).lista.length >= G.Projetos.slots(G.Mundo.cap(s, id)) ? 'sem orçamento e pessoal para mais um projeto' : G.Projetos.falta(s, id, acao.alvo, G.Mundo.cap(s, id));
+    if (acao.tipo === 'encerrar_projeto') return G.Projetos.prog(s, id).lista.some((x) => x.k === acao.alvo) ? null : 'projeto não está em andamento';
+    if (acao.tipo === 'propor_tratado') { const [iso, tipo] = String(acao.alvo).split(':'); return G.Mundo.BASE[iso] && iso !== id && G.Mundo.TRATADOS[tipo] ? null : 'alvo deve ser PAIS:tipo'; }
+    if (acao.tipo === 'encerrar_tratado') return G.Mundo.vigentes(s, id).some((x) => x.id === acao.alvo) ? null : 'tratado não encontrado';
+    if (acao.tipo === 'aceitar_oferta' || acao.tipo === 'recusar_oferta') return s.ofertas.some((o) => o.id === acao.alvo && o.para === id) ? null : 'proposta não encontrada';
     if (acao.tipo === 'servicos_espaciais' && !s.paises[id].espaco) return 'precisa de um programa espacial';
     if (acao.tipo === 'informar_aliado' && !s.segredos.some((x) => !x.publico && x.vitima === acao.alvo && x.sabem.includes(id))) return 'você não viu nada contra esse país';
-    if (acao.tipo === 'programa_nuclear' && (s.paises[id].nuclear || s.pendentes.some((e) => e.pais === id && e.efeito.nuclear))) return 'já tem arsenal ou programa em andamento';
-    if (acao.tipo === 'intimidar_regiao' && !s.paises[id].nuclear && Object.hasOwn(D.REGIOES, acao.alvo) && poder(s, id) < D.BENEFICIOS[acao.alvo].resistencia * 0.6) return 'força insuficiente para intimidar essa região';
+    if (acao.tipo === 'intimidar_regiao' && !s.paises[id].nuclear && Object.hasOwn(D.SUB, acao.alvo) && poder(s, id) < D.BENEFICIOS[acao.alvo].resistencia * 0.6) return 'força insuficiente para intimidar essa região';
     if (acao.tipo === 'oferecer_protecao' && !Object.entries(s.coacao[acao.alvo] || {}).some(([o, v]) => o !== id && v >= 1)) return 'ninguém está intimidando essa região';
     if (def.alvo && (!IDS.includes(acao.alvo) || acao.alvo === id)) return 'alvo inválido';
     if (acao.tipo === 'atacar') { const m = G.Politica.validarAtaque(s, id, acao.alvo); if (m) return m; }
@@ -405,13 +435,18 @@
     const def = ACOES[acao.tipo], p = s.paises[id], a = acao.alvo, nome = D.PERFIS[id].nome;
     if (def.custo) p.gastos.push({ c: def.custo, m: 12 });
     if (acao.tipo === 'informar_aliado') return informar(s, id, a);
+    if (acao.tipo === 'iniciar_projeto') return void G.Mundo.iniciarProjeto(s, id, a);
+    if (acao.tipo === 'encerrar_projeto') return G.Mundo.cancelarProjeto(s, id, a);
+    if (acao.tipo === 'propor_tratado') return void G.Mundo.propor(s, id, ...String(a).split(':'));
+    if (acao.tipo === 'encerrar_tratado') return G.Mundo.encerrar(s, G.Mundo.vigentes(s, id).find((x) => x.id === a), id, 'decisão do governo');
+    if (acao.tipo === 'aceitar_oferta' || acao.tipo === 'recusar_oferta') return G.Mundo.responder(s, id, a, acao.tipo === 'aceitar_oferta');
     if (def.secreta) return operar(s, id, a, acao.tipo);
     if (def.agora) aplicarEfeito(p, def.agora);
     if (def.efeito) {
       if (def.atraso) s.pendentes.push({ em: s.turno + def.atraso, pais: id, efeito: def.efeito, nome: def.nome });
       else aplicarEfeito(p, def.efeito);
     }
-    const outro = a ? (def.regiao ? D.REGIOES[a][0] : D.PERFIS[a].nome) : '';
+    const outro = a ? (def.regiao ? D.SUB[a][0] : D.PERFIS[a].nome) : '';
     G.Politica.reagir(s, id, acao.tipo);
     if (acao.tipo === 'atacar') return G.Politica.atacar(s, id, a);
     if (acao.tipo === 'propor_paz') return G.Politica.proporPaz(s, id, a);
@@ -450,10 +485,6 @@
     if (acao.tipo === 'intimidar_regiao') return intimidar(s, id, a, acao.nivel === 'blefe');
     if (acao.tipo === 'prometer_regiao') return prometer(s, id, a);
     if (acao.tipo === 'oferecer_protecao') return proteger(s, id, a);
-    if (acao.tipo === 'programa_nuclear') { // quebra o tratado de não proliferação: sanções e desconfiança
-      p.prestigio -= 6; s.condenacoes[id] = Math.max(s.condenacoes[id] || 0, s.turno + 24);
-      for (const o of IDS) if (o !== id) mudaRelacao(s, id, o, -10);
-    }
     if (acao.tipo === 'apoiar_aliado') { // sem invasão no mês, reforça a ocupação do aliado
       mudaRelacao(s, id, a, 5);
       if (Object.values(s.ocupacoes).some((o) => o.por === a)) { p.defesa -= 1; s.paises[a].defesa += 1.5; }
@@ -531,11 +562,19 @@
     if (cronica) base.cronica = cronica.slice();
     if (anais) base.anais = anais.slice();
     const s = migrar(base), recusas = [];
+    s.ia = !!entradas.ia; // governos conduzidos por IA recebem as propostas em vez de respondê-las por regra
+    for (const d of entradas.nacoes || []) { // decisões da IA para outros países, validadas como qualquer outra
+      if (!s.nac[d.pais]) continue;
+      if (d.prioridade) s.nac[d.pais].prio[d.prioridade] = Math.min(1, s.nac[d.pais].prio[d.prioridade] + 0.2);
+      if (d.projeto) G.Mundo.iniciarProjeto(s, d.pais, d.projeto);
+      if (d.propor) G.Mundo.propor(s, d.pais, d.propor.para, d.propor.tipo);
+      s.pauta = s.pauta.filter((x) => x.iso !== d.pais);
+    }
     proporAcordos(s, entradas.propostas);
     for (const a of entradas.aceites || []) if (!aceitar(s, a.pais, a.id)) recusas.push({ pais: a.pais, motivo: `proposta ${a.id} não existe ou não é sua` });
 
     // ações simultâneas: validadas contra a mesma fotografia e aplicadas em ordem fixa
-    const validas = [], foto0 = migrar(copia(s));
+    const validas = [], foto0 = s; // nada é executado antes de todas serem validadas
     for (const id of IDS) {
       const vistas = new Set();
       for (const acao of (entradas.acoes?.[id] || [])) {
@@ -635,11 +674,12 @@
     for (const id of IDS) G.Economia.atualizar(s, id);
     for (const k of Object.keys(s.relacoes)) s.relacoes[k] += ((D.RELACOES[k] - s.relacoes[k]) * 0.01);
 
-    // sem esforço, a influência volta devagar ao ponto de partida
-    for (const [k, r] of Object.entries(s.influencia)) for (const o of IDS) r[o] += (D.REGIOES[k][1][o] - r[o]) * 0.005;
-    for (const id of IDS) if (dominadas(s, id).length >= D.VITORIA && !s.vencedores.includes(id)) {
+    // todos os países vivem o mês: projetos, decisões, tratados, crises e influência por fatores estruturais
+    G.Mundo.passo(s);
+    // vitória: só as cinco grandes regiões contam
+    for (const id of G.Mundo.ATORES) if (G.Mundo.regioesDe(s, id).length >= D.VITORIA && !s.vencedores.includes(id)) {
       s.vencedores.push(id);
-      registrar(s, 'vitoria', `${D.PERFIS[id].nome} passa a dominar o mundo: ${D.VITORIA} ou mais regiões.`, id);
+      registrar(s, 'vitoria', `${G.Mundo.nome(id)} passa a dominar o mundo: as cinco grandes regiões.`, IDS.includes(id) ? id : null);
     }
 
     s.turno++;
@@ -653,7 +693,7 @@
     G.Eventos.sortear(s);
     G.Politica.passoDiplomatico(s);
     G.Imprensa.passo(s);
-    if (s.turno % 12 === 0) s.anais.push(G.Historia.anual(s));
+    if (s.turno % 12 === 0) s.anais.push({ ...G.Historia.anual(s), mundo: G.Mundo.foto(s) });
     s.historico.push(foto(s));
     if (s.historico.length > 361) s.historico.splice(0, 1);
     return { estado: s, recusas };
@@ -675,7 +715,11 @@
       ok(Math.abs(p.pol.partidos.reduce((a, x) => a + x.cadeiras, 0) - 100) < 2, `${id}: cadeiras não somam 100%`);
       ok(G.Politica.inimigos(s, id).every((o) => !s.acordos.some((a) => par(a.de, a.para) === par(id, o))), `${id}: acordo em vigor com inimigo em guerra`);
     }
-    for (const [k, r] of Object.entries(s.influencia)) ok(IDS.reduce((t, o) => t + r[o], 0) <= 100.001, `${k}: influência passa de 100%`);
+    for (const [k, r] of Object.entries(s.influencia)) ok(D.SUB[k] && Object.values(r).reduce((a, b) => a + b, 0) <= 100.001 && Object.values(r).every((v) => v >= 0), `${k}: influência inválida`);
+    ok(Object.keys(D.REGIOES).length === 5 && D.VITORIA === 5, 'a vitória deve exigir as cinco grandes regiões');
+    numeros(s.nac, 'nac'); numeros(s.prog, 'prog');
+    for (const [iso, n] of Object.entries(s.nac)) ok(n.pib > 0 && n.pop > 0 && n.estab >= 0 && n.estab <= 100, `${iso}: indicadores inválidos`);
+    for (const [iso, g] of Object.entries(s.prog)) ok([...Object.values(g.nuc), ...Object.values(g.esp)].every((v) => v >= 0 && v <= 100) && g.lista.every((x) => x.f >= 0 && x.f <= 1), `${iso}: projeto fora da faixa`);
     for (const v of Object.values(s.relacoes)) ok(v >= -100 && v <= 100, 'relação fora da faixa');
     ok(s.cronica.every((e, i) => !i || e[0] >= s.cronica[i - 1][0]), 'crônica fora de ordem');
     ok(new Set(s.cronica.map((e) => e[0] + e[3])).size === s.cronica.length, 'acontecimento duplicado');
@@ -684,5 +728,5 @@
   }
 
   const kit = { aleatorio, registrar, mudaRelacao };
-  G.Motor = { kit, expor, auditar, COEF, PESOS, ACOES, TIPOS_ACORDO, MAX_ACOES, NOMES, novoEstado, resolverMes, proporAcordos, hegemonia, migrar, parceiros, poder, votosEsperados, compromisso, aliados, resistencia, chance, dono, dominadas, fluxo, validar, data, par };
+  G.Motor = { kit, ganhar, expor, auditar, COEF, PESOS, ACOES, TIPOS_ACORDO, MAX_ACOES, NOMES, novoEstado, resolverMes, proporAcordos, hegemonia, migrar, parceiros, poder, votosEsperados, compromisso, aliados, resistencia, chance, dono, dominadas, fluxo, validar, data, par };
 })(globalThis);

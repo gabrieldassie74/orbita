@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-for (const f of ['dados', 'mundo_dados', 'economia', 'politica', 'eventos', 'imprensa', 'motor', 'agentes', 'jogo']) vm.runInThisContext(readFileSync(new URL(`../${f}.js`, import.meta.url), 'utf8'));
-const { Dados: D, Motor: M, Agentes: A, Jogo: J, Historia: G_H } = globalThis;
+for (const f of ['dados', 'mundo_dados', 'geo', 'projetos', 'economia', 'politica', 'eventos', 'imprensa', 'motor', 'nacoes', 'agentes', 'jogo']) vm.runInThisContext(readFileSync(new URL(`../${f}.js`, import.meta.url), 'utf8'));
+const { Dados: D, Motor: M, Agentes: A, Jogo: J, Historia: G_H, Mundo, Projetos, Geo } = globalThis;
 const op = { rodadas: 1, teto: 1e9 };
 const rodar = async (semente, meses) => { const j = J.novaPartida(semente); for (let i = 0; i < meses; i++) await J.avancar(j, op); return j; };
 
@@ -78,30 +78,37 @@ test('romper acordo desfaz o acordo e custa prestígio e confiança', () => {
 
 test('influência: ganho de um sai dos outros, domínio dá vitória e partida antiga é migrada', () => {
   let s = M.novoEstado(3);
-  for (let i = 0; i < 12; i++) s = M.resolverMes(s, { acoes: { CHN: [{ tipo: 'buscar_influencia', alvo: 'africa' }] } }).estado;
-  assert.equal(M.dono(s, 'africa'), 'CHN');
-  for (const r of Object.values(s.influencia)) assert.ok(D.IDS.reduce((t, id) => t + r[id], 0) <= 100.001);
-  for (const k of ['amlatina', 'europa', 'asialeste', 'oceania', 'amnorte']) Object.assign(s.influencia[k], { BRA: 0, USA: 10, CHN: 70, RUS: 0, DEU: 0 });
-  assert.deepEqual(M.resolverMes(s, {}).estado.vencedores, ['CHN']);
-  assert.equal(M.resolverMes(s, { acoes: { BRA: [{ tipo: 'buscar_influencia', alvo: 'lua' }] } }).recusas.length, 1);
-  const antigo = M.novoEstado(3); delete antigo.influencia; delete antigo.vencedores;
-  assert.ok(M.migrar(antigo).influencia.europa);
+  for (let i = 0; i < 12; i++) s = M.resolverMes(s, { acoes: { CHN: [{ tipo: 'buscar_influencia', alvo: 'af_leste' }] } }).estado;
+  assert.equal(M.dono(s, 'af_leste'), 'CHN');
+  for (const r of Object.values(s.influencia)) assert.ok(Object.values(r).reduce((a, b) => a + b, 0) <= 100.001);
+  // todas as sub-regiões da Europa valem UMA grande região, não quatro
+  for (const k of D.REGIOES.europa.subs) Object.assign(s.influencia[k], Object.fromEntries(Object.keys(s.influencia[k]).map((o) => [o, o === 'CHN' ? 90 : 1])));
+  assert.deepEqual(Mundo.regioesDe(s, 'CHN').filter((r) => r === 'europa'), ['europa']);
+  assert.ok(Mundo.regioesDe(s, 'CHN').length <= 3);
+  const quase = (fora) => { const x = JSON.parse(JSON.stringify(s)); for (const [r, g] of Object.entries(D.REGIOES)) if (r !== fora) for (const k of g.subs) Object.assign(x.influencia[k], Object.fromEntries(Object.keys(x.influencia[k]).map((o) => [o, o === 'CHN' ? 90 : 1]))); return M.resolverMes(x, {}).estado.vencedores; };
+  assert.deepEqual(quase('africa').filter(() => Mundo.regioesDe(s, 'CHN').includes('africa') === false), []);
+  assert.deepEqual(quase(null), ['CHN']);
+  assert.equal(M.resolverMes(s, { acoes: { BRA: [{ tipo: 'buscar_influencia', alvo: 'europa' }] } }).recusas.length, 1);
+  const antigo = M.novoEstado(3); antigo.influencia = { amlatina: { BRA: 18, USA: 34 }, amnorte: { USA: 55 }, europa: { DEU: 28 }, africa: { CHN: 32 }, orientemedio: { USA: 36 }, asiacentral: { RUS: 26 }, asialeste: { CHN: 37 }, oceania: { USA: 52 } };
+  antigo.ocupacoes = { africa: { por: 'RUS', desde: 0 } };
+  const novo = M.migrar(antigo);
+  assert.equal(novo.influencia.am_sul.BRA, 18); assert.equal(novo.influencia.eu_norte.DEU, 28); assert.equal(novo.ocupacoes.af_oeste.por, 'RUS'); assert.ok(!novo.influencia.africa);
 });
 
 test('invasão: sem ONU pune, com veto é negada, sem defesa é recusada', () => {
   const s = M.novoEstado(3);
-  assert.equal(M.resolverMes(s, { acoes: { BRA: [{ tipo: 'invadir', alvo: 'africa' }] } }).recusas.length, 1);
-  const r = M.resolverMes(s, { acoes: { RUS: [{ tipo: 'invadir', alvo: 'africa' }] } }).estado;
+  assert.equal(M.resolverMes(s, { acoes: { BRA: [{ tipo: 'invadir', alvo: 'af_leste' }] } }).recusas.length, 1);
+  const r = M.resolverMes(s, { acoes: { RUS: [{ tipo: 'invadir', alvo: 'af_leste' }] } }).estado;
   assert.ok(r.condenacoes.RUS > r.turno);
   assert.ok(r.paises.RUS.prestigio < s.paises.RUS.prestigio - 8);
   assert.ok(r.relacoes['DEU-RUS'] < s.relacoes['DEU-RUS'] - 15);
-  const p = M.resolverMes(s, { acoes: { RUS: [{ tipo: 'pedir_autorizacao_onu', alvo: 'africa' }] } }).estado;
+  const p = M.resolverMes(s, { acoes: { RUS: [{ tipo: 'pedir_autorizacao_onu', alvo: 'af_leste' }] } }).estado;
   for (const r of Object.values(p.influencia)) Object.assign(r, { BRA: 0, USA: 0, CHN: 0, RUS: 80, DEU: 0 });
   const rid = p.resolucoes[0].id, voto = (USA) => M.resolverMes(p, { votos: { USA: { [rid]: USA }, CHN: { [rid]: 'favor' } } }).estado;
   assert.deepEqual(voto('contra').autorizacoes, {});
   const ok = voto('abstencao');
-  assert.ok(ok.autorizacoes['RUS>africa'] > ok.turno);
-  assert.equal(M.resolverMes(ok, { acoes: { RUS: [{ tipo: 'invadir', alvo: 'africa' }] } }).estado.condenacoes.RUS, undefined);
+  assert.ok(ok.autorizacoes['RUS>af_leste'] > ok.turno);
+  assert.equal(M.resolverMes(ok, { acoes: { RUS: [{ tipo: 'invadir', alvo: 'af_leste' }] } }).estado.condenacoes.RUS, undefined);
 });
 
 test('quem sofre uma ação fica sabendo no mês seguinte e pode revidar', () => {
@@ -116,28 +123,28 @@ test('quem sofre uma ação fica sabendo no mês seguinte e pode revidar', () =>
 
 test('diferença de poder: Brasil não invade a Europa e ninguém invade os cinco países', () => {
   const s = M.novoEstado(3);
-  for (const k of Object.keys(D.REGIOES)) assert.equal(M.chance(s, 'BRA', k), 0, k);
-  assert.ok(M.chance(s, 'USA', 'africa') > M.chance(s, 'RUS', 'africa'));
+  for (const k of Object.keys(D.SUB)) assert.equal(M.chance(s, 'BRA', k), 0, k);
+  assert.ok(M.chance(s, 'USA', 'af_leste') > M.chance(s, 'RUS', 'af_leste'));
   assert.equal(M.resolverMes(s, { acoes: { BRA: [{ tipo: 'invadir', alvo: 'USA' }] } }).recusas.length, 1);
 });
 
 test('aliados: defendem juntos, não se atacam e apoiam invasão só se escolherem', () => {
   const s = M.novoEstado(3);
   assert.deepEqual(M.aliados(s, 'USA'), ['DEU']);
-  assert.ok(M.resistencia(s, 'RUS', 'amnorte') > D.BENEFICIOS.amnorte.resistencia);
-  assert.equal(M.resolverMes(s, { acoes: { DEU: [{ tipo: 'invadir', alvo: 'amnorte' }] } }).recusas.length, 1);
-  assert.ok(M.chance(s, 'USA', 'europa', [{ de: 'DEU' }]) > M.chance(s, 'USA', 'europa'));
+  assert.ok(M.resistencia(s, 'RUS', 'am_norte') > D.BENEFICIOS.am_norte.resistencia);
+  assert.equal(M.resolverMes(s, { acoes: { DEU: [{ tipo: 'invadir', alvo: 'am_norte' }] } }).recusas.length, 1);
+  assert.ok(M.chance(s, 'USA', 'eu_oeste', [{ de: 'DEU' }]) > M.chance(s, 'USA', 'eu_oeste'));
   s.paises.USA.pol.coalizao = [0, 1]; // maioria total: o Legislativo não barra neste teste
   assert.equal(M.resolverMes(s, { acoes: { BRA: [{ tipo: 'apoiar_aliado', alvo: 'CHN' }] } }).recusas.length, 1);
-  const r = M.resolverMes(s, { acoes: { USA: [{ tipo: 'invadir', alvo: 'africa' }], DEU: [{ tipo: 'apoiar_aliado', alvo: 'USA' }] } }).estado;
+  const r = M.resolverMes(s, { acoes: { USA: [{ tipo: 'invadir', alvo: 'af_leste' }], DEU: [{ tipo: 'apoiar_aliado', alvo: 'USA' }] } }).estado;
   assert.ok(r.condenacoes.DEU > r.turno);
 });
 
 test('o aliado escolhe quanto ajudar e pode sair só da aliança', () => {
   const s = M.novoEstado(3);
-  const c = (nivel) => M.chance(s, 'USA', 'europa', [{ de: 'DEU', nivel }]);
-  assert.ok(c('total') > c('limitado') && c('limitado') > M.chance(s, 'USA', 'europa'));
-  const r = M.resolverMes(s, { acoes: { USA: [{ tipo: 'invadir', alvo: 'africa' }], DEU: [{ tipo: 'apoiar_aliado', alvo: 'USA', nivel: 'limitado' }] } }).estado;
+  const c = (nivel) => M.chance(s, 'USA', 'eu_oeste', [{ de: 'DEU', nivel }]);
+  assert.ok(c('total') > c('limitado') && c('limitado') > M.chance(s, 'USA', 'eu_oeste'));
+  const r = M.resolverMes(s, { acoes: { USA: [{ tipo: 'invadir', alvo: 'af_leste' }], DEU: [{ tipo: 'apoiar_aliado', alvo: 'USA', nivel: 'limitado' }] } }).estado;
   assert.equal(r.condenacoes.DEU, undefined);
   const m = M.resolverMes(s, { acoes: { DEU: [{ tipo: 'definir_compromisso', alvo: 'USA', nivel: 'nenhum' }] } }).estado;
   assert.equal(M.compromisso(m, 'DEU', 'USA'), 'nenhum');
@@ -156,27 +163,17 @@ test('mais influência rende mais votos na ONU', () => {
 
 test('ameaça, intimidação, proteção e mentira descoberta', () => {
   const s = M.novoEstado(3);
-  const r = M.resolverMes(s, { acoes: { RUS: [{ tipo: 'intimidar_regiao', alvo: 'africa' }] } }).estado;
-  assert.ok(r.influencia.africa.RUS > s.influencia.africa.RUS + 6);
-  const p = M.resolverMes(r, { acoes: { USA: [{ tipo: 'oferecer_protecao', alvo: 'africa' }] } }).estado;
-  assert.ok(p.influencia.africa.RUS < s.influencia.africa.RUS);
+  const r = M.resolverMes(s, { acoes: { RUS: [{ tipo: 'intimidar_regiao', alvo: 'af_leste' }] } }).estado;
+  assert.ok(r.influencia.af_leste.RUS > s.influencia.af_leste.RUS + 6);
+  const p = M.resolverMes(r, { acoes: { USA: [{ tipo: 'oferecer_protecao', alvo: 'af_leste' }] } }).estado;
+  assert.ok(p.influencia.af_leste.RUS < s.influencia.af_leste.RUS);
   const a = M.resolverMes(s, { acoes: { USA: [{ tipo: 'ameacar', alvo: 'BRA' }] } }).estado;
   assert.notEqual(Math.round(a.relacoes['BRA-USA']), Math.round(s.relacoes['BRA-USA']));
-  let m = M.resolverMes(s, { acoes: { BRA: [{ tipo: 'prometer_regiao', alvo: 'africa' }] } }).estado;
+  let m = M.resolverMes(s, { acoes: { BRA: [{ tipo: 'prometer_regiao', alvo: 'af_leste' }] } }).estado;
   assert.equal(m.farsas.length, 1);
-  assert.ok(!A.pedidoDecisao(m, A.memoriaInicial(), [], 'USA').includes('não descobertas: ["africa"]'));
+  assert.ok(!A.pedidoDecisao(m, A.memoriaInicial(), [], 'USA').includes('não descobertas: ["af_leste"]'));
   for (let i = 0; i < 23 && !m.eventos.some((e) => e.tipo === 'blefe'); i++) m = M.resolverMes(m, {}).estado;
   assert.ok(m.eventos.some((e) => e.tipo === 'blefe') || m.farsas.length === 1);
-  assert.equal(M.resolverMes(s, { acoes: { USA: [{ tipo: 'programa_nuclear' }] } }).recusas.length, 1);
-});
-
-test('programa espacial sobe de nível com o tempo e rende influência', () => {
-  const s = M.novoEstado(3);
-  assert.equal(M.resolverMes(s, { acoes: { BRA: [{ tipo: 'servicos_espaciais', alvo: 'africa' }] } }).recusas.length, 1);
-  let e = M.resolverMes(s, { acoes: { BRA: [{ tipo: 'programa_espacial' }] } }).estado;
-  for (let i = 0; i < 25; i++) e = M.resolverMes(e, {}).estado;
-  assert.equal(e.paises.BRA.espaco, 1);
-  assert.ok(M.resolverMes(s, { acoes: { CHN: [{ tipo: 'servicos_espaciais', alvo: 'africa' }] } }).estado.influencia.africa.CHN > s.influencia.africa.CHN + 3);
 });
 
 test('espionagem é secreta; só o espião lê as anotações; parceiro que flagra pode informar', () => {
@@ -288,8 +285,62 @@ test('décadas: anais de todos os anos, crônica completa, auditoria limpa e o p
   assert.deepEqual(J.refazer(j), j.estado);
 });
 
-test('governos automáticos buscam espaço e arsenal nuclear com o tempo', async () => {
-  const p = (await rodar(1, 180)).estado.paises;
-  assert.ok(p.BRA.nuclear && p.DEU.nuclear);
-  assert.ok(p.BRA.espaco >= 2);
+const andar = (s, n, e = {}) => { let x = M.resolverMes(s, e).estado; for (let i = 1; i < n; i++) x = M.resolverMes(x, {}).estado; return x; };
+
+test('cinco regiões: todo país soberano e território tem uma sub-região que conta em só uma região', () => {
+  assert.equal(Object.keys(D.REGIOES).length, 5); assert.equal(D.VITORIA, 5);
+  const subs = Object.values(D.REGIOES).flatMap((r) => r.subs);
+  assert.equal(new Set(subs).size, subs.length); assert.deepEqual([...subs].sort(), Object.keys(D.SUB).sort());
+  for (const c of [...Geo.paises.map((x) => x[2]), ...Geo.territorios.map((x) => x[2])]) assert.ok(subs.includes(c), c);
+  assert.ok(Geo.paises.length >= 195 && !Geo.paises.some((x) => x[0] === 'GRL'));
+  assert.equal(Mundo.regiaoDe(Mundo.BASE.CAN.sub), 'america');
+});
+
+test('qualquer país inicia projetos, respeitando requisitos; o resultado leva anos', () => {
+  const s = M.novoEstado(3);
+  assert.equal(M.resolverMes(s, { acoes: { BRA: [{ tipo: 'iniciar_projeto', alvo: 'nuc:estrategico' }] } }).recusas.length, 1);
+  assert.match(Projetos.falta(s, 'BOL', 'esp:lancadores', Mundo.cap(s, 'BOL')), /requer/);
+  const e = M.resolverMes(s, { acoes: { BRA: [{ tipo: 'iniciar_projeto', alvo: 'esp:satelites' }] }, nacoes: [{ pais: 'KEN', projeto: 'nuc:pesquisa' }] }).estado;
+  const antes = Projetos.prog(s, 'BRA').esp.satelites, ke = Projetos.prog(e, 'KEN');
+  assert.equal(ke.lista[0].k, 'nuc:pesquisa');
+  const um = andar(e, 12), dez = andar(e, 130);
+  const v = (x) => Projetos.prog(x, 'BRA').esp.satelites;
+  assert.ok(v(um) > antes && v(um) < antes + 12 && v(dez) > v(um));
+  assert.ok(Projetos.prog(dez, 'KEN').nuc.pesquisa > 0);
+  assert.equal(M.auditar(dez).length, 0);
+});
+
+test('negociação: país avalia pelos próprios interesses, lembra quebra e pode recusar', () => {
+  const s = M.novoEstado(3);
+  assert.equal(Mundo.negociar(s, 'USA', 'IRN', 'comercio').ok, false);
+  assert.equal(Mundo.negociar(s, 'BRA', 'ARG', 'comercio').ok, true);
+  Mundo.firmar; Mundo.propor(s, 'BRA', 'IND', 'comercio');
+  const antes = Mundo.utilidade(s, 'IND', 'BRA', 'tecnologia', 0.5);
+  const t = Mundo.vigentes(s, 'IND')[0];
+  if (t) { Mundo.encerrar(s, t, 'BRA', 'teste'); assert.ok(Mundo.utilidade(s, 'IND', 'BRA', 'tecnologia', 0.5) < antes - 0.5); }
+});
+
+test('os demais países agem sozinhos: projetos, tratados, governos e influência', async () => {
+  const s = (await rodar(5, 120)).estado, fora = (i) => !D.IDS.includes(i);
+  assert.ok(Object.keys(s.prog).filter((i) => fora(i) && (s.prog[i].lista.length || s.prog[i].feitos)).length > 100);
+  assert.ok(s.tratados.some((t) => fora(t.a) && fora(t.b)));
+  assert.ok(Object.values(s.nac).filter((n) => n.trocas).length > 20);
+  assert.equal(M.auditar(s).length, 0);
+});
+
+test('avanço em lote consulta a IA só quando há motivo e é reproduzível', async () => {
+  let chamadas = 0;
+  const ia = async (texto) => { chamadas++; return texto.includes('"paises":[{"pais"') ? { paises: [] } : /Rodada \d/.test(texto) ? { mensagens: [], propostas: [], aceitar: [] } : { justificativa: 'ok', acoes: [{ tipo: 'buscar_influencia', alvo: 'af_leste' }], memoria: {} }; };
+  const j = J.novaPartida(4), r = await J.avancarPeriodo(j, 60, { ia, rodadas: 1, teto: 1e9, sensibilidade: 'nenhuma' });
+  assert.equal(r.feitos, 60); assert.equal(r.chamadas, chamadas);
+  assert.ok(chamadas > 0 && chamadas < 60 * 10 / 3, String(chamadas));
+  assert.deepEqual(J.refazer(j), j.estado);
+  assert.equal(r.relatorio.fases.length, 1);
+  const g = J.novaPartida(4), r2 = await J.avancarPeriodo(g, 240, { ...op, sensibilidade: 'nenhuma' });
+  assert.equal(r2.relatorio.fases.length, 4); assert.equal(M.auditar(g.estado).length, 0);
+});
+
+test('avanço para quando algo grave acontece, conforme a sensibilidade', async () => {
+  const j = J.novaPartida(2), r = await J.avancarPeriodo(j, 240, { ...op, sensibilidade: 'alta' });
+  assert.ok(r.parou && r.feitos < 240);
 });

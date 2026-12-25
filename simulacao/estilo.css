@@ -52,3 +52,6 @@ button.reg{display:flex;justify-content:space-between;gap:8px;width:100%;border:
 .botoes{display:flex;flex-wrap:wrap;gap:8px}
 details{margin:8px 0}summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-weight:600}
 nav button{font-size:11px;letter-spacing:-.2px}
+.acoes-topo{width:100%}.acoes-topo select{width:auto;flex:1;min-width:0;padding:8px 4px;font-size:13px}
+nav button{font-size:10.5px;padding:4px 1px}
+td button{min-height:36px}

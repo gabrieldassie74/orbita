@@ -4,16 +4,38 @@ Simulação feita a partir de `docs/plano-simulacao-geopolitica.md` (branch `cla
 
 Testes: `node --test simulacao/tests/sim.test.mjs`
 
-## Sistemas da grande atualização
+## Arquivos
 
 | Arquivo | O que faz |
 | --- | --- |
-| `mundo_dados.js` | Demografia e economia (Banco Mundial, 16/12/2026) e hipóteses: setores, recursos, infraestrutura, cadeias produtivas, partidos, imprensa |
-| `economia.js` | PIB por paridade, câmbio, juros, reservas, contas externas, cadeias de suprimento com substituição gradual, sociedade e infraestrutura |
-| `politica.js` | Legislativo, partidos, eleições, grupos, confiança e histórico bilateral, guerra direta e cessar-fogo |
-| `eventos.js` | Crises com causa e probabilidade dependentes do estado do mundo |
-| `imprensa.js` | Publicações baseadas na crônica; observador histórico (anais, relatórios, consequências) |
+| `dados.js` | Cinco protagonistas, cinco grandes regiões e 19 sub-regiões |
+| `geo.js` | 197 países e atores e 52 territórios dependentes (world-countries, ODbL; Banco Mundial, 16/12/2026) |
+| `mapa.js` | Contorno de cada país (Natural Earth) |
+| `mundo_dados.js` | Dados e hipóteses dos cinco: setores, recursos, cadeias, partidos, imprensa |
+| `projetos.js` | Projetos nacionais, programa nuclear (9 áreas) e espacial (13 áreas) de qualquer país |
+| `nacoes.js` | Os outros países: prioridades, diplomacia, tratados, memória, economia simplificada, influência por região |
+| `economia.js`, `politica.js`, `eventos.js`, `imprensa.js` | Economia detalhada, política interna e guerra, crises, imprensa e história |
+| `motor.js` | Calcula cada mês e valida toda ação; único lugar que altera o mundo |
+| `agentes.js`, `jogo.js` | Pedidos à IA, avanço em lote, interrupções e relatório |
+| `app.js`, `observatorio.js` | Telas |
 
-Os scripts são carregados nesta ordem: mapa, dados, mundo_dados, economia, politica, eventos, imprensa, motor, agentes, jogo, app.
+Ordem de carga: mapa, dados, mundo_dados, geo, projetos, economia, politica, eventos, imprensa, motor, nacoes, agentes, jogo, observatorio, app.
 
-Limites conhecidos: coeficientes são hipóteses calibradas por simulação, não previsões; a guerra é abstrata e armas nucleares nunca são usadas; há três regiões internas por país, sem economia própria; partidas começadas antes da atualização abrem, mas o teste de refazer não vale para elas.
+## Vitória e regiões
+
+Vence quem dominar (50% ou mais) as cinco grandes regiões: América; Europa; África; Ásia (com Oriente Médio e Ásia Central); Oceania e Pacífico. A influência de uma grande região é a média das suas sub-regiões; sub-regiões não contam sozinhas.
+
+Classificações: Alemanha, Áustria, Suíça e Liechtenstein na Europa Ocidental; o resto da Europa Central e a Rússia na Europa Oriental; Chipre no sul da Europa; Turquia e Irã no oeste da Ásia; Cazaquistão na Ásia Central; Egito no norte da África; Groenlândia na América, como território dependente da Dinamarca.
+
+## Quando a IA é consultada
+
+Um governo protagonista é consultado no começo, quando há motivo (crise, guerra, ameaça, troca de governo, proposta nova, projeto com problema, condição que ele definiu) e no relatório periódico. Os outros países decidem por regras; os afetados entram numa chamada conjunta, no máximo uma por ano. Todo o resto é calculado pelo motor.
+
+## Limites conhecidos
+
+- Coeficientes são hipóteses calibradas por simulação, não previsões.
+- A guerra é abstrata e armas nucleares nunca são usadas.
+- Não há estimativas erradas ou desatualizadas: os governos veem indicadores públicos exatos (o segredo vale para memórias, mensagens e operações).
+- Países fora dos cinco têm economia simplificada, sem comércio bilateral, partidos ou eleições detalhadas.
+- O continuar entre governos depende das prioridades e dos projetos em curso; não há legislação específica.
+- Partidas antigas abrem e continuam, mas o teste de refazer não vale para elas.

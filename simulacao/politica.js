@@ -127,7 +127,7 @@
   function interesses(s, a, b) {
     const t = (x, y) => D.COMERCIO[x][y] / (s.paises[x].pib0) * 100;
     const fornece = Object.values(W.BENS).filter((g) => g.forn[b] >= 0.1 && g.dep[a] >= 0.4).map((g) => g.nome);
-    const disputa = Object.keys(D.REGIOES).filter((k) => s.influencia[k][a] >= 20 && s.influencia[k][b] >= 20).map((k) => D.REGIOES[k][0]);
+    const disputa = Object.keys(D.SUB).filter((k) => s.influencia[k][a] >= 20 && s.influencia[k][b] >= 20).map((k) => D.SUB[k][0]);
     return { exporta_para_ele_pct_pib: Math.round(t(a, b) * 10) / 10, depende_dele_em: fornece, disputa_regioes: disputa, confianca: Math.round(confianca(s, a, b)) };
   }
 
@@ -186,7 +186,7 @@
     if (!vencedor) { k.registrar(s, 'guerra', `Cessar-fogo entre ${nome(g.a)} e ${nome(g.b)} depois de ${s.turno - g.t + 1} meses, sem vencedor. ${baixas}`, g.a); anotar(s, g.a, g.b, 'Cessar-fogo sem vencedor.', 4); return; }
     const v = s.paises[vencedor], d = s.paises[perdedor];
     const reparacao = d.pib * 0.04; d.divida += reparacao; v.divida = Math.max(0, v.divida - reparacao);
-    for (const r of Object.values(s.influencia)) { const x = r[perdedor] * 0.4; r[perdedor] -= x; r[vencedor] = Math.min(95, r[vencedor] + x); }
+    for (const r of Object.values(s.influencia)) { const x = (r[perdedor] || 0) * 0.4; r[perdedor] -= x; r[vencedor] = Math.min(95, r[vencedor] + x); }
     d.prestigio -= 15; v.prestigio += 6; d.defesa *= 0.75; d.estabilidade -= 20; d.aprovacao -= 15; v.aprovacao += 5;
     k.registrar(s, 'guerra', `${nome(perdedor)} capitula diante de ${nome(vencedor)}: paga reparações, perde influência no mundo e fica em trégua por ${TREGUA / 12} anos. ${baixas}`, vencedor);
     anotar(s, g.a, g.b, `${nome(vencedor)} vence a guerra contra ${nome(perdedor)}.`, 0);

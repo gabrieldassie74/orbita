@@ -41,7 +41,7 @@
         const alvo = W.IMPRENSA.find((x) => x.pais === e.alvo);
         publicar(s, alvo, 'declaracao', 'Diplomacia', `Governo de ${nome(e.alvo)} reage`, `Porta-voz de ${nome(e.alvo)} diz que o país "não deixará sem resposta" o ocorrido: ${e.texto}`, e.alvo);
       }
-      if (e.tipo === 'politica') publicar(s, W.IMPRENSA.find((x) => x.pais === e.pais), 'declaracao', 'Eleições', `${G.Motor.NOMES[e.pais][s.paises[e.pais].governante]}: "governaremos para todos"`, `Em entrevista, a liderança de ${nome(e.pais)} afirma que as prioridades serão ${D.PERFIS[e.pais].prioridades[0]}.`, e.pais);
+      if (e.tipo === 'politica' && e.pais) publicar(s, W.IMPRENSA.find((x) => x.pais === e.pais), 'declaracao', 'Eleições', `${G.Motor.NOMES[e.pais][s.paises[e.pais].governante]}: "governaremos para todos"`, `Em entrevista, a liderança de ${nome(e.pais)} afirma que as prioridades serão ${D.PERFIS[e.pais].prioridades[0]}.`, e.pais);
     });
     if (s.turno % 3 === 2) { // análise econômica trimestral, só com números registrados
       const id = IDS[Math.floor(s.turno / 3) % IDS.length], p = s.paises[id];
@@ -72,7 +72,7 @@
     return { ano: G.Motor.data(s.turno - 1).ano, p: Object.fromEntries(IDS.map((id) => { const p = s.paises[id]; return [id, {
       pib: Math.round(p.pib), ppp: Math.round(p.eco.ppp), pop: Math.round(p.pop * 10) / 10, infl: Math.round(p.inflacao * 10) / 10, desemp: Math.round(p.desemprego * 10) / 10, divida: Math.round(p.divida / p.pib * 100),
       pobreza: Math.round(p.soc.pobreza * 10) / 10, expvida: Math.round(p.soc.expvida * 10) / 10, idosos: Math.round(p.soc.idosos * 10) / 10, tec: Math.round(p.tec), defesa: Math.round(p.defesa),
-      poder: Math.round(h[id].total * 10) / 10, regioes: G.Motor.dominadas(s, id).length, governante: G.Motor.NOMES[id][p.governante], partido: p.pol.partidos[p.pol.governo].nome }]; })) };
+      poder: Math.round(h[id].total * 10) / 10, regioes: G.Mundo.regioesDe(s, id).length, governante: G.Motor.NOMES[id][p.governante], partido: p.pol.partidos[p.pol.governo].nome }]; })) };
   }
   const anoDe = (t) => G.Motor.data(t).ano;
   const cronologia = (s, ano, tipos) => s.cronica.filter((e) => anoDe(e[0]) === ano && (!tipos || tipos.includes(e[1])));

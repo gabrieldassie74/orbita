@@ -1,16 +1,17 @@
 (async function () {
-  const D = Dados, M = Motor, A = Agentes, J = Jogo, IDS = D.IDS;
+  const D = Dados, M = Motor, A = Agentes, J = Jogo, W = Mundo, IDS = D.IDS;
   const $ = (id) => document.getElementById(id);
   const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const CHAVE = 'cinco-potencias';
   const MESES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
   const n1 = (v) => v.toLocaleString('pt-BR', { maximumFractionDigits: 1 });
-  const nome = (id) => (id === 'TODOS' ? 'Todos' : D.PERFIS[id].nome);
-  const tag = (id) => `<span class="tag" style="--c:var(--${id})">${id}</span>`;
+  const nome = (id) => (id === 'TODOS' ? 'Todos' : W.nome(id));
+  const tag = (id) => `<span class="tag" style="--c:var(--${id}, var(--suave))">${id}</span>`;
   const quando = (t) => { const d = M.data(t); return `${MESES[d.mes - 1]}/${d.ano}`; };
 
   let jogo = J.novaPartida(2027), aba = 'mundo', ocupado = false, sinal = null, sample = null, banco = null;
-  let cfg = { modo: 'auto', rodadas: 1, tier: 'default', teto: 300 };
+  let cfg = { modo: 'auto', rodadas: 1, tier: 'default', teto: 300, periodo: 1, sensibilidade: 'grave', intervalo: 12 };
+  let obs = { visao: 'rankings', ordem: 'pib', atras: 999, regiao: 'america', tipo: 'nacionais' }, ultimo = null;
   let camada = 'influencia', ampliado = false, regiao = null;
   let paisAtual = 'BRA', parAtual = 'RUS-USA', visao = 'cronologia', anoVisto = null, periodo = null, filtroImprensa = 'todos';
   let consulta = { pais: 'BRA', pergunta: '', resposta: '' }, teste = '';
@@ -43,26 +44,27 @@
   }
 
   // ---------- telas ----------
-  const lider = (r) => IDS.reduce((a, b) => (r[b] > r[a] ? b : a));
+  const lider = (r) => Object.keys(r).reduce((a, b) => (r[b] > r[a] ? b : a));
+  const cor = (id) => `var(--${id}, var(--suave))`;
+  const SUB_DE = Object.fromEntries(Geo.paises.map((x) => [x[0], x[2]]).concat(Geo.territorios.map((x) => [x[0], x[2]])));
   function territorio() {
     const s = jogo.estado, inf = camada === 'influencia';
     const areas = Object.keys(Mapa).map((k) => {
-      if (IDS.includes(k)) return `<path d="${Mapa[k]}" data-regiao="${k}" style="fill:var(--${k})"/>`;
-      const o = s.ocupacoes[k];
-      if (o) return `<path d="${Mapa[k]}" data-regiao="${k}" style="fill:var(--${o.por});fill-opacity:.55;stroke:var(--ruim);stroke-width:1.5;stroke-dasharray:3 2"/>`;
-      const l = lider(s.influencia[k]), v = s.influencia[k][l];
-      return `<path d="${Mapa[k]}" data-regiao="${k}" style="fill:${inf ? `var(--${l})` : 'var(--linha)'};fill-opacity:${inf ? (v >= D.DOMINIO ? 0.65 : 0.12 + v / 200) : 1}"/>`;
+      const sub = SUB_DE[k] || 'af_norte', o = s.ocupacoes[sub];
+      if (IDS.includes(k)) return `<path d="${Mapa[k]}" data-regiao="${sub}" style="fill:var(--${k})"/>`;
+      if (o) return `<path d="${Mapa[k]}" data-regiao="${sub}" style="fill:${cor(o.por)};fill-opacity:.55;stroke:var(--ruim);stroke-width:1;stroke-dasharray:3 2"/>`;
+      const l = lider(s.influencia[sub]), v = s.influencia[sub][l];
+      return `<path d="${Mapa[k]}" data-regiao="${sub}" style="fill:${inf ? cor(l) : 'var(--linha)'};fill-opacity:${inf ? (v >= D.DOMINIO ? 0.65 : 0.12 + v / 200) : 1}"/>`;
     }).join('');
-    let detalhe = 'Toque numa área do mapa ou num nome abaixo.';
-    if (regiao && IDS.includes(regiao)) detalhe = `<b>${nome(regiao)}</b>: território próprio. Domina ${M.dominadas(s, regiao).length} de ${D.VITORIA} regiões necessárias.`;
-    else if (regiao) detalhe = `<b>${D.REGIOES[regiao][0]}</b>: ${[...IDS].sort((a, b) => s.influencia[regiao][b] - s.influencia[regiao][a]).map((id) => `${tag(id)} ${Math.round(s.influencia[regiao][id])}%`).join(' · ')}<br><span class="suave">Benefício: ${D.BENEFICIOS[regiao].texto}. Resistência a invasão: ${D.BENEFICIOS[regiao].resistencia}/100. Chance de sucesso hoje: ${IDS.map((id) => { const c = M.chance(s, id, regiao); return `${id} ${c ? Math.round(c * 100) + '%' : 'sem poder'}`; }).join(', ')}.${Object.entries(s.coacao?.[regiao] || {}).filter(([, v]) => v >= 1).map(([o]) => ` Sob intimidação de ${nome(o)}.`).join('')}${s.ocupacoes[regiao] ? ` Ocupada por ${nome(s.ocupacoes[regiao].por)}${s.ocupacoes[regiao].legal ? ' com autorização' : ' sem autorização'} da ONU.` : ''}</span>`;
+    let detalhe = 'Toque numa área do mapa para ver a sub-região.';
+    if (regiao && D.SUB[regiao]) detalhe = `<b>${D.SUB[regiao][0]}</b> (${D.REGIOES[W.regiaoDe(regiao)].nome}): ${Object.entries(s.influencia[regiao]).filter((x) => x[1] >= 3).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([id, v]) => `${tag(id)} ${Math.round(v)}%`).join(' · ')}<br><span class="suave">Benefício: ${D.BENEFICIOS[regiao].texto}. Resistência a invasão: ${D.BENEFICIOS[regiao].resistencia}/100. Chance de sucesso hoje: ${IDS.map((id) => { const c = M.chance(s, id, regiao); return `${id} ${c ? Math.round(c * 100) + '%' : 'sem poder'}`; }).join(', ')}.${Object.entries(s.coacao?.[regiao] || {}).filter(([, v]) => v >= 1).map(([o]) => ` Sob intimidação de ${nome(o)}.`).join('')}${s.ocupacoes[regiao] ? ` Ocupada por ${nome(s.ocupacoes[regiao].por)}${s.ocupacoes[regiao].legal ? ' com autorização' : ' sem autorização'} da ONU.` : ''}</span>`;
     return `<h2>Mapa do mundo</h2><div class="folha">
       <div class="botoes topo"><button data-camada="territorio" aria-pressed="${!inf}">Território atual</button><button data-camada="influencia" aria-pressed="${inf}">Influência</button><button data-acao="ampliar">${ampliado ? 'Reduzir' : 'Ampliar'}</button></div>
-      <div class="rolar" id="rolagem"><svg class="mundo" style="width:${ampliado ? 260 : 100}%" viewBox="0 0 720 284" role="img" aria-label="Mapa-múndi com os territórios dos cinco países">${areas}</svg></div>
+      <div class="rolar" id="rolagem"><svg class="mundo" style="width:${ampliado ? 260 : 100}%" viewBox="0 0 720 284" role="img" aria-label="Mapa-múndi por país">${areas}</svg></div>
       <p>${detalhe}</p>
-      <ul>${Object.entries(D.REGIOES).map(([k, [t]]) => { const o = s.ocupacoes[k], l = o ? o.por : lider(s.influencia[k]), v = s.influencia[k][l]; return `<li><button class="reg" data-regiao="${k}"><span>${t}</span><span>${tag(l)} ${Math.round(v)}% ${o ? 'ocupa' : v >= D.DOMINIO ? 'domina' : 'lidera'}</span></button></li>`; }).join('')}</ul>
-      <p>${IDS.map((id) => `${tag(id)} ${M.dominadas(s, id).length}/${D.VITORIA}`).join(' · ')}</p>
-      <p class="suave">Domina uma região quem chega a ${D.DOMINIO}% de influência; domina o mundo quem domina ${D.VITORIA}. Contorno tracejado é ocupação militar. As cores cheias são o território atual de cada país. Fronteiras de fato da base Natural Earth, o que não significa reconhecimento (ela mostra a Crimeia com a Rússia). As parcelas iniciais são hipótese do modelo.</p></div>`;
+      <p><b>As cinco grandes regiões</b></p><ul>${Object.entries(D.REGIOES).map(([k, r]) => { const [l, v] = W.placarRegiao(s, k)[0]; return `<li><button class="reg" data-grande="${k}"><span>${r.nome}</span><span>${tag(l)} ${Math.round(v)}% ${v >= D.DOMINIO ? 'domina' : 'lidera'}</span></button></li>`; }).join('')}</ul>
+      <p>${IDS.map((id) => `${tag(id)} ${W.regioesDe(s, id).length}/${D.VITORIA}`).join(' · ')}</p>
+      <p class="suave">Vence quem dominar as cinco grandes regiões, com ${D.DOMINIO}% ou mais em cada. Sub-regiões não contam sozinhas. Contorno tracejado é ocupação militar. Fronteiras de fato da base Natural Earth, o que não significa reconhecimento (ela mostra a Crimeia com a Rússia). As parcelas iniciais são hipótese do modelo.</p></div>`;
   }
   function mapa() {
     const pos = { USA: [62, 70], BRA: [130, 190], DEU: [190, 55], RUS: [268, 40], CHN: [300, 125] }, s = jogo.estado, h = M.hegemonia(s);
@@ -85,7 +87,7 @@
   }
   function telaMundo() {
     const h = M.hegemonia(jogo.estado), ordem = [...IDS].sort((a, b) => h[b].total - h[a].total), s = jogo.estado;
-    return `${jogo.curso ? '<p class="folha aviso">Este mês ficou pela metade. Toque em “Continuar o mês”; o que já foi respondido não é pedido de novo.</p>' : ''}${s.vencedores.length ? `<p class="folha"><b>Domínio mundial:</b> ${s.vencedores.map(nome).join(', ')}.</p>` : ''}${guerras()}${territorio()}
+    return `${jogo.curso ? '<p class="folha aviso">Este mês ficou pela metade. Toque em “Continuar o mês”; o que já foi respondido não é pedido de novo.</p>' : ''}${s.vencedores.length ? `<p class="folha"><b>Domínio mundial:</b> ${s.vencedores.map(nome).join(', ')}.</p>` : ''}${guerras()}${Observatorio.relatorio(ultimo)}${territorio()}
     <h2>Relações</h2>${mapa()}
     <h2>Hegemonia</h2><div class="folha">${ordem.map((id) => `<div class="linha"><span>${tag(id)} ${nome(id)}</span><b class="num">${n1(h[id].total)}</b></div><div class="barra" style="--c:var(--${id})"><i style="width:${Math.min(100, h[id].total * 2)}%"></i></div>`).join('')}
     ${grafico()}<p class="suave">Índice de 0 a 100 dividido entre os cinco. Pesos: ${Object.entries(M.PESOS).map(([k, v]) => `${({ industria: 'indústria', prestigio: 'prestígio' })[k] || k} ${v * 100}%`).join(', ')}.</p></div>
@@ -99,10 +101,12 @@
   const barra = (t, v) => `<div class="linha"><span>${t}</span><span class="num">${Math.round(v)}</span></div><div class="barra" style="--c:var(--realce)"><i style="width:${Math.max(0, Math.min(100, v))}%"></i></div>`;
   const escolhaPais = (attr, atual) => `<div class="botoes">${IDS.map((id) => `<button data-${attr}="${id}" aria-pressed="${id === atual}">${id}</button>`).join('')}</div>`;
   function telaPaises() {
-    const s = jogo.estado, id = paisAtual, p = s.paises[id], perfil = D.PERFIS[id], mem = jogo.memorias[id], e = p.eco, so = p.soc, pol = p.pol, W = MundoDados;
+    const s = jogo.estado, id = paisAtual;
+    if (!IDS.includes(id)) return `${escolhaPais('pais', id)}<div class="folha">${Observatorio.seletorPais(s, id)}</div>${Observatorio.pais(s, id)}`;
+    const p = s.paises[id], perfil = D.PERFIS[id], mem = jogo.memorias[id], e = p.eco, so = p.soc, pol = p.pol, W = MundoDados;
     const causas = (o) => Object.entries(o).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1])).map(([k, v]) => `<li>${esc(k)}: <b class="num">${sinal2(v)}</b></li>`).join('') || '<li>Nada relevante.</li>';
     const inimigos = Politica.inimigos(s, id);
-    return `${escolhaPais('pais', id)}<div class="folha pais" style="--c:var(--${id})"><h3>${perfil.nome}</h3>
+    return `${escolhaPais('pais', id)}<div class="folha">${Observatorio.seletorPais(s, id)}</div><div class="folha pais" style="--c:var(--${id})"><h3>${perfil.nome}</h3>
       <p class="suave">${esc(M.NOMES[id][p.governante])}, personagem fictício. ${W.POLITICA[id].sistema}; governo de ${pol.partidos[pol.governo].nome}. Risco ${perfil.risco}/10. Aliados: ${M.aliados(s, id).map(nome).join(', ') || 'nenhum'}.${inimigos.length ? ` <b>Em guerra com ${inimigos.map(nome).join(', ')}.</b>` : ''}</p>
       ${dl([['PIB real', bi(p.pib)], ['PIB por paridade', bi(e.ppp)], ['Crescimento', pct(p.cresc)], ['Inflação', pct(p.inflacao)], ['Desemprego', pct(p.desemprego)], ['População (mi)', n1(p.pop)], ['Aprovação*', Math.round(p.aprovacao)], ['Estabilidade*', Math.round(p.estabilidade)]])}
       ${sec('eco', 'Economia', dl([['PIB nominal', bi(e.nominal)], ['Juros', pct(e.taxa)], ['Câmbio (100 = início)*', Math.round(e.cambio)], ['Reservas', bi(e.reservas)], ['Dívida pública', Math.round(p.divida / p.pib * 100) + '% PIB'], ['Dívida externa*', Math.round(e.divExt) + '% PIB'], ['Exportações', bi(e.exp)], ['Importações', bi(e.imp)], ['Saldo comercial', bi(e.saldo)], ['Consumo', bi(e.consumo)], ['Investimento', pct(e.invest) + ' PIB'], ['Invest. estrangeiro', bi(e.ied)], ['Impostos (gov. central)', pct(e.arrec) + ' PIB'], ['Gastos*', pct(e.gasto) + ' PIB'], [e.fiscal >= 0 ? 'Superávit fiscal' : 'Déficit fiscal', pct(Math.abs(e.fiscal)) + ' PIB'], ['Produtividade*', Math.round(e.produtividade)]]) +
@@ -113,7 +117,8 @@
       ${sec('pol', 'Política interna', `<p><b>${W.POLITICA[id].legislativo}</b> (base do governo: ${Math.round(Politica.apoio(s, id))}%)</p><ul>${pol.partidos.map((x, i) => `<li>${esc(x.nome)} <span class="suave">${x.linha}${pol.coalizao.includes(i) ? ', na base' : ', oposição'}</span> <b class="num">${n1(x.cadeiras)}%</b></li>`).join('')}</ul>
         <p><b>Ministros:</b> ${Object.entries(pol.ministros).map(([k, v]) => `${k}: ${esc(v)}`).join('; ')}.</p><p><b>Grupos (0 a 100)</b></p>${Object.entries(pol.grupos).map(([k, v]) => barra(k, v)).join('')}<p><b>Regiões internas</b></p>${pol.regionais.map((r) => barra(r.nome, r.satisf)).join('')}`)}
       ${sec('geo', 'Geografia e infraestrutura', `<p>${W.GEOGRAFIA[id].texto}</p><p><b>Recursos*</b></p>${Object.entries(p.geo.recursos).map(([k, v]) => barra(({ petroleo: 'Petróleo', gas: 'Gás', minerais: 'Minerais', agro: 'Agricultura', agua: 'Água' })[k], v)).join('')}<p><b>Infraestrutura*</b></p>${Object.entries(p.geo.infra).map(([k, v]) => barra(({ portos: 'Portos', ferrovias: 'Ferrovias', rodovias: 'Rodovias', energia: 'Rede de energia', digital: 'Rede digital' })[k], v)).join('')}`)}
-      ${sec('forca', 'Forças e tecnologia', dl([['Tecnologia*', n1(p.tec)], ['Defesa*', n1(p.defesa)], ['Gasto militar', pct(p.militar) + ' PIB'], ['Indústria', pct(p.industria) + ' PIB'], ['Acordos rompidos', p.rupturas], ['Poder de ameaça*', Math.round(M.poder(s, id))], ['Programa espacial*', `nível ${p.espaco} de ${D.ESPACO_MAXIMO}`], ['Arsenal nuclear', p.nuclear ? 'sim' : 'não']]))}
+      ${sec('forca', 'Forças e tecnologia', dl([['Tecnologia*', n1(p.tec)], ['Defesa*', n1(p.defesa)], ['Gasto militar', pct(p.militar) + ' PIB'], ['Indústria', pct(p.industria) + ' PIB'], ['Acordos rompidos', p.rupturas], ['Poder de ameaça*', Math.round(M.poder(s, id))], ['Arsenal nuclear', p.nuclear ? 'sim' : 'não']]))}
+      ${Observatorio.prioridades(s, id)}${Observatorio.programas(s, id)}${Observatorio.influencia(s, id)}${Observatorio.tratados(s, id)}
       ${sec('car', 'Caráter e memória secreta', `<p><b>Prioridades:</b> ${perfil.prioridades.map(esc).join('; ')}.</p><p><b>Linhas vermelhas:</b> ${perfil.linhas.map(esc).join('; ')}.</p>
       ${[['Última justificativa', mem.ultima], ['Última conta sobre guerra ou invasão', mem.invasao], ['Curto prazo', mem.curto], ['Médio prazo', mem.medio], ['Longo prazo', mem.longo], ['Notas', mem.notas]].filter((x) => x[1]).map(([k, v]) => `<p><b>${k}:</b> ${esc(v)}</p>`).join('')}`)}</div>
       <p class="suave">* Índice ou hipótese do modelo, não é dado coletado.</p>` +
@@ -147,9 +152,10 @@
     const s = jogo.estado, msgs = jogo.mensagens.concat(jogo.curso?.mensagens || []).slice().reverse();
     return `${guerras()}${relacoesBilaterais()}<h2>Acordos em vigor</h2><div class="folha">${s.acordos.length ? `<ul>${s.acordos.map((a) => `<li>${tag(a.de)} ${tag(a.para)} <b>${M.TIPOS_ACORDO[a.tipo]}</b> <span class="suave">até ${quando(a.ate)}</span><br>${esc(a.texto)}</li>`).join('')}</ul>` : 'Nenhum ainda.'}</div>
     <h2>Propostas esperando resposta</h2><div class="folha">${s.propostas.length ? `<ul>${s.propostas.map((p) => `<li>${tag(p.de)} para ${tag(p.para)} <b>${M.TIPOS_ACORDO[p.tipo]}</b><br>${esc(p.texto)}</li>`).join('')}</ul>` : 'Nenhuma.'}</div>
-    <h2>Mentiras não descobertas</h2><div class="folha">${(s.farsas || []).length ? `<ul>${s.farsas.map((f) => `<li>${tag(f.de)} ${f.regiao ? 'enganou ' + D.REGIOES[f.regiao][0] : 'blefou contra ' + nome(f.alvo)} <span class="suave">${quando(f.t)}</span></li>`).join('')}</ul>` : 'Nenhuma.'}<p class="suave">Só você vê. Os outros só ficam sabendo se for descoberto.</p></div>
+    <h2>Propostas de outros países</h2><div class="folha">${s.ofertas.length ? `<ul>${s.ofertas.map((o) => `<li>${esc(nome(o.de))} propõe ${W.TRATADOS[o.tipo].toLowerCase()} a ${tag(o.para)}</li>`).join('')}</ul>` : 'Nenhuma esperando.'}<p class="suave">Os tratados com o resto do mundo aparecem em cada país e no Observatório.</p></div>
+    <h2>Mentiras não descobertas</h2><div class="folha">${(s.farsas || []).length ? `<ul>${s.farsas.map((f) => `<li>${tag(f.de)} ${f.regiao ? 'enganou ' + D.SUB[f.regiao][0] : 'blefou contra ' + nome(f.alvo)} <span class="suave">${quando(f.t)}</span></li>`).join('')}</ul>` : 'Nenhuma.'}<p class="suave">Só você vê. Os outros só ficam sabendo se for descoberto.</p></div>
     <h2>Operações secretas</h2><div class="folha">${(s.segredos || []).length ? `<ul>${s.segredos.slice().reverse().map((x) => `<li>${tag(x.autor)} ${x.tipo} contra ${tag(x.vitima)} <span class="suave">${quando(x.t)}, ${x.deuCerto ? 'deu certo' : 'falhou'}</span><br>${x.publico ? 'Já é público.' : x.sabem.length ? 'Flagrado por ' + x.sabem.map(nome).join(', ') + '.' : 'Ninguém sabe.'}</li>`).join('')}</ul>` : 'Nenhuma.'}<p class="suave">Só você vê tudo. Ficam aqui por 12 meses.</p></div>
-    <h2>Conselho de Segurança</h2><div class="folha"><p>Passa com ${D.MAIORIA_ONU} de 15 votos e sem veto. Apoio esperado das 10 cadeiras regionais, pela influência de cada um: ${IDS.map((id) => `${tag(id)} ${n1(M.votosEsperados(s, id))}`).join(' · ')}</p>${(s.resolucoes || []).map((r) => `<p>${tag(r.de)} pede para intervir em ${D.REGIOES[r.regiao][0]}. Votação no próximo mês.</p>`).join('')}
+    <h2>Conselho de Segurança</h2><div class="folha"><p>Passa com ${D.MAIORIA_ONU} de 15 votos e sem veto. Apoio esperado das 10 cadeiras regionais, pela influência de cada um: ${IDS.map((id) => `${tag(id)} ${n1(M.votosEsperados(s, id))}`).join(' · ')}</p>${(s.resolucoes || []).map((r) => `<p>${tag(r.de)} pede para intervir em ${D.SUB[r.regiao][0]}. Votação no próximo mês.</p>`).join('')}
       <ul>${s.eventos.filter((e) => e.tipo === 'onu').reverse().slice(0, 8).map((e) => `<li><span class="suave">${quando(e.t)}</span><br>${esc(e.texto)}</li>`).join('') || '<li>Nenhum pedido ainda.</li>'}</ul></div>
     <h2>Sanções e tarifas</h2><div class="folha">${Object.keys(s.sancoes).length + Object.values(s.tarifas).filter(Boolean).length ? `<ul>${Object.keys(s.sancoes).map((k) => { const [a, b] = k.split('>'); return `<li>${nome(a)} sanciona ${nome(b)}</li>`; }).join('')}${Object.entries(s.tarifas).filter((x) => x[1]).map(([k, v]) => { const [a, b] = k.split('>'); return `<li>${nome(a)} tarifa ${nome(b)} (nível ${v})</li>`; }).join('')}</ul>` : 'Nada em vigor.'}</div>
     <h2>Mensagens</h2><div class="folha">${msgs.length ? `<ul>${msgs.map((m) => `<li>${tag(m.de)} para ${m.para === 'TODOS' ? 'todos' : tag(m.para)} <span class="suave">${quando(m.t)}</span><br>${esc(m.texto)}</li>`).join('')}</ul>` : 'Só há mensagens quando os governos usam o Claude.'}<p class="suave">Você vê tudo, inclusive as privadas. O que é dito pode ser falso: compare com a linha do tempo.</p></div>`;
@@ -172,7 +178,7 @@
     } else if (visao === 'rankings') {
       const rank = (t, f, fmt) => `<p><b>${t}</b></p><ol>${[...IDS].sort((a, b) => f(b) - f(a)).map((id) => `<li>${nome(id)} <span class="num">${fmt(f(id))}</span></li>`).join('')}</ol>`;
       const h = M.hegemonia(s);
-      corpo = `<div class="folha">${rank('PIB', (id) => s.paises[id].pib, bi)}${rank('PIB por paridade', (id) => s.paises[id].eco.ppp, bi)}${rank('Influência (regiões dominadas)', (id) => M.dominadas(s, id).length, (v) => v)}${rank('Poder (hegemonia)', (id) => h[id].total, n1)}</div>
+      corpo = `<div class="folha">${rank('PIB', (id) => s.paises[id].pib, bi)}${rank('PIB por paridade', (id) => s.paises[id].eco.ppp, bi)}${rank('Grandes regiões dominadas', (id) => W.regioesDe(s, id).length, (v) => v)}${rank('Poder (hegemonia)', (id) => h[id].total, n1)}</div>
         <div class="folha">${graficoAnual('pib', 'PIB real (US$ bi)')}${graficoAnual('poder', 'Hegemonia')}${graficoAnual('pop', 'População (mi)')}${graficoAnual('pobreza', 'Pobreza (%)')}<p>${IDS.map(tag).join(' ')}</p></div>`;
     } else if (visao === 'relatorio') {
       const lista = s.anais.map((x) => x.ano);
@@ -188,18 +194,18 @@
       corpo = c.map((x) => `<div class="folha"><p><span class="suave">${quando(x.t)}</span><br>${esc(x.texto)}</p>${x.antes && x.depois ? `<p class="suave">${nome(x.pais)}, um ano antes e dois depois: PIB ${bi(x.antes.pib)} → ${bi(x.depois.pib)}; pobreza ${pct(x.antes.pobreza)} → ${pct(x.depois.pobreza)}; poder ${n1(x.antes.poder)} → ${n1(x.depois.poder)}. Outros fatores também agiram no período.</p>` : '<p class="suave">Ainda não passou tempo para comparar.</p>'}</div>`).join('') || '<div class="folha">Nenhuma guerra, invasão ou ruptura até agora.</div>';
     }
     return `<h2>História</h2><div class="botoes">${Object.entries(VISOES).map(([k, v]) => `<button data-visao="${k}" aria-pressed="${k === visao}">${v}</button>`).join('')}</div>
-      <div class="botoes">${cfg.modo === 'ia' && sample ? '' : '<button data-acao="decada" ' + (ocupado ? 'disabled' : '') + '>Avançar 10 anos (governos automáticos)</button>'}</div>${corpo}`;
+      ${corpo}`;
   }
   function telaAjustes() {
     const op = (v, t, atual) => `<option value="${v}" ${v == atual ? 'selected' : ''}>${t}</option>`;
-    const porMes = (cfg.rodadas + 1) * 5;
     return `<h2>Quem governa</h2><div class="folha">
       <label for="modo">Governos</label><select id="modo">${op('auto', 'Automáticos, por regras (sem gastar nada)', cfg.modo)}${sample ? op('ia', 'Claude, cinco chamadas separadas', cfg.modo) : ''}</select>
       ${sample ? '' : '<p class="suave">Os governos com Claude aparecem quando a página é aberta no Claude.</p>'}
       <label for="rodadas">Rodadas de negociação por mês</label><select id="rodadas">${[0, 1, 2, 3].map((v) => op(v, v, cfg.rodadas)).join('')}</select>
       <label for="tier">Modelo</label><select id="tier">${op('default', 'Equilibrado', cfg.tier)}${op('complex', 'Mais capaz (mais lento, gasta mais)', cfg.tier)}</select>
       <label for="teto">Teto de chamadas ao Claude nesta partida</label><input id="teto" type="number" min="0" step="10" value="${cfg.teto}">
-      <p class="suave">Com o Claude, cada mês usa ${porMes} chamadas do limite da sua conta. Já usadas: ${jogo.chamadas}. No modo automático, se as rodadas forem 0, ainda há uma troca de propostas.</p></div>
+      <label for="intervalo">Relatório periódico aos governos (meses sem acontecimento)</label><select id="intervalo">${[6, 12, 24, 60].map((v) => op(v, v, cfg.intervalo)).join('')}</select>
+      <p class="suave">Com o Claude, um governo só é consultado quando há motivo (crise, guerra, proposta, troca de governo, projeto com problema, condição que ele definiu) ou no relatório periódico. Cada consulta usa ${cfg.rodadas + 1} chamada(s); os outros países usam no máximo uma por ano, em conjunto. Já usadas: ${jogo.chamadas}. No modo automático, se as rodadas forem 0, ainda há uma troca de propostas.</p></div>
     <h2>Testes</h2><div class="folha"><div class="botoes">
       <button data-acao="t-auditoria">Auditar os dados</button>
       <button data-acao="t-vazamento">Vazamento entre países</button><button data-acao="t-refazer">Refazer a partida</button>${sample ? '<button data-acao="t-diferenca">Decidem diferente? (5 chamadas)</button>' : ''}</div>
@@ -213,14 +219,14 @@
     <p class="suave">Sem dado coletado (instituições V-Dem, aprovação, estabilidade, grupos de pressão, relações, prioridades): hipóteses do modelo. Fórmulas e coeficientes também são hipóteses, não previsões. Invasões são abstratas e não mudam as fronteiras oficiais. Na vida real a reação a uma invasão sem aval varia muito (a do Iraque em 2003 não gerou sanções amplas; a da Ucrânia em 2022 gerou); aqui a punição é igual para todos, o que é uma simplificação.</p></div>`;
   }
 
-  const ABAS = { mundo: ['Mundo', telaMundo], paises: ['Países', telaPaises], diplomacia: ['Diplomacia', telaDiplomacia], imprensa: ['Imprensa', telaImprensa], historia: ['História', telaHistoria], ajustes: ['Ajustes', telaAjustes] };
+  const ABAS = { mundo: ['Mundo', telaMundo], global: ['Global', () => Observatorio.tela(jogo.estado, obs)], paises: ['Países', telaPaises], diplomacia: ['Diplomacia', telaDiplomacia], imprensa: ['Imprensa', telaImprensa], historia: ['História', telaHistoria], ajustes: ['Ajustes', telaAjustes] };
   function desenhar() {
     const abertos = [...document.querySelectorAll('details[open]')].map((d) => d.id);
     const usaIA = cfg.modo === 'ia' && sample;
     $('quando').textContent = `${quando(jogo.estado.turno)} · mês ${jogo.estado.turno + 1} · ${usaIA ? 'governos com Claude' : 'governos automáticos'}`;
-    $('avancar').textContent = jogo.curso ? 'Continuar o mês' : 'Avançar 1 mês';
-    $('avancar').disabled = ocupado;
-    $('ano').disabled = ocupado;
+    $('avancar').textContent = jogo.curso ? 'Continuar o mês' : 'Avançar';
+    $('avancar').disabled = $('periodo').disabled = $('sens').disabled = ocupado;
+    $('periodo').value = cfg.periodo; $('sens').value = cfg.sensibilidade;
     $('parar').hidden = !ocupado;
     $('tela').innerHTML = ABAS[aba][1]();
     abertos.forEach((id) => $(id) && ($(id).open = true));
@@ -232,17 +238,14 @@
   const mensagemErro = (e) => ERROS[e?.code] || 'A chamada falhou. Toque em continuar para tentar de novo.';
   const ia = (texto) => sample.json(texto, { modelTier: cfg.tier, cache: false, signal: sinal.signal });
 
-  async function avancar(meses, rapido) {
+  async function avancar(meses) {
     if (ocupado) return;
-    ocupado = true; sinal = new AbortController(); $('escolha').hidden = true; desenhar();
+    ocupado = true; sinal = new AbortController(); ultimo = null; desenhar();
+    const usaIA = cfg.modo === 'ia' && sample;
     let erro = '';
     try {
-      for (let i = 0; i < meses && !sinal.signal.aborted; i++) {
-        if (i && i % 12 === 0) { $('status').textContent = `${quando(jogo.estado.turno)}…`; await new Promise((r) => setTimeout(r)); }
-        // no ano rápido os governos decidem a cada 3 meses (um mês pela metade é sempre terminado)
-        if (rapido && i % 3 && !jogo.curso) { await J.manterRumo(jogo, null); continue; }
-        await J.avancar(jogo, { ia: cfg.modo === 'ia' && sample ? ia : null, rodadas: cfg.rodadas, teto: cfg.teto, salvar: meses > 1 && !(cfg.modo === 'ia' && sample) ? null : salvar, sinal: sinal.signal, progresso: (t) => { $('status').textContent = t + '…'; } });
-      }
+      const r = await J.avancarPeriodo(jogo, meses, { ia: usaIA ? ia : null, rodadas: cfg.rodadas, teto: cfg.teto, sensibilidade: cfg.sensibilidade, intervalo: cfg.intervalo, salvar: usaIA || meses === 1 ? salvar : null, sinal: sinal.signal, progresso: (t) => { $('status').textContent = t + '…'; } });
+      if (meses > 1) { ultimo = r; aba = 'mundo'; }
     } catch (e) { erro = mensagemErro(e); if (!e?.code) console.error(e); }
     ocupado = false; $('status').textContent = erro; await salvar(); desenhar();
   }
@@ -267,7 +270,7 @@
       const r = A.semelhanca(dec);
       teste = `<p><b>${r.parecidos ? 'Atenção: há decisões parecidas.' : 'Os cinco decidiram de formas diferentes.'}</b> Em média, ${Math.round(r.media * 100)}% das ações em comum entre dois países.</p>
       ${r.iguais.length ? `<p>Pares muito parecidos: ${r.iguais.map((p) => `${nome(p.a)} e ${nome(p.b)} (${Math.round(p.v * 100)}%)`).join(', ')}.</p>` : ''}
-      <ul>${IDS.map((id) => `<li>${tag(id)} ${esc(dec[id].map((a) => (M.ACOES[a.tipo]?.nome || a.tipo) + (a.alvo ? ' → ' + (D.REGIOES[a.alvo]?.[0] || a.alvo) : '') + (a.nivel === 'blefe' ? ' (blefe)' : '')).join(', ') || 'nada')}<br><span class="suave">${esc(just[id])}</span></li>`).join('')}</ul>
+      <ul>${IDS.map((id) => `<li>${tag(id)} ${esc(dec[id].map((a) => (M.ACOES[a.tipo]?.nome || a.tipo) + (a.alvo ? ' → ' + (D.SUB[a.alvo]?.[0] || a.alvo) : '') + (a.nivel === 'blefe' ? ' (blefe)' : '')).join(', ') || 'nada')}<br><span class="suave">${esc(just[id])}</span></li>`).join('')}</ul>
       <p class="suave">Mesma situação inicial, sem memória. Uma rodada só; repita para ver a variação.</p>`;
     }
     await salvar(); desenhar();
@@ -275,26 +278,22 @@
 
   document.addEventListener('click', async (ev) => {
     const area = ev.target.closest('[data-regiao]');
+    const ver = ev.target.closest('[data-ver]');
+    if (ver) { paisAtual = ver.dataset.ver; aba = 'paises'; desenhar(); scrollTo(0, 0); return; }
+    const grande = ev.target.closest('[data-grande]');
+    if (grande) { obs.regiao = grande.dataset.grande; obs.visao = 'regioes'; aba = 'global'; desenhar(); scrollTo(0, 0); return; }
     if (area) { const x = $('rolagem')?.scrollLeft; regiao = area.dataset.regiao; desenhar(); if ($('rolagem')) $('rolagem').scrollLeft = x; return; }
     const b = ev.target.closest('button'); if (!b) return;
     if (b.dataset.aba) { aba = b.dataset.aba; desenhar(); scrollTo(0, 0); return; }
-    if (b.id === 'avancar') return avancar(1);
+    if (b.id === 'avancar') return avancar(cfg.periodo);
     if (b.id === 'parar') return sinal?.abort();
-    if (b.id === 'ano') {
-      if (!(cfg.modo === 'ia' && sample)) return avancar(12);
-      const porConsulta = (cfg.rodadas + 1) * 5, resta = Math.max(0, cfg.teto - jogo.chamadas);
-      $('escolha').innerHTML = `<button data-acao="ano-rapido" class="principal">Rápido: ${porConsulta * 4} chamadas</button><button data-acao="ano-todo">Completo: ${porConsulta * 12} chamadas</button><button data-acao="ano-nao">Cancelar</button><p class="suave">Rápido: decidem a cada 3 meses. Completo: todo mês, bem mais demorado. Restam ${resta} chamadas no teto.</p>`;
-      $('escolha').hidden = false; return;
-    }
+    if (b.dataset.obs) { obs.visao = b.dataset.obs; desenhar(); return; }
     const a = b.dataset.acao;
     if (b.dataset.camada) { camada = b.dataset.camada; desenhar(); return; }
     if (a === 'ampliar') { ampliado = !ampliado; desenhar(); return; }
-    if (a === 'ano-rapido') return avancar(12, true);
-    if (a === 'ano-todo') return avancar(12);
-    if (a === 'ano-nao') { $('escolha').hidden = true; return; }
+    if (a === 'fechar-relatorio') { ultimo = null; desenhar(); return; }
     if (a === 't-vazamento') { const f = A.testeVazamento(jogo.estado); teste = f.length ? `<p>Falhou: ${esc(f.slice(0, 5).join('; '))}</p>` : '<p>Passou: nenhum país recebe memória, linhas vermelhas ou mensagem privada de outro.</p>'; desenhar(); }
     if (a === 't-auditoria') { const f = M.auditar(jogo.estado); teste = f.length ? `<p>Encontrou: ${esc(f.slice(0, 8).join('; '))}</p>` : `<p>Passou: nenhuma contradição nos indicadores, na crônica (${jogo.estado.cronica.length} registros) e nos anais (${jogo.estado.anais.length} anos).</p>`; desenhar(); }
-    if (a === 'decada') { if (cfg.modo === 'ia' && sample) return; return avancar(120); }
     if (b.dataset.pais) { paisAtual = b.dataset.pais; desenhar(); return; }
     if (b.dataset.visao) { visao = b.dataset.visao; desenhar(); return; }
     if (a === 't-refazer') { const igual = JSON.stringify(J.refazer(jogo)) === JSON.stringify(jogo.estado); teste = `<p>${igual ? `Passou: refazer a partida (meses: ${jogo.log.length}) deu exatamente o mesmo mundo.` : 'Falhou: a partida refeita ficou diferente.'}</p>`; desenhar(); }
@@ -322,10 +321,13 @@
   document.addEventListener('change', (ev) => {
     const { id, value } = ev.target;
     if (id === 'par') { parAtual = value; return desenhar(); }
-    if (id === 'filtro') { filtroImprensa = value; return desenhar(); }
-    if (id === 'ano-visto') { anoVisto = Number(value); return desenhar(); }
-    if (id === 'de' || id === 'ate') { periodo = [Number($('de').value), Number($('ate').value)]; return desenhar(); }
-    if (id === 'modo' || id === 'tier') cfg[id] = value;
+    if (id === 'qualquer-pais') { if (value) paisAtual = value; return desenhar(); }
+    if (id.startsWith('obs-')) { obs[id.slice(4)] = id === 'obs-atras' ? Number(value) : value; return desenhar(); }
+    if (id === 'periodo' || id === 'intervalo') cfg[id] = Number(value); else if (id === 'sens') cfg.sensibilidade = value;
+    else if (id === 'filtro') { filtroImprensa = value; return desenhar(); }
+    else if (id === 'ano-visto') { anoVisto = Number(value); return desenhar(); }
+    else if (id === 'de' || id === 'ate') { periodo = [Number($('de').value), Number($('ate').value)]; return desenhar(); }
+    else if (id === 'modo' || id === 'tier') cfg[id] = value;
     else if (id === 'rodadas' || id === 'teto') cfg[id] = Math.max(0, Number(value) || 0);
     else return;
     salvar(); desenhar();

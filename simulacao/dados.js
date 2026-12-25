@@ -59,44 +59,60 @@
     { pais: 'RUS', ano: 2030, mes: 3, cada: 72, nome: 'Eleição presidencial' },
     { pais: 'BRA', ano: 2030, mes: 10, cada: 48, nome: 'Eleição presidencial' }
   ];
-  // Regiões disputadas. Parcela de influência inicial (%) é hipótese do modelo; o que sobra não está com ninguém.
+  // Cinco grandes regiões: só elas contam para a vitória. As sub-regiões são instrumentos internos de cálculo e disputa.
   const REGIOES = {
-    amlatina: ['América Latina', { BRA: 18, USA: 34, CHN: 22, RUS: 3, DEU: 6 }],
-    amnorte: ['Canadá e Groenlândia', { BRA: 1, USA: 55, CHN: 6, RUS: 2, DEU: 9 }],
-    europa: ['Europa', { BRA: 1, USA: 38, CHN: 8, RUS: 8, DEU: 28 }],
-    africa: ['África Subsaariana', { BRA: 5, USA: 20, CHN: 32, RUS: 12, DEU: 8 }],
-    orientemedio: ['Oriente Médio e Norte da África', { BRA: 2, USA: 36, CHN: 20, RUS: 17, DEU: 7 }],
-    asiacentral: ['Ásia Central e do Sul', { BRA: 1, USA: 22, CHN: 27, RUS: 26, DEU: 4 }],
-    asialeste: ['Leste e Sudeste Asiático', { BRA: 1, USA: 35, CHN: 37, RUS: 3, DEU: 5 }],
-    oceania: ['Oceania', { BRA: 1, USA: 52, CHN: 22, RUS: 1, DEU: 5 }]
+    america: { nome: 'América', subs: ['am_norte', 'am_central', 'caribe', 'am_sul'] },
+    europa: { nome: 'Europa', subs: ['eu_oeste', 'eu_norte', 'eu_sul', 'eu_leste'] },
+    africa: { nome: 'África', subs: ['af_norte', 'af_oeste', 'af_central', 'af_leste', 'af_austral'] },
+    asia: { nome: 'Ásia', subs: ['as_oeste', 'as_central', 'as_sul', 'as_sudeste', 'as_leste'] },
+    oceania: { nome: 'Oceania e Pacífico', subs: ['oceania'] }
   };
-  // Benefícios para quem domina (por influência ou ocupação) e resistência a uma invasão (0 a 100). Hipóteses do modelo.
-  // cresc/inf: pontos por ano enquanto durar; tec/defesa/prestigio/industria/energia: ganho por mês.
+  // Influência inicial (%) por sub-região, inclusive de potências médias. Hipótese do modelo; o que sobra não está com ninguém.
+  const SUB = {
+    am_norte: ['América do Norte', { BRA: 1, USA: 62, CHN: 8, RUS: 2, DEU: 6, CAN: 10, MEX: 6, GBR: 3 }],
+    am_central: ['América Central', { BRA: 6, USA: 48, CHN: 16, RUS: 2, DEU: 4, MEX: 14, ESP: 5 }],
+    caribe: ['Caribe', { BRA: 4, USA: 46, CHN: 16, RUS: 7, DEU: 3, GBR: 8, FRA: 6 }],
+    am_sul: ['América do Sul', { BRA: 30, USA: 24, CHN: 28, RUS: 3, DEU: 5, ARG: 6, ESP: 3 }],
+    eu_oeste: ['Europa Ocidental', { USA: 30, CHN: 7, RUS: 3, DEU: 30, FRA: 20, GBR: 7 }],
+    eu_norte: ['Europa Setentrional', { USA: 34, CHN: 5, RUS: 3, DEU: 20, GBR: 26, FRA: 6 }],
+    eu_sul: ['Europa Meridional', { USA: 30, CHN: 9, RUS: 4, DEU: 22, FRA: 16, ITA: 12, ESP: 6 }],
+    eu_leste: ['Europa Central e Oriental', { USA: 30, CHN: 7, RUS: 22, DEU: 26, POL: 8 }],
+    af_norte: ['Norte da África', { BRA: 2, USA: 22, CHN: 21, RUS: 16, DEU: 6, FRA: 16, EGY: 9, TUR: 5 }],
+    af_oeste: ['África Ocidental', { BRA: 6, USA: 17, CHN: 28, RUS: 14, DEU: 6, FRA: 14, NGA: 12 }],
+    af_central: ['África Central', { BRA: 7, USA: 15, CHN: 38, RUS: 14, DEU: 5, FRA: 15 }],
+    af_leste: ['África Oriental', { BRA: 4, USA: 20, CHN: 36, RUS: 9, DEU: 7, TUR: 8, ARE: 8, IND: 7 }],
+    af_austral: ['África Austral', { BRA: 8, USA: 17, CHN: 33, RUS: 7, DEU: 9, ZAF: 22 }],
+    as_oeste: ['Oriente Médio', { BRA: 2, USA: 37, CHN: 18, RUS: 13, DEU: 6, SAU: 10, IRN: 6, TUR: 6 }],
+    as_central: ['Ásia Central', { USA: 8, CHN: 36, RUS: 42, DEU: 4, TUR: 7 }],
+    as_sul: ['Sul da Ásia', { BRA: 1, USA: 22, CHN: 23, RUS: 10, DEU: 4, IND: 34, PAK: 4 }],
+    as_sudeste: ['Sudeste Asiático', { BRA: 1, USA: 30, CHN: 40, RUS: 3, DEU: 4, JPN: 14, IDN: 6 }],
+    as_leste: ['Leste Asiático', { BRA: 1, USA: 33, CHN: 40, RUS: 3, DEU: 4, JPN: 14, KOR: 5 }],
+    oceania: ['Oceania e Pacífico', { BRA: 1, USA: 46, CHN: 22, RUS: 1, DEU: 4, AUS: 18, GBR: 4, FRA: 3 }]
+  };
+  // Benefícios de dominar uma sub-região (ganhos por mês; cresc/inf em pontos por ano) e resistência a uma invasão (0 a 100).
+  const B = (texto, resistencia, x) => ({ texto, resistencia, ...x });
   const BENEFICIOS = {
-    amlatina: { texto: 'alimentos e minérios: inflação menor e mais crescimento', inf: -0.5, cresc: 0.2, resistencia: 55 },
-    amnorte: { texto: 'energia e rotas do Ártico: menos dependência de energia e mais defesa', energia: 0.3, defesa: 0.08, resistencia: 75 },
-    europa: { texto: 'tecnologia e mercado rico: tecnologia e crescimento', tec: 0.12, cresc: 0.4, resistencia: 95 },
-    africa: { texto: 'minerais críticos: mais indústria e crescimento', industria: 0.05, cresc: 0.2, resistencia: 40 },
-    orientemedio: { texto: 'petróleo e gás: energia segura e inflação menor', energia: 0.6, inf: -0.4, resistencia: 60 },
-    asiacentral: { texto: 'mercado e rotas continentais: crescimento', cresc: 0.4, resistencia: 75 },
-    asialeste: { texto: 'semicondutores e manufatura: tecnologia e indústria', tec: 0.15, industria: 0.05, resistencia: 85 },
-    oceania: { texto: 'minérios e posição no Pacífico: defesa e prestígio', defesa: 0.08, prestigio: 0.1, resistencia: 45 }
+    am_norte: B('energia e rotas do Ártico', 90, { energia: 0.3, defesa: 0.06, cresc: 0.2 }), am_central: B('rotas e canal', 40, { cresc: 0.1 }), caribe: B('posição estratégica', 35, { defesa: 0.03 }),
+    am_sul: B('alimentos e minérios', 55, { inf: -0.4, cresc: 0.2 }), eu_oeste: B('tecnologia e mercado rico', 95, { tec: 0.06, cresc: 0.2 }), eu_norte: B('tecnologia e energia', 80, { tec: 0.03, energia: 0.15 }),
+    eu_sul: B('mercado e portos', 70, { cresc: 0.1 }), eu_leste: B('indústria e rotas', 70, { industria: 0.02, cresc: 0.1 }), af_norte: B('gás e rotas mediterrâneas', 55, { energia: 0.15 }),
+    af_oeste: B('energia e mercado jovem', 40, { energia: 0.1, cresc: 0.1 }), af_central: B('minerais críticos', 35, { industria: 0.02 }), af_leste: B('rotas do Índico', 40, { cresc: 0.1 }), af_austral: B('minerais críticos', 45, { industria: 0.02, cresc: 0.1 }),
+    as_oeste: B('petróleo e gás', 60, { energia: 0.45, inf: -0.3 }), as_central: B('gás e corredores', 55, { energia: 0.15 }), as_sul: B('mercado enorme', 80, { cresc: 0.3 }),
+    as_sudeste: B('manufatura e rotas marítimas', 65, { industria: 0.02, cresc: 0.1 }), as_leste: B('semicondutores e manufatura', 90, { tec: 0.12, industria: 0.04 }), oceania: B('minérios e posição no Pacífico', 45, { defesa: 0.08, prestigio: 0.1 })
   };
   // Projeção de força: perto de casa vale 1; longe, vale a fração abaixo (EUA têm bases no mundo todo).
   const ALCANCE = {
-    BRA: { longe: 0.5, perto: ['amlatina'] },
-    USA: { longe: 1, perto: ['amlatina', 'amnorte'] },
-    CHN: { longe: 0.65, perto: ['asialeste', 'asiacentral'] },
-    RUS: { longe: 0.6, perto: ['asiacentral', 'europa', 'orientemedio'] },
-    DEU: { longe: 0.6, perto: ['europa'] }
+    BRA: { longe: 0.5, perto: ['am_sul', 'am_central', 'caribe'] },
+    USA: { longe: 1, perto: ['am_norte', 'am_central', 'caribe', 'am_sul'] },
+    CHN: { longe: 0.65, perto: ['as_leste', 'as_sudeste', 'as_central'] },
+    RUS: { longe: 0.6, perto: ['as_central', 'eu_leste', 'as_oeste'] },
+    DEU: { longe: 0.6, perto: ['eu_oeste', 'eu_leste', 'eu_norte', 'eu_sul'] }
   };
   const FORCA_MINIMA = 0.6; // abaixo desta fração da resistência, a invasão é impossível
   // As 10 cadeiras rotativas do Conselho de Segurança, por região (aproximação da divisão real).
-  const CADEIRAS = { africa: 3, amlatina: 2, europa: 2, orientemedio: 1, asiacentral: 1, asialeste: 1 };
+  const CADEIRAS = { af_oeste: 1, af_leste: 1, af_austral: 1, am_sul: 1, caribe: 1, eu_oeste: 1, eu_leste: 1, as_oeste: 1, as_sul: 1, as_leste: 1 };
   const MAIORIA_ONU = 9;
   const NUCLEARES = ['USA', 'CHN', 'RUS']; // entre os cinco, os que já têm arsenal nuclear
-  const ESPACO = { BRA: 0, USA: 2, CHN: 2, RUS: 1, DEU: 1 }, ESPACO_MAXIMO = 4; // nível espacial inicial, hipótese do modelo
-  const VETO = ['USA', 'CHN', 'RUS'];
+    const VETO = ['USA', 'CHN', 'RUS'];
   const DOMINIO = 50, VITORIA = 5;
-  G.Dados = { ESPACO, ESPACO_MAXIMO, NUCLEARES, BENEFICIOS, CADEIRAS, MAIORIA_ONU, ALCANCE, FORCA_MINIMA, VETO, REGIOES, DOMINIO, VITORIA, IDS, FONTES, IND, COMERCIO, PERFIS, RELACOES, MARCOS };
+  G.Dados = { SUB, NUCLEARES, BENEFICIOS, CADEIRAS, MAIORIA_ONU, ALCANCE, FORCA_MINIMA, VETO, REGIOES, DOMINIO, VITORIA, IDS, FONTES, IND, COMERCIO, PERFIS, RELACOES, MARCOS };
 })(globalThis);
