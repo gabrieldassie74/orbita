@@ -75,6 +75,5 @@
     { nome: 'Rheinischer Kurier', pais: 'DEU', linha: 'centro', cred: 0.85, alcance: 0.55, publico: 'Europa' },
     { nome: 'Agência Meridiano', pais: null, linha: 'agência internacional', cred: 0.9, alcance: 0.9, publico: 'redações do mundo' }
   ];
-  const ORGANIZACOES = [['ONU', ['BRA', 'USA', 'CHN', 'RUS', 'DEU']], ['OMC', ['BRA', 'USA', 'CHN', 'RUS', 'DEU']], ['G20', ['BRA', 'USA', 'CHN', 'RUS', 'DEU']], ['BRICS', ['BRA', 'CHN', 'RUS']], ['OTAN', ['USA', 'DEU']]];
-  G.MundoDados = { OBS, HIP, SETORES, RECURSOS, INFRA, GEOGRAFIA, REGIONAIS, BENS, POLITICA, PASTAS, SOBRENOMES, IMPRENSA, ORGANIZACOES };
+  G.MundoDados = { OBS, HIP, SETORES, RECURSOS, INFRA, GEOGRAFIA, REGIONAIS, BENS, POLITICA, PASTAS, SOBRENOMES, IMPRENSA };
 })(globalThis);

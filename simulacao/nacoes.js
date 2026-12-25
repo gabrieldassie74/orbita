@@ -45,8 +45,15 @@
     return k in s.relN ? s.relN[k] : relBase(a, b);
   }
   // Ponto de partida de uma relação: rivalidades e amizades conhecidas, ou vizinhança e blocos.
+  const cacheBase = new Map();
   function relBase(a, b) {
-    const k = par(a, b);
+    const k = par(a, b), ja = cacheBase.get(k);
+    if (ja !== undefined) return ja;
+    const v = relInicial(a, b, k);
+    cacheBase.set(k, v);
+    return v;
+  }
+  function relInicial(a, b, k) {
     if (k in REL0) return REL0[k];
     const x = BASE[a], y = BASE[b];
     let v = x.viz.includes(b) ? 8 : x.sub === y.sub ? 12 : regiaoDe(x.sub) === regiaoDe(y.sub) ? 6 : 0;
@@ -78,6 +85,7 @@
     s.nac ||= Object.fromEntries(OUTROS.map((i) => [i, iniciarNacao(i)]));
     s.prog ||= {}; s.relN ||= {}; s.mem ||= {}; s.tratados ||= []; s.ofertas ||= []; s.pauta ||= []; s.arsenais ||= [...P.ARSENAL]; s.denuncias ||= {}; s.contido ||= {}; s.expostos ||= {}; s.rigor ||= 0;
     if (!s.alvoInf) { s.struct0 = estrutura(s); s.alvoInf = Object.fromEntries(Object.entries(s.influencia).map(([k, r]) => [k, { ...r }])); }
+    G.Org.iniciar(s); G.Sociedade.iniciar(s); G.Comercio.iniciar(s);
     for (const id of IDS) { P.prog(s, id); s.paises[id].espaco = P.nivelEsp(s, id); if (s.paises[id].nuclear && !s.arsenais.includes(id)) s.arsenais.push(id); }
   }
 
@@ -207,7 +215,8 @@
   const LEIS = { BRA: 'Constituição (só uso pacífico) e fiscalização mútua com a Argentina (ABACC)', ARG: 'Fiscalização mútua com o Brasil (ABACC)', DEU: 'Tratado 2+4, de 1990, em que renunciou a armas nucleares', JPN: 'Três princípios não nucleares e Constituição pacifista' };
   const GUARDA_CHUVA = lista('ALB BEL BGR CAN HRV CZE DNK EST FIN GRC HUN ISL ITA LVA LTU LUX MNE NLD MKD NOR POL PRT ROU SVK SVN ESP SWE TUR DEU JPN KOR AUS');
   const protegido = (s, iso) => (GUARDA_CHUVA.includes(iso) && rel(s, iso, 'USA') > 20) || s.acordos.some((a) => a.tipo === 'defesa' && (a.de === iso ? s.arsenais.includes(a.para) : a.para === iso && s.arsenais.includes(a.de)))
-    || vigentes(s, iso).some((t) => t.tipo === 'defesa' && s.arsenais.includes(t.a === iso ? t.b : t.a));
+    || vigentes(s, iso).some((t) => t.tipo === 'defesa' && s.arsenais.includes(t.a === iso ? t.b : t.a))
+    || G.Org.de(s, iso).some((o) => o.tipo === 'defesa' && o.membros.some((m) => m !== iso && s.arsenais.includes(m)));
   const emPerigo = (s, iso) => (IDS.includes(iso) && G.Politica.inimigos(s, iso).length > 0) || s.arsenais.some((o) => o !== iso && rel(s, iso, o) <= -50);
   function compromissos(s, iso) {
     if (P.FORA_TNP.includes(iso) || P.RECONHECIDOS.includes(iso)) return [];
@@ -239,7 +248,7 @@
     const pot = { ind: 0.25, infra: 0.25, producao: 0.2, educacao: 0.3, energia: 0.08, 'esp:telecom': 0.06, 'esp:observacao': 0.05, 'esp:navegacao': 0.04, 'nuc:aplicacoes': 0.02 }[k] || 0;
     const ind = { ind: 3, producao: 1.2, 'esp:satelites': 0.4, 'nuc:industria': 0.5 }[k] || 0;
     if (p) {
-      p.tec += tec * f; p.potencial += pot * f * 0.4; p.industria += ind * f;
+      p.tec = lim(p.tec + tec * f * (1 - p.tec / 130), 0, 100); p.potencial += pot * f * 0.4; p.industria += ind * f;
       if (k === 'infra') for (const x of Object.keys(p.geo.infra)) p.geo.infra[x] += 12 * f;
       if (k === 'energia') p.energiaImp -= 18 * f;
       if (k === 'nuc:energia') p.energiaImp -= 12 * f;
@@ -351,10 +360,7 @@
       if (i % 3 === s.turno % 3) { // um terço por mês, para o mundo inteiro caber em simulações longas
         let fora = 0;
         for (const t of s.porPais?.[iso] || []) {
-          const o = t.a === iso ? t.b : t.a, mo = s.nac[o], po = s.paises[o];
           fora += t.tipo === 'comercio' || t.tipo === 'investimento' ? 0.15 : 0.03;
-          if (mo && mo.crise > s.turno) fora -= 0.25;
-          if (po) fora += lim((po.cresc - po.potencial) * 0.08, -0.4, 0.3);
         }
         const alvo = base + lim(fora, -1.5, 0.3) + (n.estab - 55) / 90 - (n.crise > s.turno ? 4 : 0) - (n.sancao > s.turno ? 2 : 0);
         n.cresc = lim(n.cresc + (alvo - n.cresc) * 0.25 + (rnd(s) - 0.5) * 0.8, -10, 10);
@@ -363,7 +369,7 @@
         const firme = INSTAVEIS[iso] ?? 30 + Math.log10(Math.max(500, pc)) * 9;
         n.estab = lim(n.estab + (firme + (n.aprov - 45) * 0.4 - n.estab) * 0.1, 5, 92);
         if (n.crise <= s.turno && (n.cresc < -1.5 || n.estab < 28) && rnd(s) < 0.04) {
-          n.crise = s.turno + 18; n.estab -= 8;
+          n.crise = s.turno + 18; n.estab = lim(n.estab - 8, 5, 92);
           const causa = n.cresc < -1.5 ? 'recessão prolongada' : 'instabilidade política';
           if (relevante(iso)) { registrar(s, 'crise', `Crise em ${c.nome}: ${causa}.`, iso); s.pauta.push({ iso, motivo: 'crise: ' + causa, t: s.turno }); }
         }
@@ -372,19 +378,6 @@
       n.pop *= 1 + (pc < 2500 ? 2.2 : pc < 13000 ? 0.9 : 0.2) / 1200;
       n.tec = lim(n.tec + c.pd * 0.01 + 0.005 - Math.max(0, n.tec - 60) * 0.0006, 0, 100);
 
-      if (s.turno >= n.eleicao) { // troca de governo: nas democracias pela aprovação; nos demais, por ruptura
-        const democracia = !AUTORITARIOS.includes(iso), troca = democracia ? n.aprov + (rnd(s) - 0.5) * 20 < 47 : n.estab < 30 && rnd(s) < 0.6;
-        n.eleicao = s.turno + 48;
-        if (troca) {
-          const linhas = ['centro', 'esquerda', 'direita', 'nacionalista'].filter((l) => l !== n.linha);
-          n.linha = linhas[Math.floor(rnd(s) * 3)]; n.trocas++; n.aprov = 52;
-          n.prio.autonomia = n.linha === 'nacionalista' ? 0.85 : 0.45;
-          // continuidade: projetos adiantados seguem; os recém-começados podem ser abandonados
-          for (const x of [...P.prog(s, iso).lista]) if (x.f < 0.2 && rnd(s) < 0.35) cancelarProjeto(s, iso, x.k);
-          if (n.linha === 'nacionalista') for (const t of vigentes(s, iso)) if (['defesa', 'investimento', 'compromisso', 'cooperacao'].includes(t.tipo) && rnd(s) < 0.35) encerrar(s, t, iso, 'o novo governo mudou a política externa');
-          if (relevante(iso)) { registrar(s, 'politica', `Muda o governo em ${c.nome}: assume um grupo de linha ${n.linha}.`, iso); s.pauta.push({ iso, motivo: 'novo governo', t: s.turno }); }
-        }
-      }
       if (i % 12 === mes) revisar(s, iso);
     }
   }
@@ -408,9 +401,10 @@
       r[sub] = {};
       for (const x of dados) {
         const lacos = x.t.concat(x.d).filter((o) => BASE[o].sub === sub).length;
+        const dep = s.com ? membros[sub].filter((o) => o !== x.a).reduce((t, o) => t + G.Comercio.dependencia(s, o, x.a) * Math.sqrt(BASE[o].pib), 0) / membros[sub].reduce((t, o) => t + Math.sqrt(BASE[o].pib), 1) : 0;
         const amostra = membros[sub].filter((o) => o !== x.a).slice(0, 12);
         const afeto = s.nac ? amostra.reduce((t, o) => t + rel(s, x.a, o), 0) / Math.max(1, amostra.length) : 10;
-        r[sub][x.a] = um(60 * x.pib / total * proximidade(x.a, sub) + Math.min(9, lacos * 1.5) + afeto / 4 + x.tec / 12 + x.rep / 15 + (CULTURA[x.a] || 20) / 20);
+        r[sub][x.a] = um(60 * x.pib / total * proximidade(x.a, sub) + Math.min(9, lacos * 1.5) + afeto / 4 + x.tec / 12 + x.rep / 15 + (CULTURA[x.a] || 20) / 20 + Math.min(6, dep));
       }
     }
     return r;
@@ -438,10 +432,10 @@
   function influencia(s, iso) {
     const p = s.paises[iso], n = s.nac[iso], c = cap(s, iso), t = vigentes(s, iso).length + (p ? s.acordos.filter((a) => a.de === iso || a.para === iso).length : 0);
     const mediaRel = IDS.filter((o) => o !== iso).reduce((x, o) => x + rel(s, iso, o), 0) / (p ? 4 : 5);
-    const orgs = Object.values(BLOCOS).filter((m) => m.includes(iso)).length + (['USA', 'CHN', 'RUS', 'GBR', 'FRA'].includes(iso) ? 3 : 0);
+    const orgs = G.Org.peso(s, iso) + (['USA', 'CHN', 'RUS', 'GBR', 'FRA'].includes(iso) ? 1.5 : 0);
     const d = {
       economia: lim(Math.sqrt(c.pib / 32000) * 100, 0, 100), diplomacia: lim(30 + mediaRel / 2 + t * 4, 0, 100), tecnologia: lim(c.tec, 0, 100), cultura: CULTURA[iso] ?? lim(Math.sqrt((p?.pop ?? n.pop)) * 2, 3, 30),
-      credibilidade: lim(p ? p.prestigio - p.rupturas * 3 : c.estab, 0, 100), investimento: lim(Math.sqrt(c.pib * Math.max(1, c.tec) / 100 / 250) * 10, 0, 100), organizacoes: lim(orgs * 20, 0, 100), parceiros: lim(t * 10, 0, 100)
+      credibilidade: lim(p ? p.prestigio - p.rupturas * 3 : c.estab, 0, 100), investimento: lim(Math.sqrt(c.pib * Math.max(1, c.tec) / 100 / 250) * 10, 0, 100), organizacoes: lim(orgs * 13, 0, 100), parceiros: lim(t * 10, 0, 100)
     };
     const peso = { economia: 0.22, diplomacia: 0.16, tecnologia: 0.14, cultura: 0.12, credibilidade: 0.1, investimento: 0.1, organizacoes: 0.07, parceiros: 0.09 };
     return { total: um(Object.entries(peso).reduce((x, [k, w]) => x + d[k] * w, 0)), partes: d };
@@ -450,7 +444,8 @@
   function foto(s) {
     const linha = ISOS.map((i) => [i, Math.round(cap(s, i).pib), influencia(s, i).total]);
     const top = new Set([...linha].sort((a, b) => b[1] - a[1]).slice(0, 30).map((x) => x[0]).concat([...linha].sort((a, b) => b[2] - a[2]).slice(0, 30).map((x) => x[0])));
-    return { paises: linha.filter((x) => top.has(x[0])).map((x) => [...x, um(cap(s, x[0]).estab), um(s.paises[x[0]]?.cresc ?? s.nac[x[0]].cresc), Math.round(cap(s, x[0]).tec)]),
+    const todos = ISOS.map((i) => { const c = cap(s, i); return [Math.round(c.pib), um(s.paises[i]?.cresc ?? s.nac[i].cresc), Math.round(c.estab), Math.round(c.tec), um(s.paises[i]?.pop ?? s.nac[i].pop), Math.round(influencia(s, i).total)]; });
+    return { todos, paises: linha.filter((x) => top.has(x[0])).map((x) => [...x, um(cap(s, x[0]).estab), um(s.paises[x[0]]?.cresc ?? s.nac[x[0]].cresc), Math.round(cap(s, x[0]).tec)]),
       regioes: Object.fromEntries(Object.keys(D.REGIOES).map((r) => [r, placarRegiao(s, r).slice(0, 5).map(([a, v]) => [a, um(v)])])) };
   }
 
@@ -461,6 +456,10 @@
     passoNuclear(s);
     passoInfluencia(s);
     delete s.porPais;
+    for (const id of IDS) s.paises[id].tec = Math.min(100, s.paises[id].tec); // índice de 0 a 100
+    G.Sociedade.passo(s);
+    G.Org.passo(s);
+    G.Comercio.passo(s);
     s.tratados = s.tratados.filter((t) => t.status === 'vigente' || s.turno - t.fim < 60);
     s.ofertas = s.ofertas.filter((o) => s.turno - o.t < 6);
     s.pauta = s.pauta.filter((x) => s.turno - x.t < 12).slice(-20);

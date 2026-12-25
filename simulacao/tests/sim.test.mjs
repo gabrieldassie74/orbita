@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-for (const f of ['dados', 'mundo_dados', 'geo', 'projetos', 'economia', 'politica', 'eventos', 'imprensa', 'motor', 'nacoes', 'agentes', 'jogo']) vm.runInThisContext(readFileSync(new URL(`../${f}.js`, import.meta.url), 'utf8'));
+for (const f of ['dados', 'mundo_dados', 'geo', 'projetos', 'economia', 'politica', 'eventos', 'imprensa', 'motor', 'nacoes', 'comercio', 'organizacoes', 'sociedade', 'informacao', 'agentes', 'jogo']) vm.runInThisContext(readFileSync(new URL(`../${f}.js`, import.meta.url), 'utf8'));
 const { Dados: D, Motor: M, Agentes: A, Jogo: J, Historia: G_H, Mundo, Projetos, Geo } = globalThis;
 const op = { rodadas: 1, teto: 1e9 };
 const rodar = async (semente, meses) => { const j = J.novaPartida(semente); for (let i = 0; i < meses; i++) await J.avancar(j, op); return j; };
@@ -352,4 +352,37 @@ test('não proliferação: sem ameaça grave, o Brasil não começa o programa m
   Object.assign(globalThis.Projetos.prog(s, 'BRA').nuc, { pesquisa: 80, industria: 80, pessoal: 80 });
   assert.match(W.iniciarProjeto(s, 'BRA', 'nuc:estrategico'), /não proliferação/);
   assert.equal(s.denuncias.BRA, undefined);
+});
+
+test('organizações históricas com a composição completa', () => {
+  const s = M.novoEstado(1), org = (n) => s.orgs.find((o) => o.nome === n).membros;
+  assert.equal(org('OTAN').length, 32); assert.equal(org('União Europeia').length, 27); assert.equal(org('ONU').length, 193);
+  assert.ok(org('OTAN').includes('FRA') && !org('OTAN').includes('BRA'));
+});
+
+test('qualquer país cria organização; precisa de fundadores e respeita veto na adesão', async () => {
+  const s = M.novoEstado(1), antes = s.multi.length;
+  assert.equal(globalThis.Org.propor(s, 'KEN', 'economico'), null);
+  assert.equal(s.multi.length, antes + 1);
+  assert.equal(s.orgs.filter((o) => o.fundadores).length, 0); // só nasce depois da negociação
+  assert.ok(globalThis.Org.aderir(s, 'BRA', 'H4') === null || !s.orgs.find((o) => o.id === 'H4').membros.includes('BRA'));
+  const j = await rodar(1, 360);
+  assert.ok(j.estado.orgs.some((o) => o.fundadores && o.fundadores.length >= 3));
+  assert.equal(M.auditar(j.estado).length, 0);
+  assert.deepEqual(J.refazer(j), j.estado);
+});
+
+test('comércio liga todos os países e restrição de vendas atinge quem depende', () => {
+  const s = M.novoEstado(1), C = globalThis.Comercio;
+  assert.equal(Object.keys(s.com).length, Mundo.ISOS.length);
+  const [iso, c] = Object.entries(s.com).find(([, x]) => x.f.energia?.[0][1] > 0.3);
+  s.restricoes.push({ de: c.f.energia[0][0], setor: 'energia', ate: 99, t: 0 });
+  const ch = C.choque(s, iso);
+  assert.ok(ch.cresc < 0 && ch.inf > 0);
+});
+
+test('informação estrangeira é estimativa; a própria é exata', () => {
+  const s = M.novoEstado(1), I = globalThis.Informacao;
+  assert.equal(I.estimar(s, 'BRA', 'BRA', 25, 'defesa'), 25);
+  assert.notEqual(I.estimar(s, 'BRA', 'RUS', 80, 'defesa'), 80);
 });

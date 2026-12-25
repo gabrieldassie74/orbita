@@ -62,6 +62,10 @@
     encerrar_projeto: { nome: 'Encerrar projeto nacional', custo: 0, projeto: true },
     propor_tratado: { nome: 'Propor tratado', custo: 0, tratado: true },
     encerrar_tratado: { nome: 'Encerrar tratado', custo: 0 },
+    criar_organizacao: { nome: 'Propor nova organização internacional', custo: 0 },
+    propor_multilateral: { nome: 'Propor tratado multilateral', custo: 0 },
+    aderir_organizacao: { nome: 'Pedir entrada em organização', custo: 0 },
+    sair_organizacao: { nome: 'Sair de organização', custo: 0 },
     aceitar_oferta: { nome: 'Aceitar proposta de outro país', custo: 0 },
     recusar_oferta: { nome: 'Recusar proposta de outro país', custo: 0 },
     atacar: { nome: 'Atacar um país (guerra)', custo: 1.0, alvo: true },
@@ -400,6 +404,10 @@
       : G.Projetos.prog(s, id).lista.length >= G.Projetos.slots(G.Mundo.cap(s, id)) ? 'sem orçamento e pessoal para mais um projeto' : G.Projetos.falta(s, id, acao.alvo, G.Mundo.cap(s, id));
     if (acao.tipo === 'encerrar_projeto') return G.Projetos.prog(s, id).lista.some((x) => x.k === acao.alvo) ? null : 'projeto não está em andamento';
     if (acao.tipo === 'propor_tratado') { const [iso, tipo] = String(acao.alvo).split(':'); return G.Mundo.BASE[iso] && iso !== id && G.Mundo.TRATADOS[tipo] ? null : 'alvo deve ser PAIS:tipo'; }
+    if (acao.tipo === 'criar_organizacao') return G.Org.TIPOS[acao.alvo] ? null : 'tipo de organização desconhecido';
+    if (acao.tipo === 'propor_multilateral') return G.Org.CATEGORIAS[acao.alvo] ? null : 'categoria desconhecida';
+    if (acao.tipo === 'aderir_organizacao') return G.Org.ativas(s).some((o) => o.id === acao.alvo && !o.membros.includes(id)) ? null : 'organização não encontrada ou já é membro';
+    if (acao.tipo === 'sair_organizacao') return G.Org.de(s, id).some((o) => o.id === acao.alvo && o.nome !== 'ONU') ? null : 'organização não encontrada';
     if (acao.tipo === 'encerrar_tratado') return G.Mundo.vigentes(s, id).some((x) => x.id === acao.alvo) ? null : 'tratado não encontrado';
     if (acao.tipo === 'aceitar_oferta' || acao.tipo === 'recusar_oferta') return s.ofertas.some((o) => o.id === acao.alvo && o.para === id) ? null : 'proposta não encontrada';
     if (acao.tipo === 'servicos_espaciais' && !s.paises[id].espaco) return 'precisa de um programa espacial';
@@ -435,6 +443,10 @@
     const def = ACOES[acao.tipo], p = s.paises[id], a = acao.alvo, nome = D.PERFIS[id].nome;
     if (def.custo) p.gastos.push({ c: def.custo, m: 12 });
     if (acao.tipo === 'informar_aliado') return informar(s, id, a);
+    if (acao.tipo === 'criar_organizacao') return void G.Org.propor(s, id, a);
+    if (acao.tipo === 'propor_multilateral') return void G.Org.proporTratado(s, id, a);
+    if (acao.tipo === 'aderir_organizacao') return void G.Org.aderir(s, id, a);
+    if (acao.tipo === 'sair_organizacao') return G.Org.sair(s, G.Org.ativas(s).find((o) => o.id === a), id, 'decisão do governo');
     if (acao.tipo === 'iniciar_projeto') return void G.Mundo.iniciarProjeto(s, id, a);
     if (acao.tipo === 'encerrar_projeto') return G.Mundo.cancelarProjeto(s, id, a);
     if (acao.tipo === 'propor_tratado') return void G.Mundo.propor(s, id, ...String(a).split(':'));
@@ -557,8 +569,9 @@
 
   // entradas = { propostas:[], aceites:[{pais,id}], acoes:{ID:[{tipo,alvo}]} }. Devolve estado novo e recusas.
   function resolverMes(anterior, entradas) {
-    const { cronica, anais, ...resto } = anterior; // o passado não muda: não precisa ser copiado item a item
+    const { cronica, anais, com, ...resto } = anterior; // parceiros comerciais são substituídos inteiros, nunca alterados // o passado não muda: não precisa ser copiado item a item
     const base = copia(resto);
+    if (com) base.com = { ...com };
     if (cronica) base.cronica = cronica.slice();
     if (anais) base.anais = anais.slice();
     const s = migrar(base), recusas = [];
@@ -629,6 +642,9 @@
       if (c.inf) causas.inf['crises em curso'] = c.inf;
       for (const [k, v] of Object.entries(novos.cresc)) { c.cresc += v; if (Math.abs(v) >= 0.05) causas.cresc[k] = v; }
       for (const [k, v] of Object.entries(novos.inf)) { c.inf += v; if (Math.abs(v) >= 0.05) causas.inf[k] = v; }
+      const fora = G.Comercio.choque(s, id); // parceiros e fornecedores do resto do mundo
+      if (fora.cresc) { c.cresc += fora.cresc; causas.cresc['parceiros comerciais'] = fora.cresc; }
+      if (fora.inf) { c.inf += fora.inf; causas.inf['fornecedores restringindo vendas'] = fora.inf; }
       const pressao = G.Politica.pressao(s, id), extra2 = G.Eventos.humor(s, id);
       c.aprov += pressao.aprov + extra2.aprov; c.estab += pressao.estab + extra2.estab;
       if (s.condenacoes[id] > s.turno) { // isolamento: pesa mais em quem depende de exportar
@@ -721,6 +737,7 @@
     for (const [iso, n] of Object.entries(s.nac)) ok(n.pib > 0 && n.pop > 0 && n.estab >= 0 && n.estab <= 100, `${iso}: indicadores inválidos`);
     for (const [iso, g] of Object.entries(s.prog)) ok([...Object.values(g.nuc), ...Object.values(g.esp)].every((v) => v >= 0 && v <= 100) && g.lista.every((x) => x.f >= 0 && x.f <= 1), `${iso}: projeto fora da faixa`);
     for (const v of Object.values(s.relacoes)) ok(v >= -100 && v <= 100, 'relação fora da faixa');
+    ok(s.orgs.every((o) => new Set(o.membros).size === o.membros.length && o.membros.every((m) => G.Mundo.BASE[m])), 'organização com membro inválido');
     ok(s.cronica.every((e, i) => !i || e[0] >= s.cronica[i - 1][0]), 'crônica fora de ordem');
     ok(new Set(s.cronica.map((e) => e[0] + e[3])).size === s.cronica.length, 'acontecimento duplicado');
     ok(s.anais.every((a, i) => !i || a.ano === s.anais[i - 1].ano + 1), 'anais com anos faltando');

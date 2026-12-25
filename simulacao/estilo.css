@@ -72,3 +72,5 @@ nav button[aria-current]{box-shadow:inset 4px 0 var(--realce)}
 .detalhe{font-size:13.5px}
 .cartao{border-top:3px solid var(--c)}
 .ranking{margin:6px 0 0;padding-left:20px}.ranking li{padding:2px 0}
+.camadas{flex-wrap:wrap}.camadas button{flex:1 0 auto}details p button{min-height:34px;padding:3px 8px;font-size:12.5px;margin:0 2px 4px 0;font-weight:500}
+header>div:first-child{flex:1;min-width:0}header p#quando{font-size:11.5px}#globais b{font-size:11.5px;white-space:nowrap}

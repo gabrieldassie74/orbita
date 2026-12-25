@@ -47,7 +47,7 @@
     const c = jogo.curso || (jogo.curso = novoCurso());
     const s = jogo.estado;
     // fotografia: propostas feitas neste mês só entram no estado mostrado aos agentes na rodada seguinte
-    const visao = () => { if (!c.propostas.length && !c.aceites.length) return s; const { cronica, anais, ...resto } = s; const v = { ...JSON.parse(JSON.stringify(resto)), cronica: cronica.slice(), anais }; M.proporAcordos(v, c.propostas); v.propostas = v.propostas.filter((p) => !c.aceites.some((a) => a.id === p.id)); return v; };
+    const visao = () => { if (!c.propostas.length && !c.aceites.length) return s; const { cronica, anais, com, ...resto } = s; const v = { ...JSON.parse(JSON.stringify(resto)), com, cronica: cronica.slice(), anais }; M.proporAcordos(v, c.propostas); v.propostas = v.propostas.filter((p) => !c.aceites.some((a) => a.id === p.id)); return v; };
     const perguntar = async (texto) => {
       if (sinal?.aborted) throw { code: 'cancelled' };
       if (jogo.chamadas >= teto) throw { code: 'teto' };
@@ -147,7 +147,7 @@
       regioes: Object.keys(D.REGIOES).map((r) => ({ r, antes: antes.regioes[r][0], depois: depois.regioes[r][0] })),
       concluidos: contar((e) => e[1] === 'projeto' && /concluído/.test(e[3])).length, problemas: contar((e) => e[1] === 'projeto' && /cancelado|falha|atraso|paralisado/.test(e[3])).length,
       tratados: contar((e) => e[1] === 'acordo' && !/rompe|encerra|Venceu/.test(e[3])).length, rompidos: contar((e) => e[1] === 'acordo' && /rompe|encerra/.test(e[3])).length,
-      crises: contar((e) => e[1] === 'crise').length, governos: contar((e) => e[1] === 'politica' && /assume/.test(e[3])).length };
+      crises: contar((e) => e[1] === 'crise').length, organizacoes: contar((e) => /^Nasce a organização/.test(e[3])).map((e) => e[3].replace('Nasce a organização ', '').split(':')[0]), multilaterais: contar((e) => /entra em vigor com/.test(e[3])).length, governos: contar((e) => e[1] === 'politica' && /assume/.test(e[3])).length };
   }
 
   // Avança vários meses. Os processos contínuos são calculados pelo motor mês a mês; a IA só entra quando há motivo.

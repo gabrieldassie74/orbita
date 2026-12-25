@@ -1,0 +1,282 @@
+// Organizações internacionais e tratados multilaterais. Um só registro para as históricas e as criadas na partida.
+(function (G) {
+  const D = G.Dados, W = G.Mundo, Geo = G.Geo, IDS = D.IDS;
+  const lim = (v, a, b) => Math.max(a, Math.min(b, v));
+  const L = (t) => t.split(' ');
+  const rnd = (s) => G.Motor.kit.aleatorio(s);
+  const anotar = (s, tipo, texto, pais) => G.Motor.kit.registrar(s, tipo, texto, IDS.includes(pais) ? pais : null);
+  const nome = (i) => W.nome(i);
+
+  const TIPOS = { economico: 'Bloco econômico', politico: 'Aliança política', defesa: 'Aliança de defesa', ciencia: 'Organização científica', tecnologia: 'Organização tecnológica', financeiro: 'Instituição financeira', ambiental: 'Organização ambiental', coalizao: 'Coalizão diplomática' };
+  const REGRAS = { consenso: 'consenso', maioria: 'maioria simples', qualificada: 'maioria de dois terços', veto: 'maioria com veto dos fundadores maiores' };
+  const CATEGORIAS = { comercio: 'comércio', defesa: 'defesa', ambiente: 'meio ambiente', ciencia: 'ciência', tecnologia: 'tecnologia', energia: 'energia', direitos: 'direitos internacionais', naoprolif: 'não proliferação', economia: 'cooperação econômica' };
+
+  // ---------- composição real das organizações de partida (2025/2026) ----------
+  const TODOS = Geo.paises.map((x) => x[0]);
+  const ONU = TODOS.filter((i) => !['TWN', 'UNK', 'PSE', 'VAT'].includes(i));
+  const AFRICA = TODOS.filter((i) => W.BASE[i].sub.startsWith('af_'));
+  const HISTORICAS = [
+    ['ONU', 'coalizao', ONU, 'veto', ['USA', 'CHN', 'RUS', 'GBR', 'FRA']],
+    ['OMC', 'economico', ONU.filter((i) => !L('BLR IRN IRQ ETH SDN SSD SOM SYR LBY DZA PRK TKM UZB ERI BHS BTN LBN SRB BIH AZE SMR MCO AND PLW MHL FSM KIR TUV NRU').includes(i)).concat('TWN'), 'consenso'],
+    ['G20', 'coalizao', L('ARG AUS BRA CAN CHN FRA DEU IND IDN ITA JPN MEX RUS SAU ZAF KOR TUR GBR USA'), 'consenso'],
+    ['G7', 'politico', L('USA CAN GBR FRA DEU ITA JPN'), 'consenso'],
+    ['OTAN', 'defesa', W.BLOCOS.OTAN, 'consenso'],
+    ['União Europeia', 'economico', W.BLOCOS['União Europeia'], 'qualificada'],
+    ['Mercosul', 'economico', W.BLOCOS.Mercosul, 'consenso'],
+    ['ASEAN', 'economico', W.BLOCOS.ASEAN, 'consenso'],
+    ['BRICS', 'coalizao', W.BLOCOS.BRICS, 'consenso'],
+    ['União Africana', 'politico', AFRICA, 'qualificada'],
+    ['Liga Árabe', 'politico', W.BLOCOS['Liga Árabe'], 'consenso'],
+    ['OPEP', 'economico', L('DZA COG GNQ GAB IRN IRQ KWT LBY NGA SAU ARE VEN'), 'consenso'],
+    ['Organização de Cooperação de Xangai', 'politico', L('CHN RUS KAZ KGZ TJK UZB IND PAK IRN BLR'), 'consenso'],
+    ['Tratado de Segurança Coletiva (CSTO)', 'defesa', L('RUS BLR KAZ KGZ TJK ARM'), 'consenso'],
+    ['CPLP', 'politico', L('BRA PRT AGO MOZ CPV GNB STP TLS GNQ'), 'consenso']
+  ];
+  const HISTORICOS = [
+    ['Tratado de Não Proliferação Nuclear', 'naoprolif', ONU.filter((i) => !L('IND PAK ISR PRK SSD').includes(i)).concat('VAT', 'PSE')],
+    ['Acordo de Paris sobre o clima', 'ambiente', ONU.filter((i) => !L('USA IRN LBY YEM').includes(i)).concat('VAT', 'PSE')]
+  ];
+
+  function iniciar(s) {
+    if (!s.orgs) {
+      s.orgs = HISTORICAS.map(([n, tipo, membros, regra, veto], i) => ({ id: 'H' + i, nome: n, tipo, membros: membros.slice(), fundadores: null, desde: null, lider: null, regra, veto: veto || [], efet: n === 'ONU' ? 45 : 60, contrib: 0.05, suspensos: [], hist: [], fim: null }));
+      s.multi = HISTORICOS.map(([n, cat, partes], i) => ({ id: 'M' + i, nome: n, cat, proponente: null, convidados: [], assinaram: [], partes: partes.slice(), status: 'vigente', rigor: 2, fiscal: cat === 'naoprolif', desde: null, ate: null, efet: 55, hist: [] }));
+      s.seqOrg = 1;
+    }
+  }
+
+  const ativas = (s) => s.orgs.filter((o) => !o.fim);
+  const de = (s, iso) => ativas(s).filter((o) => o.membros.includes(iso));
+  const tratadosDe = (s, iso) => s.multi.filter((t) => t.status === 'vigente' && t.partes.includes(iso));
+  const votosDe = (o) => o.membros.filter((i) => !o.suspensos.includes(i));
+  const historico = (s, o, texto) => { o.hist.push([s.turno, texto]); if (o.hist.length > 10) o.hist.shift(); };
+
+  // Quanto um país quer entrar: interesse próprio, afinidade, ameaça e o custo em autonomia.
+  function interesse(s, iso, tipo, membros) {
+    const p = W.prioridades(s, iso), outros = membros.filter((m) => m !== iso);
+    if (!outros.length) return 0;
+    const amostra = outros.slice(0, 15), afinidade = amostra.reduce((a, m) => a + W.rel(s, iso, m), 0) / amostra.length / 100;
+    const ganho = { economico: p.crescimento, politico: p.estabilidade * 0.6 + p.autonomia * 0.3, defesa: p.seguranca * (W.ameacado(s, iso) ? 1.3 : 0.5) - p.autonomia * 0.25, ciencia: p.ciencia, tecnologia: p.ciencia * 0.8 + p.autonomia * 0.2,
+      financeiro: p.estabilidade * 0.5 + (W.cap(s, iso).estab < 45 ? 0.4 : 0.1), ambiental: 0.35 + p.estabilidade * 0.3, coalizao: p.autonomia * 0.5 + 0.2 }[tipo] ?? 0.4;
+    return ganho + afinidade * 1.4;
+  }
+  const hostil = (s, iso, membros) => membros.some((m) => m !== iso && W.rel(s, iso, m) < -35);
+
+  function nomear(s, tipo, membros) {
+    const subs = [...new Set(membros.map((i) => W.BASE[i].sub))], regs = [...new Set(subs.map(W.regiaoDe))];
+    const onde = subs.length === 1 ? 'do ' + D.SUB[subs[0]][0] : regs.length === 1 ? 'da região ' + D.REGIOES[regs[0]].nome : 'Internacional';
+    const base = { economico: 'Comunidade Econômica', politico: 'Liga Política', defesa: 'Aliança de Defesa', ciencia: 'Consórcio Científico', tecnologia: 'Pacto Tecnológico', financeiro: 'Banco de Desenvolvimento', ambiental: 'Aliança Ambiental', coalizao: 'Fórum Diplomático' }[tipo];
+    let n = `${base} ${onde.replace(/^do (América|África|Europa|Ásia|Oceania)/, 'da $1')}`, k = 2;
+    while (s.orgs.some((o) => o.nome === n)) n = `${n.replace(/ \d+$/, '')} ${k++}`;
+    return n;
+  }
+  // Fundadores possíveis: vizinhos, mesma região, parceiros com boa relação e, para temas globais, potências médias.
+  function candidatos(s, iso, tipo) {
+    const c = W.BASE[iso], global = ['ciencia', 'tecnologia', 'coalizao', 'ambiental'].includes(tipo);
+    const pool = [...new Set([...c.viz, ...W.ISOS.filter((i) => W.regiaoDe(W.BASE[i].sub) === W.regiaoDe(c.sub)), ...(global ? W.ATORES : [])])].filter((i) => i !== iso && W.BASE[i] && W.rel(s, iso, i) > -5);
+    return pool.map((i) => [i, interesse(s, i, tipo, [iso]) + (W.BASE[i].sub === c.sub ? 0.25 : 0)]).filter(([i, v]) => v > 0.95 && !ativas(s).some((o) => o.tipo === tipo && o.membros.includes(i) && (o.fundadores || o.membros.includes(iso)))).sort((a, b) => b[1] - a[1]).slice(0, global ? 14 : 10).map((x) => x[0]);
+  }
+
+  // Um governo propõe uma organização. A negociação leva meses; só nasce se houver pelo menos três países.
+  function propor(s, iso, tipo) {
+    if (!TIPOS[tipo] || !W.BASE[iso]) return 'tipo de organização desconhecido';
+    if (ativas(s).filter((o) => o.fundadores?.[0] === iso).length >= 2 || s.multi.some((t) => t.proponente === iso && t.status === 'negociacao')) return 'o governo já tem iniciativas em andamento';
+    if (de(s, iso).some((o) => o.tipo === tipo && o.fundadores)) return 'já participa de uma organização criada com esse objetivo';
+    const convidados = candidatos(s, iso, tipo);
+    if (convidados.length < 2) return 'não há países interessados o bastante';
+    s.multi.push({ id: 'N' + s.seqOrg++, nome: nomear(s, tipo, [iso, ...convidados]), org: tipo, cat: null, proponente: iso, convidados, assinaram: [], partes: [], status: 'negociacao', rigor: 2, fiscal: false, desde: s.turno, prazo: s.turno + 6 + Math.floor(rnd(s) * 8), ate: null, efet: 50, hist: [] });
+    anotar(s, 'acordo', `${nome(iso)} convida ${convidados.length} países para criar: ${s.multi.at(-1).nome}.`, iso);
+    return null;
+  }
+  function proporTratado(s, iso, cat) {
+    if (!CATEGORIAS[cat] || !W.BASE[iso]) return 'categoria desconhecida';
+    if (s.multi.some((t) => t.proponente === iso && t.status === 'negociacao')) return 'o governo já tem uma negociação aberta';
+    if (s.multi.some((t) => t.cat === cat && t.status !== 'encerrado' && t.partes.concat(t.convidados).includes(iso) && t.proponente)) return 'já participa de um tratado desse tema';
+    const mundial = ['ambiente', 'direitos', 'naoprolif'].includes(cat);
+    const convidados = W.ISOS.filter((i) => i !== iso && W.rel(s, iso, i) > -20 && (mundial || W.ATORES.includes(i) || W.regiaoDe(W.BASE[i].sub) === W.regiaoDe(W.BASE[iso].sub)));
+    const n = `Tratado ${mundial ? 'Mundial' : 'Internacional'} sobre ${CATEGORIAS[cat]} (${G.Motor.data(s.turno).ano})`;
+    if (s.multi.some((t) => t.nome === n)) return 'já há um tratado igual neste ano';
+    s.multi.push({ id: 'N' + s.seqOrg++, nome: n, cat, proponente: iso, convidados, assinaram: [], partes: [], status: 'negociacao', rigor: 2 + (rnd(s) < 0.4 ? 1 : 0), fiscal: rnd(s) < 0.5, desde: s.turno, prazo: s.turno + 8 + Math.floor(rnd(s) * 12), ate: null, efet: 50, hist: [] });
+    anotar(s, 'acordo', `${nome(iso)} propõe o ${n} e convida ${convidados.length} países a negociar.`, iso);
+    return null;
+  }
+  const vontadeTratado = (s, t, i) => {
+    const p = W.prioridades(s, i), tema = { comercio: p.crescimento, defesa: p.seguranca - 0.2, ambiente: 0.45 + p.estabilidade * 0.3, ciencia: p.ciencia + 0.15, tecnologia: p.ciencia, energia: p.autonomia * 0.5 + p.crescimento * 0.4, direitos: 0.6 - (W.AUTORITARIOS.includes(i) ? 0.45 : 0), naoprolif: 0.75 - (G.Projetos.FORA_TNP.includes(i) ? 0.6 : 0), economia: p.crescimento * 0.9 }[t.cat];
+    return tema + W.rel(s, i, t.proponente) / 120 - (t.rigor - 1) * 0.15 * (p.autonomia + 0.3) - (t.fiscal && W.AUTORITARIOS.includes(i) ? 0.2 : 0);
+  };
+
+  function fecharNegociacao(s, t) {
+    if (t.org) {
+      const membros = [t.proponente, ...t.convidados.filter((i) => !hostil(s, i, [t.proponente]) && interesse(s, i, t.org, [t.proponente, ...t.convidados]) + rnd(s) * 0.3 > 1.15)];
+      s.multi.splice(s.multi.indexOf(t), 1);
+      if (membros.length < 3) return anotar(s, 'acordo', `Fracassa a criação de ${t.nome}: só ${membros.length} país(es) aceitaram.`, t.proponente);
+      const regra = t.org === 'defesa' || membros.length < 6 ? 'consenso' : t.org === 'financeiro' ? 'veto' : 'qualificada';
+      const lider = membros.reduce((a, b) => (W.cap(s, b).pib > W.cap(s, a).pib ? b : a));
+      const o = { id: 'O' + s.seqOrg++, nome: t.nome, tipo: t.org, membros, fundadores: membros.slice(), desde: s.turno, lider, regra, veto: regra === 'veto' ? [lider, t.proponente] : [], efet: 40, contrib: t.org === 'financeiro' ? 0.2 : t.org === 'defesa' ? 0.1 : 0.03, suspensos: [], hist: [], fim: null };
+      s.orgs.push(o);
+      historico(s, o, 'fundação');
+      for (const a of membros) for (const b of membros) if (a < b) W.mudaRel(s, a, b, 4);
+      return anotar(s, 'acordo', `Nasce a organização ${o.nome}: ${membros.length} membros, liderança de ${nome(lider)}, decisões por ${REGRAS[regra]}.`, t.proponente);
+    }
+    let apoio = t.convidados.filter((i) => vontadeTratado(s, t, i) > 0.55);
+    if (apoio.length < t.convidados.length * 0.4 && t.rigor > 1 && !t.contra) { // contraproposta: cláusulas mais brandas
+      t.rigor--; t.fiscal = false; t.contra = true; t.prazo = s.turno + 6;
+      return anotar(s, 'acordo', `${t.nome}: a maioria pede cláusulas mais brandas e a negociação continua.`, t.proponente);
+    }
+    if (apoio.length < 2) { s.multi.splice(s.multi.indexOf(t), 1); return anotar(s, 'acordo', `Fracassa a negociação do ${t.nome}.`, t.proponente); }
+    t.assinaram = [t.proponente, ...apoio];
+    t.status = 'ratificacao';
+    anotar(s, 'acordo', `${t.nome} é assinado por ${t.assinaram.length} países; agora depende de ratificação.`, t.proponente);
+  }
+  // Ratificação separada: cada signatário ratifica no seu tempo, se o parlamento (ou o governo) sustentar.
+  function ratificar(s, t) {
+    for (const i of t.assinaram) {
+      if (t.partes.includes(i) || rnd(s) > 0.12) continue;
+      if (rnd(s) < G.Sociedade.apoio(s, i) + (vontadeTratado(s, t, i) - 0.55) * 0.5) t.partes.push(i);
+      else { t.assinaram = t.assinaram.filter((x) => x !== i); if (W.ATORES.includes(i)) anotar(s, 'politica', `${nome(i)} não ratifica o ${t.nome}.`, i); }
+    }
+    if (t.status === 'ratificacao' && t.partes.length >= Math.max(3, Math.ceil(t.assinaram.length * 0.5))) {
+      t.status = 'vigente'; t.desde = s.turno; t.ate = s.turno + 240;
+      anotar(s, 'acordo', `${t.nome} entra em vigor com ${t.partes.length} países.`, t.proponente);
+    } else if (s.turno - t.desde > 96 && t.status === 'ratificacao') { t.status = 'encerrado'; t.fim = s.turno; anotar(s, 'acordo', `${t.nome} é abandonado sem ratificações suficientes.`, t.proponente); }
+  }
+
+  function sair(s, o, iso, motivo) {
+    o.membros = o.membros.filter((x) => x !== iso); o.suspensos = o.suspensos.filter((x) => x !== iso);
+    historico(s, o, `saída: ${iso}`);
+    for (const m of o.membros.slice(0, 20)) W.mudaRel(s, iso, m, -3);
+    if (o.lider === iso) o.lider = o.membros[0];
+    if (W.ATORES.includes(iso) || o.fundadores) anotar(s, 'acordo', `${nome(iso)} deixa a organização ${o.nome} (${motivo}).`, iso);
+  }
+  function aderir(s, iso, id) {
+    const o = ativas(s).find((x) => x.id === id);
+    if (!o) return 'organização não encontrada';
+    if (o.membros.includes(iso)) return 'já é membro';
+    if (['União Europeia', 'ASEAN', 'Mercosul', 'União Africana', 'Liga Árabe', 'OPEP', 'CPLP'].includes(o.nome) && !o.membros.some((m) => W.regiaoDe(W.BASE[m].sub) === W.regiaoDe(W.BASE[iso].sub))) return 'as regras de adesão exigem ser da região';
+    if (['G7', 'G20'].includes(o.nome)) return 'grupo fechado, só por convite';
+    const contra = votosDe(o).filter((m) => W.rel(s, m, iso) < -15);
+    const barrado = (o.regra === 'consenso' && contra.length) || contra.some((m) => o.veto.includes(m)) || contra.length > votosDe(o).length / 3;
+    if (barrado) { if (W.ATORES.includes(iso)) anotar(s, 'acordo', `${o.nome} recusa a entrada de ${nome(iso)}: ${nome(contra[0])} se opõe.`, iso); return 'a entrada foi vetada'; }
+    o.membros.push(iso); historico(s, o, `adesão: ${iso}`);
+    if (W.ATORES.includes(iso) || o.fundadores) anotar(s, 'acordo', `${nome(iso)} entra na organização ${o.nome}.`, iso);
+    return null;
+  }
+
+  // Decisão coletiva segundo as regras da organização.
+  function votar(s, o, favor) {
+    const v = votosDe(o), a = v.filter(favor);
+    if (o.veto.length && v.some((m) => o.veto.includes(m) && !favor(m))) return { passou: false, veto: v.find((m) => o.veto.includes(m) && !favor(m)) };
+    const min = o.regra === 'consenso' ? v.length : o.regra === 'qualificada' ? Math.ceil(v.length * 2 / 3) : Math.floor(v.length / 2) + 1;
+    return { passou: a.length >= min, veto: o.regra === 'consenso' ? v.find((m) => !favor(m)) : null, a: a.length, n: v.length };
+  }
+
+  // Vida anual de cada organização: disputas, suspensões, saídas, adesões, liderança, reforma, dissolução.
+  function revisarOrg(s, o) {
+    if (o.membros.length < 2) return;
+    const amostra = o.membros.slice(0, 40);
+    let brigas = 0, par = null;
+    for (let k = 0; k < 24; k++) {
+      const a = amostra[Math.floor(rnd(s) * amostra.length)], b = amostra[Math.floor(rnd(s) * amostra.length)];
+      if (a !== b && W.rel(s, a, b) < -25) { brigas++; par = [a, b]; }
+    }
+    const crises = amostra.filter((i) => (s.nac[i]?.crise > s.turno)).length / amostra.length;
+    // tende a um nível médio; liderança estável ajuda; brigas, crises internas e excesso de membros atrapalham
+    o.efet = Math.round(lim(o.efet + (55 - o.efet) * 0.15 - brigas * 5 - crises * 30 + (o.lider && W.cap(s, o.lider).estab > 55 ? 2 : -3) - o.membros.length / 25 + (rnd(s) - 0.5) * 8, 0, 95));
+    const visivel = o.fundadores || ['ONU', 'OTAN', 'União Europeia', 'BRICS', 'Mercosul'].includes(o.nome);
+    if (brigas >= 3 && visivel && rnd(s) < 0.5) {
+      const r = votar(s, o, (m) => W.rel(s, m, par[0]) >= W.rel(s, m, par[1]));
+      const txt = r.passou ? `${o.nome} se divide e decide a favor de ${nome(par[0])} na disputa com ${nome(par[1])}.` : `${o.nome}: disputa entre ${nome(par[0])} e ${nome(par[1])} trava a organização${r.veto ? `; ${nome(r.veto)} bloqueia a decisão` : ''}.`;
+      historico(s, o, txt); anotar(s, 'acordo', txt, IDS.includes(par[0]) ? par[0] : par[1]);
+    }
+    if (o.nome === 'ONU') return;
+    for (const i of o.membros.slice()) {
+      const guerraInterna = IDS.includes(i) && s.guerras.some((g) => g.a === i && o.membros.includes(g.b));
+      if (!o.suspensos.includes(i) && guerraInterna) { o.suspensos.push(i); anotar(s, 'acordo', `${o.nome} suspende ${nome(i)} por atacar outro membro.`, i); }
+      else if (o.suspensos.includes(i) && !guerraInterna && rnd(s) < 0.3) { o.suspensos = o.suspensos.filter((x) => x !== i); }
+      // saída voluntária: benefício baixo, relações ruins e governo que quer autonomia
+      const nac = s.nac[i];
+      if (o.membros.length > 2 && !['G7', 'G20'].includes(o.nome) && rnd(s) < (nac?.linha === 'nacionalista' ? 0.012 : 0.002) && interesse(s, i, o.tipo, o.membros) < (o.desde === null ? 0.55 : 0.9)) sair(s, o, i, 'o governo concluiu que o custo supera o benefício');
+    }
+    if (rnd(s) < 0.2 && o.efet > 45 && !['G7', 'G20', 'OTAN'].includes(o.nome)) { // novas adesões
+      const dentro = o.membros[Math.floor(rnd(s) * o.membros.length)];
+      const c = (W.BASE[dentro]?.viz || []).find((v) => W.BASE[v] && !o.membros.includes(v) && interesse(s, v, o.tipo, o.membros) > 1.2);
+      if (c) aderir(s, c, o.id);
+    }
+    if (o.fundadores && s.turno % 48 < 12) {
+      const novo = votosDe(o).reduce((a, b) => (W.cap(s, b).pib > W.cap(s, a).pib ? b : a), o.lider);
+      if (novo !== o.lider) { o.lider = novo; historico(s, o, `liderança: ${novo}`); anotar(s, 'acordo', `${nome(novo)} assume a liderança de ${o.nome}.`, novo); }
+    }
+    if (o.efet < 30 && !o.reforma && rnd(s) < 0.3) {
+      const r = votar(s, o, () => rnd(s) < 0.75);
+      if (r.passou) { o.reforma = s.turno; o.efet += 18; o.regra = o.regra === 'consenso' && o.membros.length > 5 ? 'qualificada' : o.regra; historico(s, o, 'reforma institucional'); if (visivel) anotar(s, 'acordo', `${o.nome} aprova reforma institucional.`, o.lider); }
+    }
+    if (o.fundadores && (o.membros.length < 3 || o.efet < 12)) { o.fim = s.turno; anotar(s, 'acordo', `A organização ${o.nome} é dissolvida.`, o.fundadores[0]); }
+  }
+  function revisarTratado(s, t) {
+    if (!t.proponente) return;
+    for (const i of t.partes.slice()) if (rnd(s) < (s.nac[i]?.linha === 'nacionalista' ? 0.02 : 0.002) && vontadeTratado(s, t, i) < 0.45) {
+      t.partes = t.partes.filter((x) => x !== i);
+      if (W.ATORES.includes(i)) anotar(s, 'acordo', `${nome(i)} abandona o ${t.nome}.`, i);
+    }
+    if (t.fiscal && rnd(s) < 0.15) { // fiscalização encontra quem não cumpre
+      const i = t.partes[Math.floor(rnd(s) * t.partes.length)];
+      if (i && W.cap(s, i).estab < 40) { anotar(s, 'acordo', `Fiscalização do ${t.nome} aponta descumprimento por ${nome(i)}.`, i); W.mudaRel(s, i, t.proponente, -5); }
+    }
+    for (const c of W.ISOS) if (!t.partes.includes(c) && rnd(s) < 0.004 && vontadeTratado(s, t, c) > 0.7) t.partes.push(c); // adesão posterior
+    if (s.turno >= t.ate) {
+      if (t.partes.length >= 3 && t.partes.filter((i) => vontadeTratado(s, t, i) > 0.5).length > t.partes.length / 2) { t.ate += 120; anotar(s, 'acordo', `${t.nome} é revisto e renovado.`, t.proponente); }
+      else { t.status = 'encerrado'; t.fim = s.turno; anotar(s, 'acordo', `${t.nome} chega ao fim sem renovação.`, t.proponente); }
+    }
+    if (t.partes.length < 2) { t.status = 'encerrado'; t.fim = s.turno; }
+  }
+
+  // Iniciativa espontânea: o motivo sai da situação do próprio país.
+  function motivo(s, iso) {
+    const c = W.cap(s, iso), p = W.prioridades(s, iso), pc = c.pib * 1000 / (s.paises[iso]?.pop ?? s.nac[iso].pop);
+    if (W.ameacado(s, iso) && p.seguranca > 0.6) return 'defesa';
+    if (s.crises.some((x) => x.pais === iso && x.tipo === 'financeira') || (s.nac[iso]?.divida > 90)) return 'financeiro';
+    if (s.crises.some((x) => x.pais === iso && (x.tipo === 'seca' || x.tipo === 'enchente')) || s.nac[iso]?.desastre > s.turno) return 'ambiental';
+    if (p.ciencia > 0.6) return c.tec > 55 ? 'tecnologia' : 'ciencia';
+    if (p.crescimento > 0.75 || pc < 8000) return 'economico';
+    return p.autonomia > 0.7 ? 'coalizao' : 'politico';
+  }
+  const TEMA_DO_MOTIVO = { defesa: 'defesa', financeiro: 'economia', ambiental: 'ambiente', tecnologia: 'tecnologia', ciencia: 'ciencia', economico: 'comercio', coalizao: 'energia', politico: 'direitos' };
+
+  function passo(s) {
+    // duas iniciativas possíveis por mês, em rodízio: cada país é avaliado a cada oito anos, mais os que têm motivo urgente
+    const fila = [W.ISOS[(s.turno * 2) % W.ISOS.length], W.ATORES[s.turno % W.ATORES.length]];
+    for (const [k, iso] of fila.entries()) {
+      if (s.ia && IDS.includes(iso)) continue; // com IA, os protagonistas decidem criar pela própria escolha
+      if (rnd(s) > (k ? 0.12 : 0.05)) continue;
+      const tipo = motivo(s, iso);
+      if (rnd(s) < 0.65) propor(s, iso, tipo); else proporTratado(s, iso, TEMA_DO_MOTIVO[tipo]);
+    }
+    for (const t of s.multi.slice()) {
+      if (t.status === 'negociacao' && s.turno >= t.prazo) fecharNegociacao(s, t);
+      else if (t.status === 'ratificacao' || (t.status === 'vigente' && t.proponente && t.assinaram.length > t.partes.length)) ratificar(s, t);
+    }
+    s.orgs.forEach((o, i) => { if (!o.fim && i % 12 === s.turno % 12) revisarOrg(s, o); });
+    s.multi.forEach((t, i) => { if (t.status === 'vigente' && i % 12 === s.turno % 12) revisarTratado(s, t); });
+    s.multi = s.multi.filter((t) => t.status !== 'encerrado' || s.turno - t.fim < 120);
+    s.orgs = s.orgs.filter((o) => !o.fim || s.turno - o.fim < 240);
+    if (s.turno % 12 === 5) efeitos(s);
+  }
+  // Efeitos anuais, proporcionais à efetividade.
+  function efeitos(s) {
+    for (const o of ativas(s)) {
+      if (!o.fundadores) continue; // as históricas já estão refletidas no ponto de partida
+      const f = o.efet / 100;
+      for (const i of votosDe(o)) {
+        const p = s.paises[i], n = s.nac[i];
+        if (p) p.gastos.push({ c: o.contrib, m: 12 });
+        if (o.tipo === 'ciencia' || o.tipo === 'tecnologia') { if (p) p.tec += 0.15 * f; else n.tec = lim(n.tec + 0.3 * f, 0, 100); }
+        if (o.tipo === 'financeiro' && n) { if (n.crise > s.turno) { n.crise -= Math.round(6 * f); n.divida = Math.max(0, (n.divida || 50) - 5 * f); } }
+        if (o.tipo === 'ambiental' && n && n.desastre > s.turno) n.desastre -= Math.round(6 * f);
+      }
+    }
+  }
+  // Peso na influência: quantas organizações atuantes, com bônus para quem lidera.
+  const peso = (s, iso) => de(s, iso).filter((o) => !o.suspensos.includes(iso)).reduce((a, o) => a + (o.efet / 60) * (o.lider === iso ? 1.6 : 1), 0);
+
+  G.Org = { TIPOS, REGRAS, CATEGORIAS, iniciar, ativas, de, tratadosDe, propor, proporTratado, aderir, sair, votar, passo, peso, interesse };
+})(globalThis);
