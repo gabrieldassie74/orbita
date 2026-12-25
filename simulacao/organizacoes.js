@@ -78,25 +78,29 @@
   }
 
   // Um governo propõe uma organização. A negociação leva meses; só nasce se houver pelo menos três países.
-  function propor(s, iso, tipo) {
+  // nome, propósito e convidados podem vir do próprio governo; sem eles, o motor escolhe
+  const inedito = (s, n) => n && !s.orgs.some((o) => o.nome === n) && !s.multi.some((t) => t.nome === n);
+  function propor(s, iso, tipo, ideia = {}) {
     if (!TIPOS[tipo] || !W.BASE[iso]) return 'tipo de organização desconhecido';
     if (ativas(s).filter((o) => o.fundadores?.[0] === iso).length >= 2 || s.multi.some((t) => t.proponente === iso && t.status === 'negociacao')) return 'o governo já tem iniciativas em andamento';
     if (de(s, iso).some((o) => o.tipo === tipo && o.fundadores)) return 'já participa de uma organização criada com esse objetivo';
-    const convidados = candidatos(s, iso, tipo);
+    const pedidos = (ideia.convidados || []).filter((i) => i !== iso && W.BASE[i] && W.rel(s, iso, i) > -30);
+    const convidados = pedidos.length >= 2 ? pedidos : candidatos(s, iso, tipo);
     if (convidados.length < 2) return 'não há países interessados o bastante';
-    s.multi.push({ id: 'N' + s.seqOrg++, nome: nomear(s, tipo, [iso, ...convidados]), org: tipo, cat: null, proponente: iso, convidados, assinaram: [], partes: [], status: 'negociacao', rigor: 2, fiscal: false, desde: s.turno, prazo: s.turno + 6 + Math.floor(rnd(s) * 8), ate: null, efet: 50, hist: [] });
+    s.multi.push({ id: 'N' + s.seqOrg++, nome: inedito(s, ideia.nome) ? ideia.nome : nomear(s, tipo, [iso, ...convidados]), proposito: ideia.proposito, org: tipo, cat: null, proponente: iso, convidados, assinaram: [], partes: [], status: 'negociacao', rigor: 2, fiscal: false, desde: s.turno, prazo: s.turno + 6 + Math.floor(rnd(s) * 8), ate: null, efet: 50, hist: [] });
     anotar(s, 'acordo', `${nome(iso)} convida ${convidados.length} países para criar: ${s.multi.at(-1).nome}.`, iso);
     return null;
   }
-  function proporTratado(s, iso, cat) {
+  function proporTratado(s, iso, cat, ideia = {}) {
     if (!CATEGORIAS[cat] || !W.BASE[iso]) return 'categoria desconhecida';
     if (s.multi.some((t) => t.proponente === iso && t.status === 'negociacao')) return 'o governo já tem uma negociação aberta';
     if (s.multi.some((t) => t.cat === cat && t.status !== 'encerrado' && t.partes.concat(t.convidados).includes(iso) && t.proponente)) return 'já participa de um tratado desse tema';
     const mundial = ['ambiente', 'direitos', 'naoprolif', 'espaco'].includes(cat);
-    const convidados = W.ISOS.filter((i) => i !== iso && W.rel(s, iso, i) > -20 && (mundial || W.ATORES.includes(i) || W.regiaoDe(W.BASE[i].sub) === W.regiaoDe(W.BASE[iso].sub)));
-    const n = `Tratado ${mundial ? 'Mundial' : 'Internacional'} sobre ${CATEGORIAS[cat]} (${G.Motor.data(s.turno).ano})`;
+    const pedidos = (ideia.convidados || []).filter((i) => i !== iso && W.BASE[i] && W.rel(s, iso, i) > -30);
+    const convidados = pedidos.length >= 2 ? pedidos : W.ISOS.filter((i) => i !== iso && W.rel(s, iso, i) > -20 && (mundial || W.ATORES.includes(i) || W.regiaoDe(W.BASE[i].sub) === W.regiaoDe(W.BASE[iso].sub)));
+    const n = inedito(s, ideia.nome) ? ideia.nome : `Tratado ${mundial ? 'Mundial' : 'Internacional'} sobre ${CATEGORIAS[cat]} (${G.Motor.data(s.turno).ano})`;
     if (s.multi.some((t) => t.nome === n)) return 'já há um tratado igual neste ano';
-    s.multi.push({ id: 'N' + s.seqOrg++, nome: n, cat, proponente: iso, convidados, assinaram: [], partes: [], status: 'negociacao', rigor: 2 + (rnd(s) < 0.4 ? 1 : 0), fiscal: rnd(s) < 0.5, desde: s.turno, prazo: s.turno + 8 + Math.floor(rnd(s) * 12), ate: null, efet: 50, hist: [] });
+    s.multi.push({ id: 'N' + s.seqOrg++, nome: n, proposito: ideia.proposito, cat, proponente: iso, convidados, assinaram: [], partes: [], status: 'negociacao', rigor: ideia.rigor >= 1 && ideia.rigor <= 3 ? Math.round(ideia.rigor) : 2 + (rnd(s) < 0.4 ? 1 : 0), fiscal: rnd(s) < 0.5, desde: s.turno, prazo: s.turno + 8 + Math.floor(rnd(s) * 12), ate: null, efet: 50, hist: [] });
     anotar(s, 'acordo', `${nome(iso)} propõe o ${n} e convida ${convidados.length} países a negociar.`, iso);
     return null;
   }
@@ -107,18 +111,18 @@
 
   function fecharNegociacao(s, t) {
     if (t.org) {
-      const membros = [t.proponente, ...t.convidados.filter((i) => !hostil(s, i, [t.proponente]) && interesse(s, i, t.org, [t.proponente, ...t.convidados]) + rnd(s) * 0.3 > 1.15)];
+      const membros = [t.proponente, ...t.convidados.filter((i) => t.posicao?.[i] ?? (!hostil(s, i, [t.proponente]) && interesse(s, i, t.org, [t.proponente, ...t.convidados]) + rnd(s) * 0.3 > 1.15))];
       s.multi.splice(s.multi.indexOf(t), 1);
       if (membros.length < 3) return anotar(s, 'acordo', `Fracassa a criação de ${t.nome}: só ${membros.length} país(es) aceitaram.`, t.proponente);
       const regra = t.org === 'defesa' || membros.length < 6 ? 'consenso' : t.org === 'financeiro' ? 'veto' : 'qualificada';
       const lider = membros.reduce((a, b) => (W.cap(s, b).pib > W.cap(s, a).pib ? b : a));
-      const o = { id: 'O' + s.seqOrg++, nome: t.nome, tipo: t.org, membros, fundadores: membros.slice(), desde: s.turno, lider, regra, veto: regra === 'veto' ? [lider, t.proponente] : [], efet: 40, contrib: t.org === 'financeiro' ? 0.2 : t.org === 'defesa' ? 0.1 : 0.03, suspensos: [], hist: [], fim: null };
+      const o = { proposito: t.proposito, id: 'O' + s.seqOrg++, nome: t.nome, tipo: t.org, membros, fundadores: membros.slice(), desde: s.turno, lider, regra, veto: regra === 'veto' ? [lider, t.proponente] : [], efet: 40, contrib: t.org === 'financeiro' ? 0.2 : t.org === 'defesa' ? 0.1 : 0.03, suspensos: [], hist: [], fim: null };
       s.orgs.push(o);
       historico(s, o, 'fundação');
       for (const a of membros) for (const b of membros) if (a < b) W.mudaRel(s, a, b, 4);
       return anotar(s, 'acordo', `Nasce a organização ${o.nome}: ${membros.length} membros, liderança de ${nome(lider)}, decisões por ${REGRAS[regra]}.`, t.proponente);
     }
-    let apoio = t.convidados.filter((i) => vontadeTratado(s, t, i) > 0.55);
+    let apoio = t.convidados.filter((i) => t.posicao?.[i] ?? vontadeTratado(s, t, i) > 0.55);
     if (apoio.length < t.convidados.length * 0.4 && t.rigor > 1 && !t.contra) { // contraproposta: cláusulas mais brandas
       t.rigor--; t.fiscal = false; t.contra = true; t.prazo = s.turno + 6;
       return anotar(s, 'acordo', `${t.nome}: a maioria pede cláusulas mais brandas e a negociação continua.`, t.proponente);

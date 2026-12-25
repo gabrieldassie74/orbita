@@ -35,7 +35,7 @@
   // O que só este país sabe: o que ele espionou, o que flagrou e o dano que sofreu sem saber de quem.
   function segredos(s, memorias, id) {
     const r = [];
-    for (const x of s.segredos.filter((y) => y.autor === id && y.tipo === 'espionagem' && y.deuCerto && s.turno - y.t <= 2)) r.push(`Sua espionagem obteve as anotações secretas de ${x.vitima}: ${JSON.stringify(memorias[x.vitima])}`);
+    for (const x of s.segredos.filter((y) => y.autor === id && y.tipo === 'espionagem' && y.deuCerto && s.turno - y.t <= 2)) r.push(`Sua espionagem obteve as anotações secretas de ${x.vitima}: ${JSON.stringify((({ curto, medio, longo, notas, plano }) => ({ curto, medio, longo, notas, plano: plano && { titulo: plano.titulo, objetivo: plano.objetivo, iniciativas: plano.iniciativas.map((i) => `${i.acao.tipo} ${i.acao.alvo || ''}`) } }))(memorias[x.vitima]))}`);
     const visto = s.segredos.filter((y) => !y.publico && y.sabem.includes(id)).map((y) => `${y.autor} fez ${y.tipo} contra ${y.vitima}`);
     if (visto.length) r.push(`Você flagrou, e a vítima não sabe: ${visto.join('; ')}. Pode usar informar_aliado(alvo = vítima) ou ficar calado, se ajudar o autor ou prejudicar a vítima convier a você.`);
     const dano = s.segredos.filter((y) => !y.publico && y.vitima === id && y.tipo === 'sabotagem' && y.deuCerto && s.turno - y.t <= 2);

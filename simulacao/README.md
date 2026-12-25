@@ -16,10 +16,11 @@ Testes: `node --test simulacao/tests/sim.test.mjs`
 | `nacoes.js` | Os outros países: prioridades, diplomacia, tratados, memória, economia simplificada, influência por região |
 | `economia.js`, `politica.js`, `eventos.js`, `imprensa.js` | Economia detalhada, política interna e guerra, crises, imprensa e história |
 | `motor.js` | Calcula cada mês e valida toda ação; único lugar que altera o mundo |
+| `planos.js` | Plano estratégico de cada governo: pedido à IA, execução mensal e motivos para rever |
 | `agentes.js`, `jogo.js` | Pedidos à IA, avanço em lote, interrupções e relatório |
 | `app.js`, `observatorio.js` | Telas |
 
-Ordem de carga: mapa, dados, mundo_dados, geo, projetos, economia, politica, eventos, imprensa, motor, nacoes, agentes, jogo, observatorio, app.
+Ordem de carga: mapa, dados, mundo_dados, geo, projetos, economia, politica, eventos, imprensa, motor, nacoes, comercio, organizacoes, sociedade, informacao, exploracao, agentes, planos, jogo, observatorio, app.
 
 ## Vitória e regiões
 
@@ -27,9 +28,21 @@ Vence quem dominar (50% ou mais) as cinco grandes regiões: América; Europa; Á
 
 Classificações: Alemanha, Áustria, Suíça e Liechtenstein na Europa Ocidental; o resto da Europa Central e a Rússia na Europa Oriental; Chipre no sul da Europa; Turquia e Irã no oeste da Ásia; Cazaquistão na Ásia Central; Egito no norte da África; Groenlândia na América, como território dependente da Dinamarca.
 
-## Quando a IA é consultada
+## Modos e quando a IA é consultada
 
-Um governo protagonista é consultado no começo, quando há motivo (crise, guerra, ameaça, troca de governo, proposta nova, projeto com problema, condição que ele definiu) e no relatório periódico. Os outros países decidem por regras; os afetados entram numa chamada conjunta, no máximo uma por ano. Todo o resto é calculado pelo motor.
+| Modo | Como funciona |
+| --- | --- |
+| Claude planeja, o jogo executa (padrão) | Cada governo formula um plano (objetivo, iniciativas, postura, metas, condições). O motor executa mês a mês, sem consulta |
+| Claude mês a mês | Negociação e decisão por chamadas separadas; muito mais lento |
+| Automáticos | Regras simples, sem IA |
+
+No modo de planos, um governo é consultado de novo quando começa ou termina uma guerra (sem espera); após 6 meses, por crise, mudança de governo, ato hostil, votação ou proposta não prevista; após 12, por ameaça, convite, mudança no equilíbrio de poder ou condição do plano; e na revisão periódica (24 meses por padrão). Os planos anteriores e seus resultados acompanham o novo pedido.
+
+As consultas do mesmo mês saem em paralelo, todas da mesma situação do mundo, cada uma só com a memória do próprio governo. As respostas são aplicadas depois, em ordem fixa.
+
+Iniciativas próprias (nome, propósito e convidados de organizações e tratados) usam os efeitos das categorias que o motor já tem; não criam mecânicas novas.
+
+Os outros países decidem por regras; os afetados entram numa chamada conjunta, no máximo uma por ano.
 
 ## Não proliferação
 

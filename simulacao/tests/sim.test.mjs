@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-for (const f of ['dados', 'mundo_dados', 'geo', 'projetos', 'economia', 'politica', 'eventos', 'imprensa', 'motor', 'nacoes', 'comercio', 'organizacoes', 'sociedade', 'informacao', 'exploracao', 'agentes', 'jogo']) vm.runInThisContext(readFileSync(new URL(`../${f}.js`, import.meta.url), 'utf8'));
+for (const f of ['dados', 'mundo_dados', 'geo', 'projetos', 'economia', 'politica', 'eventos', 'imprensa', 'motor', 'nacoes', 'comercio', 'organizacoes', 'sociedade', 'informacao', 'exploracao', 'agentes', 'planos', 'jogo']) vm.runInThisContext(readFileSync(new URL(`../${f}.js`, import.meta.url), 'utf8'));
 const { Dados: D, Motor: M, Agentes: A, Jogo: J, Historia: G_H, Mundo, Projetos, Geo } = globalThis;
 const op = { rodadas: 1, teto: 1e9 };
 const rodar = async (semente, meses) => { const j = J.novaPartida(semente); for (let i = 0; i < meses; i++) await J.avancar(j, op); return j; };
@@ -415,4 +415,74 @@ test('partidas de séculos: 100 anos completos, marcos preservados e resumo por 
   for (const t of ['GUERRA antiga', 'Tratado antigo', 'descoberta antiga', 'crise recente']) assert.ok(textos.includes(t), t);
   assert.ok(!textos.includes('crise menor antiga'));
   assert.equal(Object.values(n.decadas)[0].crise, 1);
+});
+
+test('modo híbrido: um plano por governo, executado por meses sem nova consulta; iniciativa própria vale', async () => {
+  const { Jogo, Motor, Dados } = globalThis;
+  const jogo = Jogo.novaPartida(5);
+  let chamadas = 0;
+  const ia = async () => { chamadas++; return { titulo: 'Plano', objetivo: 'o', justificativa: 'j', horizonte_meses: 48, iniciativas: [{ acao: { tipo: 'criar_organizacao', alvo: Object.keys(globalThis.Org.TIPOS)[0], nome: 'Liga Inédita ' + chamadas, proposito: 'teste' }, cada: 0 }, { acao: { tipo: 'investir_pesquisa' }, cada: 3 }], resultados_esperados: [{ indicador: 'tec', meta: 99 }] }; };
+  await Jogo.avancarHibrido(jogo, { ia, teto: 100 });
+  assert.equal(chamadas, 5);
+  const nomes = jogo.estado.multi.map((t) => t.nome).concat(jogo.estado.orgs.map((o) => o.nome));
+  assert.ok(nomes.some((n) => /Liga Inédita/.test(n)), 'nome criado pelo governo');
+  await Jogo.avancarHibrido(jogo, { ia, teto: 100 });
+  assert.equal(chamadas, 5, 'sem novidade, não consulta');
+  for (const id of Dados.IDS) assert.ok(jogo.memorias[id].plano);
+  await Jogo.avancarPeriodo(jogo, 60, { ia, hibrido: true, teto: 1000, sensibilidade: 'nenhuma' });
+  assert.ok(chamadas < 100, `${chamadas} consultas em 5 anos`);
+  assert.ok(jogo.memorias.BRA.historicoPlanos.length >= 1);
+  assert.deepEqual(Motor.auditar(jogo.estado), []);
+  assert.deepEqual(JSON.parse(JSON.stringify(Jogo.refazer(jogo))), JSON.parse(JSON.stringify(jogo.estado)));
+});
+
+test('modo híbrido: resposta inválida ou teto não apagam o plano anterior', async () => {
+  const { Jogo } = globalThis;
+  const jogo = Jogo.novaPartida(6);
+  await Jogo.avancarHibrido(jogo, { ia: async () => ({ titulo: 'A', iniciativas: [] }), teto: 5 });
+  jogo.memorias.BRA.consultado = -99;
+  await Jogo.avancarHibrido(jogo, { ia: async () => { throw { code: 'invalid_json' }; }, teto: 1000 });
+  assert.equal(jogo.memorias.BRA.plano.titulo, 'A');
+  await Jogo.avancarPeriodo(jogo, 24, { hibrido: true, ia: async () => ({}), teto: 0, sensibilidade: 'nenhuma' });
+  assert.equal(jogo.memorias.BRA.plano.titulo, 'A');
+});
+
+test('modo híbrido em paralelo: contexto privado, mesma foto do mundo e resultado igual em qualquer ordem de chegada', async () => {
+  const { Jogo, Dados } = globalThis;
+  const rodar = async (atraso) => {
+    const jogo = Jogo.novaPartida(8);
+    for (const id of Dados.IDS) jogo.memorias[id].notas = `SEGREDO-${id}`;
+    const pedidos = [];
+    const ia = async (texto) => {
+      const eu = texto.match(/\((BRA|USA|CHN|RUS|DEU)\) numa simula/)[1];
+      pedidos.push([eu, texto]);
+      await new Promise((r) => setTimeout(r, atraso(Dados.IDS.indexOf(eu))));
+      return { titulo: 'Plano ' + eu, notas: 'NOVO-' + eu, iniciativas: [{ acao: { tipo: 'investir_pesquisa' }, cada: 6 }], agora: { mensagens: [{ para: 'TODOS', texto: 'oi de ' + eu }] } };
+    };
+    await Jogo.avancarHibrido(jogo, { ia, teto: 100 });
+    return { jogo, pedidos };
+  };
+  const a = await rodar((i) => i * 5), b = await rodar((i) => (4 - i) * 5);
+  for (const [eu, texto] of a.pedidos) {
+    assert.ok(texto.includes(`SEGREDO-${eu}`), 'recebe a própria memória');
+    for (const o of Dados.IDS) if (o !== eu) assert.ok(!texto.includes(`SEGREDO-${o}`) && !texto.includes(`NOVO-${o}`) && !texto.includes(`oi de ${o}`), `${eu} não vê nada de ${o}`);
+  }
+  assert.equal(a.pedidos.length, 5);
+  for (const id of Dados.IDS) assert.equal(a.jogo.memorias[id].plano.titulo, 'Plano ' + id);
+  assert.deepEqual(a.jogo.estado, b.jogo.estado);
+  assert.deepEqual(a.jogo.memorias, b.jogo.memorias);
+  assert.deepEqual(a.jogo.mensagens, b.jogo.mensagens);
+});
+
+test('modo híbrido: queda no meio das consultas não paga de novo pelas respostas recebidas', async () => {
+  const { Jogo } = globalThis;
+  const jogo = Jogo.novaPartida(8);
+  let n = 0;
+  const plano = { titulo: 'P', iniciativas: [] };
+  await assert.rejects(Jogo.avancarHibrido(jogo, { ia: async () => { if (++n === 3) throw { code: 'rate_limited' }; return plano; }, teto: 100 }));
+  assert.equal(jogo.estado.turno, 0);
+  let depois = 0;
+  await Jogo.avancarHibrido(jogo, { ia: async () => { depois++; return plano; }, teto: 100 });
+  assert.equal(depois, 1);
+  assert.equal(jogo.estado.turno, 1);
 });

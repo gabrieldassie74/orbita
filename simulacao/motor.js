@@ -66,6 +66,8 @@
     propor_multilateral: { nome: 'Propor tratado multilateral', custo: 0 },
     aderir_organizacao: { nome: 'Pedir entrada em organização', custo: 0 },
     sair_organizacao: { nome: 'Sair de organização', custo: 0 },
+    apoiar_negociacao: { nome: 'Aderir a uma negociação multilateral', custo: 0 },
+    recusar_negociacao: { nome: 'Ficar fora de uma negociação multilateral', custo: 0 },
     focar_exploracao: { nome: 'Definir foco da exploração espacial', custo: 0 },
     aceitar_oferta: { nome: 'Aceitar proposta de outro país', custo: 0 },
     recusar_oferta: { nome: 'Recusar proposta de outro país', custo: 0 },
@@ -409,6 +411,7 @@
     if (acao.tipo === 'propor_multilateral') return G.Org.CATEGORIAS[acao.alvo] ? null : 'categoria desconhecida';
     if (acao.tipo === 'aderir_organizacao') return G.Org.ativas(s).some((o) => o.id === acao.alvo && !o.membros.includes(id)) ? null : 'organização não encontrada ou já é membro';
     if (acao.tipo === 'sair_organizacao') return G.Org.de(s, id).some((o) => o.id === acao.alvo && o.nome !== 'ONU') ? null : 'organização não encontrada';
+    if (acao.tipo === 'apoiar_negociacao' || acao.tipo === 'recusar_negociacao') return s.multi.some((t) => t.id === acao.alvo && t.status === 'negociacao' && t.convidados.includes(id)) ? null : 'negociação não encontrada';
     if (acao.tipo === 'focar_exploracao') return G.Cosmos.FOCOS[acao.alvo] ? null : 'foco desconhecido';
     if (acao.tipo === 'encerrar_tratado') return G.Mundo.vigentes(s, id).some((x) => x.id === acao.alvo) ? null : 'tratado não encontrado';
     if (acao.tipo === 'aceitar_oferta' || acao.tipo === 'recusar_oferta') return s.ofertas.some((o) => o.id === acao.alvo && o.para === id) ? null : 'proposta não encontrada';
@@ -445,8 +448,8 @@
     const def = ACOES[acao.tipo], p = s.paises[id], a = acao.alvo, nome = D.PERFIS[id].nome;
     if (def.custo) p.gastos.push({ c: def.custo, m: 12 });
     if (acao.tipo === 'informar_aliado') return informar(s, id, a);
-    if (acao.tipo === 'criar_organizacao') return void G.Org.propor(s, id, a);
-    if (acao.tipo === 'propor_multilateral') return void G.Org.proporTratado(s, id, a);
+    if (acao.tipo === 'criar_organizacao' || acao.tipo === 'propor_multilateral') { const erro = G.Org[acao.tipo === 'criar_organizacao' ? 'propor' : 'proporTratado'](s, id, a, acao); return erro ? { falhou: erro } : undefined; }
+    if (acao.tipo === 'apoiar_negociacao' || acao.tipo === 'recusar_negociacao') { const t = s.multi.find((x) => x.id === a); if (t) (t.posicao ||= {})[id] = acao.tipo === 'apoiar_negociacao'; return; }
     if (acao.tipo === 'aderir_organizacao') return void G.Org.aderir(s, id, a);
     if (acao.tipo === 'sair_organizacao') return G.Org.sair(s, G.Org.ativas(s).find((o) => o.id === a), id, 'decisão do governo');
     if (acao.tipo === 'focar_exploracao') { G.Cosmos.programa(s, id).foco = a; return; }
@@ -613,7 +616,8 @@
       const apoios = validas.filter(([o, x]) => x.tipo === 'apoiar_aliado' && x.alvo === id && aliados(s, o).includes(id)).map(([o, x]) => ({ de: o, nivel: x.nivel }));
       // sem o apoio necessário, a invasão não acontece
       if (acao.tipo === 'invadir' && !chance(s, id, acao.alvo, apoios)) { recusas.push({ pais: id, motivo: 'invadir: faltou o apoio dos aliados' }); continue; }
-      executar(s, id, acao, apoios);
+      const falha = executar(s, id, acao, apoios)?.falhou;
+      if (falha) recusas.push({ pais: id, motivo: `${acao.tipo}: ${falha}`, acao });
     }
 
     if (!entradas.semVoto) apurar(s, entradas.votos);

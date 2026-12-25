@@ -10,9 +10,17 @@
   const quando = (t) => { const d = M.data(t); return `${MESES[d.mes - 1]}/${d.ano}`; };
 
   let jogo = J.novaPartida(2027), aba = 'mundo', ocupado = false, sinal = null, sample = null, banco = null;
-  let cfg = { modo: 'auto', rodadas: 1, tier: 'default', teto: 300, periodo: 1, sensibilidade: 'grave', intervalo: 12 };
+  let cfg = { modo: 'auto', revisao: 24, rodadas: 1, tier: 'default', teto: 2000, periodo: 1, sensibilidade: 'grave', intervalo: 12 };
   let obs = { visao: 'rankings', ordem: 'pib', atras: 999, regiao: 'america', tipo: 'nacionais', pais: 'BRA', a: 'BRA', b: 'IND', ind: 'pib', de: 0, ate: 0 }, ultimo = null;
   let filtroTipo = '', filtroPais = '';
+  const telaPlano = (s, id) => {
+    const pl = jogo.memorias[id].plano;
+    if (!pl) return '';
+    const hist = (jogo.memorias[id].historicoPlanos || []).slice().reverse();
+    return `<details id="d-plano"><summary>Plano: ${esc(pl.titulo)}</summary><p>${esc(pl.objetivo)}</p><p class="suave">${esc(pl.justificativa)} Criado em ${quando(pl.criado)} (${esc(pl.razao)}).</p>
+      <ul>${pl.iniciativas.map((i) => `<li>${esc(M.ACOES[i.acao.tipo].nome)}${i.acao.alvo ? ` <span class="suave">${esc(D.SUB[i.acao.alvo]?.[0] || D.PERFIS[i.acao.alvo]?.nome || i.acao.nome || i.acao.alvo)}</span>` : ''}: ${i.estado}, ${i.vezes}x${i.porque ? `<br><span class="suave">${esc(i.porque)}</span>` : ''}${i.estado === 'travada' ? `<br><span class="ruim">${esc(i.erro)}</span>` : ''}</li>`).join('')}</ul>
+      ${hist.length ? `<p><b>Planos anteriores</b></p><ul>${hist.map((h) => `<li>${esc(h.titulo)}: ${h.resultado}${h.licao ? `<br><span class="suave">${esc(h.licao)}</span>` : ''}</li>`).join('')}</ul>` : ''}</details>`;
+  };
   const resumoDecada = (s, ano) => {
     const d = Math.floor(ano / 10) * 10, r = s.decadas?.[d];
     const rotulos = { acordo: 'acordos menores', crise: 'crises', politica: 'fatos políticos', projeto: 'projetos', acao: 'ações de governo' };
@@ -25,7 +33,7 @@
   // ---------- salvar ----------
   const pacote = () => ({ jogo, cfg, quando: Date.now() });
   const valido = (p) => p && p.jogo && p.jogo.estado && p.jogo.estado.versao === 1;
-  function carregar(p) { jogo = p.jogo; M.migrar(jogo.estado); cfg = { ...cfg, ...p.cfg }; }
+  function carregar(p) { jogo = p.jogo; M.migrar(jogo.estado); cfg = { ...cfg, ...p.cfg }; if (p.cfg && !p.cfg.revisao) { if (cfg.modo === 'ia') cfg.modo = 'hibrido'; cfg.teto = Math.max(cfg.teto, 2000); } }
   let local = null;
   try { local = JSON.parse(localStorage.getItem(CHAVE)); if (valido(local)) carregar(local); } catch (e) {}
 
@@ -162,7 +170,7 @@
         <p><b>Ministros:</b> ${Object.entries(pol.ministros).map(([k, v]) => `${k}: ${esc(v)}`).join('; ')}.</p><p><b>Grupos (0 a 100)</b></p>${Object.entries(pol.grupos).map(([k, v]) => barra(k, v)).join('')}<p><b>Regiões internas</b></p>${pol.regionais.map((r) => barra(r.nome, r.satisf)).join('')}`)}
       ${sec('geo', 'Geografia e infraestrutura', `<p>${W.GEOGRAFIA[id].texto}</p><p><b>Recursos*</b></p>${Object.entries(p.geo.recursos).map(([k, v]) => barra(({ petroleo: 'Petróleo', gas: 'Gás', minerais: 'Minerais', agro: 'Agricultura', agua: 'Água' })[k], v)).join('')}<p><b>Infraestrutura*</b></p>${Object.entries(p.geo.infra).map(([k, v]) => barra(({ portos: 'Portos', ferrovias: 'Ferrovias', rodovias: 'Rodovias', energia: 'Rede de energia', digital: 'Rede digital' })[k], v)).join('')}`)}
       ${sec('forca', 'Forças e tecnologia', dl([['Tecnologia*', n1(p.tec)], ['Defesa*', n1(p.defesa)], ['Gasto militar', pct(p.militar) + ' PIB'], ['Indústria', pct(p.industria) + ' PIB'], ['Acordos rompidos', p.rupturas], ['Poder de ameaça*', Math.round(M.poder(s, id))], ['Arsenal nuclear', p.nuclear ? 'sim' : 'não']]))}
-      ${Observatorio.prioridades(s, id)}${Observatorio.programas(s, id)}${Observatorio.influencia(s, id)}${Observatorio.tratados(s, id)}${Observatorio.lacos(s, id)}
+      ${Observatorio.prioridades(s, id)}${Observatorio.programas(s, id)}${Observatorio.influencia(s, id)}${telaPlano(s, id)}${Observatorio.tratados(s, id)}${Observatorio.lacos(s, id)}
       ${sec('car', 'Caráter e memória secreta', `<p><b>Prioridades:</b> ${perfil.prioridades.map(esc).join('; ')}.</p><p><b>Linhas vermelhas:</b> ${perfil.linhas.map(esc).join('; ')}.</p>
       ${[['Última justificativa', mem.ultima], ['Última conta sobre guerra ou invasão', mem.invasao], ['Curto prazo', mem.curto], ['Médio prazo', mem.medio], ['Longo prazo', mem.longo], ['Notas', mem.notas]].filter((x) => x[1]).map(([k, v]) => `<p><b>${k}:</b> ${esc(v)}</p>`).join('')}`)}</div>
       <p class="suave">* Índice ou hipótese do modelo, não é dado coletado.</p>` +
@@ -243,10 +251,12 @@
   function telaAjustes() {
     const op = (v, t, atual) => `<option value="${v}" ${v == atual ? 'selected' : ''}>${t}</option>`;
     return `<h2>Quem governa</h2><div class="folha">
-      <label for="modo">Governos</label><select id="modo">${op('auto', 'Automáticos, por regras (sem gastar nada)', cfg.modo)}${sample ? op('ia', 'Claude, cinco chamadas separadas', cfg.modo) : ''}</select>
+      <label for="modo">Governos</label><select id="modo">${op('auto', 'Automáticos, por regras (sem gastar nada)', cfg.modo)}${sample ? op('hibrido', 'Claude planeja, o jogo executa (recomendado)', cfg.modo) + op('ia', 'Claude mês a mês (lento)', cfg.modo) : ''}</select>
       ${sample ? '' : '<p class="suave">Os governos com Claude aparecem quando a página é aberta no Claude.</p>'}
+      <label for="revisao">Revisão dos planos sem acontecimento novo</label><select id="revisao">${[12, 24, 36, 60].map((v) => op(v, `a cada ${v} meses`, cfg.revisao)).join('')}</select>
+      <p class="suave">Em "Claude planeja", cada governo cria um plano próprio e o jogo o executa. Ele só é consultado de novo quando algo importante muda ou na revisão. As opções abaixo de rodadas e relatório valem para o modo mês a mês.</p>
       <label for="rodadas">Rodadas de negociação por mês</label><select id="rodadas">${[0, 1, 2, 3].map((v) => op(v, v, cfg.rodadas)).join('')}</select>
-      <label for="tier">Modelo</label><select id="tier">${op('default', 'Equilibrado', cfg.tier)}${op('complex', 'Mais capaz (mais lento, gasta mais)', cfg.tier)}</select>
+      <label for="tier">Modelo</label><select id="tier">${op('haiku', 'Haiku 5.5, esforço baixo (mais rápido, planos mais simples)', cfg.tier)}${op('default', 'Equilibrado', cfg.tier)}${op('complex', 'Mais capaz (mais lento, gasta mais)', cfg.tier)}</select>
       <label for="teto">Teto de chamadas ao Claude nesta partida</label><input id="teto" type="number" min="0" step="10" value="${cfg.teto}">
       <label for="intervalo">Relatório periódico aos governos (meses sem acontecimento)</label><select id="intervalo">${[6, 12, 24, 60].map((v) => op(v, v, cfg.intervalo)).join('')}</select>
       <p class="suave">Com o Claude, um governo só é consultado quando há motivo (crise, guerra, proposta, troca de governo, projeto com problema, condição que ele definiu) ou no relatório periódico. Cada consulta usa ${cfg.rodadas + 1} chamada(s); os outros países usam no máximo uma por ano, em conjunto. Já usadas: ${jogo.chamadas}. No modo automático, se as rodadas forem 0, ainda há uma troca de propostas.</p></div>
@@ -266,8 +276,8 @@
   const ABAS = { mundo: ['Mundo', telaMundo], global: ['Global', () => Observatorio.tela(jogo.estado, obs)], paises: ['Países', telaPaises], diplomacia: ['Diplomacia', telaDiplomacia], imprensa: ['Imprensa', telaImprensa], historia: ['História', telaHistoria], ajustes: ['Ajustes', telaAjustes] };
   function desenhar() {
     const abertos = [...document.querySelectorAll('details[open]')].map((d) => d.id);
-    const usaIA = cfg.modo === 'ia' && sample;
-    $('quando').textContent = `${quando(jogo.estado.turno)} · mês ${jogo.estado.turno + 1} · ${usaIA ? 'governos com Claude' : 'governos automáticos'}`;
+    const usaIA = cfg.modo !== 'auto' && sample;
+    $('quando').textContent = `${quando(jogo.estado.turno)} · mês ${jogo.estado.turno + 1} · ${usaIA ? (cfg.modo === 'hibrido' ? 'planos do Claude' : 'Claude mês a mês') : 'governos automáticos'}`;
     $('avancar').textContent = jogo.curso ? 'Continuar o mês' : 'Avançar';
     $('avancar').disabled = $('periodo').disabled = $('sens').disabled = ocupado;
     $('periodo').value = cfg.periodo; $('sens').value = cfg.sensibilidade;
@@ -282,18 +292,21 @@
   // ---------- ações ----------
   const ERROS = { teto: 'O teto de chamadas desta partida foi atingido. Aumente em Ajustes.', not_granted: 'Sem permissão para usar o Claude. Use os governos automáticos em Ajustes.', rate_limited: 'Limite de uso do Claude atingido. Espere e toque em continuar.', cancelled: 'Parado. Toque em continuar quando quiser.', session_expired: 'Sua sessão expirou. Entre de novo no Claude.', sampling_disabled: 'O Claude não está disponível nesta conta.' };
   const mensagemErro = (e) => ERROS[e?.code] || 'A chamada falhou. Toque em continuar para tentar de novo.';
-  const ia = (texto) => sample.json(texto, { modelTier: cfg.tier, cache: false, signal: sinal.signal });
+  // o modelo escolhido em Ajustes; se o Haiku não estiver disponível, o Claude usa o nível rápido
+  const modelo = () => (cfg.tier === 'haiku' ? { model: 'claude-haiku-5-5', effort: 'low', modelTier: 'quick' } : { modelTier: cfg.tier });
+  const ia = (texto) => sample.json(texto, { ...modelo(), cache: false, signal: sinal.signal });
 
   async function avancar(meses) {
     if (ocupado) return;
     ocupado = true; sinal = new AbortController(); ultimo = null; desenhar();
-    const usaIA = cfg.modo === 'ia' && sample;
+    const usaIA = cfg.modo !== 'auto' && sample, hibrido = usaIA && cfg.modo === 'hibrido';
     let erro = '';
+    jogo.semIA = null;
     try {
-      const r = await J.avancarPeriodo(jogo, meses, { ia: usaIA ? ia : null, rodadas: cfg.rodadas, teto: cfg.teto, sensibilidade: cfg.sensibilidade, intervalo: cfg.intervalo, salvar: usaIA || meses === 1 ? salvar : null, sinal: sinal.signal, progresso: (t) => { $('status').textContent = t + '…'; } });
+      const r = await J.avancarPeriodo(jogo, meses, { hibrido, ia: usaIA ? ia : null, rodadas: cfg.rodadas, teto: cfg.teto, sensibilidade: cfg.sensibilidade, intervalo: hibrido ? cfg.revisao : cfg.intervalo, salvar: usaIA || meses === 1 ? salvar : null, sinal: sinal.signal, progresso: (t) => { $('status').textContent = t + '…'; } });
       if (meses > 1) { ultimo = r; aba = 'mundo'; }
     } catch (e) { erro = mensagemErro(e); if (!e?.code) console.error(e); }
-    ocupado = false; $('status').textContent = erro; await salvar(); desenhar();
+    ocupado = false; $('status').textContent = erro || jogo.semIA || ''; await salvar(); desenhar();
   }
 
   async function testarDiferenca() {
@@ -362,7 +375,7 @@
       if (jogo.chamadas >= cfg.teto) return saida(ERROS.teto);
       b.disabled = true; saida('Pensando…'); jogo.chamadas++;
       const copia = JSON.parse(JSON.stringify(jogo));
-      try { await sample(A.pedidoConsulta(copia.estado, copia.memorias, copia.mensagens, id, q), { modelTier: cfg.tier, cache: false, onText: ({ text }) => saida(text) }); }
+      try { await sample(A.pedidoConsulta(copia.estado, copia.memorias, copia.mensagens, id, q), { ...modelo(), cache: false, onText: ({ text }) => saida(text) }); }
       catch (e) { saida(mensagemErro(e)); }
       b.disabled = false; salvar();
     }
@@ -384,6 +397,7 @@
     else if (id === 'ano-visto') { anoVisto = Number(value); return desenhar(); }
     else if (id === 'de' || id === 'ate') { periodo = [Number($('de').value), Number($('ate').value)]; return desenhar(); }
     else if (id === 'modo' || id === 'tier') cfg[id] = value;
+    else if (id === 'revisao') cfg.revisao = Number(value);
     else if (id === 'rodadas' || id === 'teto') cfg[id] = Math.max(0, Number(value) || 0);
     else return;
     salvar(); desenhar();
@@ -393,7 +407,7 @@
 
   // ---------- capacidades do Claude ----------
   if (!window.claude?.use) return;
-  window.claude.use('sample').then((s) => { sample = s; if (s && !local) cfg.modo = 'ia'; if (!ocupado) desenhar(); });
+  window.claude.use('sample').then((s) => { sample = s; if (s && !local) cfg.modo = 'hibrido'; if (!ocupado) desenhar(); });
   try {
     const [db, user] = await Promise.all([window.claude.use('db'), window.claude.use('user')]);
     if (!db || !user) return;
