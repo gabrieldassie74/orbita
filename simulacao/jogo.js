@@ -104,7 +104,8 @@
     jogo.avisos.push(...recusas.map((x) => ({ t: s.turno, texto: `${D.PERFIS[x.pais].nome}: ${x.motivo}.` })));
     jogo.avisos = jogo.avisos.slice(-40);
     jogo.mensagens = jogo.mensagens.concat(c.mensagens).slice(-80);
-    jogo.log.push(entradas);
+    if (jogo.semRefazer || jogo.log.length >= 600) { jogo.semRefazer = true; jogo.log = []; } // refazer do zero só nos primeiros 50 anos
+    else jogo.log.push(entradas);
     jogo.estado = estado;
     jogo.curso = null;
     await salvar?.();
@@ -136,7 +137,7 @@
   const PESO = { vitoria: 10, guerra: 9, nuclear: 8, onu: 5, crise: 6, politica: 5, acordo: 4, projeto: 3, ameaca: 4, blefe: 3, efeito: 1, acao: 1 };
   // Relatório curto: só o que mudou a história. Em períodos longos, separado em fases.
   function relatorio(s, antes) {
-    const depois = retrato(s), novos = s.cronica.slice(antes.cron), meses = depois.t - antes.t;
+    const depois = retrato(s), novos = s.cronica.filter((e) => e[0] >= antes.t), meses = depois.t - antes.t;
     const peso = (e) => (PESO[e[1]] || 0) + (e[2] ? 2 : 0) + (/concluído|assume|passa a ter|rompe|APROVA|cinco grandes/.test(e[3]) ? 3 : 0);
     const principais = (lista, n) => lista.map((e, i) => [peso(e), i, e]).sort((a, b) => b[0] - a[0] || a[1] - b[1]).slice(0, n).sort((a, b) => a[1] - b[1]).map((x) => x[2]);
     const fases = meses >= 60 ? Array.from({ length: Math.ceil(meses / 60) }, (_, i) => { const a = antes.t + i * 60, b = Math.min(depois.t, a + 60); return { de: a, ate: b, fatos: principais(novos.filter((e) => e[0] >= a && e[0] < b), 6) }; }) : [{ de: antes.t, ate: depois.t, fatos: principais(novos, 12) }];
@@ -147,7 +148,7 @@
       regioes: Object.keys(D.REGIOES).map((r) => ({ r, antes: antes.regioes[r][0], depois: depois.regioes[r][0] })),
       concluidos: contar((e) => e[1] === 'projeto' && /concluído/.test(e[3])).length, problemas: contar((e) => e[1] === 'projeto' && /cancelado|falha|atraso|paralisado/.test(e[3])).length,
       tratados: contar((e) => e[1] === 'acordo' && !/rompe|encerra|Venceu/.test(e[3])).length, rompidos: contar((e) => e[1] === 'acordo' && /rompe|encerra/.test(e[3])).length,
-      crises: contar((e) => e[1] === 'crise').length, organizacoes: contar((e) => /^Nasce a organização/.test(e[3])).map((e) => e[3].replace('Nasce a organização ', '').split(':')[0]), multilaterais: contar((e) => /entra em vigor com/.test(e[3])).length, governos: contar((e) => e[1] === 'politica' && /assume/.test(e[3])).length };
+      crises: contar((e) => e[1] === 'crise').length, organizacoes: contar((e) => /^Nasce a organização/.test(e[3])).map((e) => e[3].replace('Nasce a organização ', '').split(':')[0]), espaco: contar((e) => e[1] === 'espaco' && /alcança|primeira vez/.test(e[3])).map((e) => e[3]).slice(0, 8), multilaterais: contar((e) => /entra em vigor com/.test(e[3])).length, governos: contar((e) => e[1] === 'politica' && /assume/.test(e[3])).length };
   }
 
   // Avança vários meses. Os processos contínuos são calculados pelo motor mês a mês; a IA só entra quando há motivo.

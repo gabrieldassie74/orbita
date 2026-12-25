@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-for (const f of ['dados', 'mundo_dados', 'geo', 'projetos', 'economia', 'politica', 'eventos', 'imprensa', 'motor', 'nacoes', 'comercio', 'organizacoes', 'sociedade', 'informacao', 'agentes', 'jogo']) vm.runInThisContext(readFileSync(new URL(`../${f}.js`, import.meta.url), 'utf8'));
+for (const f of ['dados', 'mundo_dados', 'geo', 'projetos', 'economia', 'politica', 'eventos', 'imprensa', 'motor', 'nacoes', 'comercio', 'organizacoes', 'sociedade', 'informacao', 'exploracao', 'agentes', 'jogo']) vm.runInThisContext(readFileSync(new URL(`../${f}.js`, import.meta.url), 'utf8'));
 const { Dados: D, Motor: M, Agentes: A, Jogo: J, Historia: G_H, Mundo, Projetos, Geo } = globalThis;
 const op = { rodadas: 1, teto: 1e9 };
 const rodar = async (semente, meses) => { const j = J.novaPartida(semente); for (let i = 0; i < meses; i++) await J.avancar(j, op); return j; };
@@ -385,4 +385,34 @@ test('informação estrangeira é estimativa; a própria é exata', () => {
   const s = M.novoEstado(1), I = globalThis.Informacao;
   assert.equal(I.estimar(s, 'BRA', 'BRA', 25, 'defesa'), 25);
   assert.notEqual(I.estimar(s, 'BRA', 'RUS', 80, 'defesa'), 80);
+});
+
+test('exploração espacial: lenta, sem saltar etapas e sem soberania', async () => {
+  const j = J.novaPartida(3), C = globalThis.Cosmos, antes = {};
+  const marte0 = j.estado.cosmos.prog.USA.nivel.marte;
+  assert.ok(j.estado.multi.some((t) => t.cat === 'espaco' && t.status === 'vigente'));
+  for (let m = 1; m <= 360; m++) {
+    await J.avancar(j, { rodadas: 1, teto: 1e9 });
+    if (m % 12) continue;
+    for (const [i, p] of Object.entries(j.estado.cosmos.prog)) for (const [d, n] of Object.entries(p.nivel)) {
+      assert.ok(n - (antes[i + d] ?? n) <= 1, `${i} saltou etapa em ${d}`);
+      antes[i + d] = n;
+    }
+  }
+  const s = j.estado, top = (d) => Math.max(...Object.values(s.cosmos.prog).map((p) => p.nivel[d]));
+  assert.ok(top('marte') <= marte0 + 1 && top('asteroides') < 4, 'em 30 anos não há gente em Marte nem mineração');
+  assert.ok(Object.keys(C.DESTINOS).every((d) => top(d) <= C.DESTINOS[d].degraus.length));
+  assert.equal(M.auditar(s).length, 0);
+  assert.deepEqual(J.refazer(j), j.estado);
+});
+
+test('partidas de séculos: 100 anos completos, marcos preservados e resumo por década', () => {
+  const s = M.novoEstado(1);
+  s.turno = 2399;
+  s.cronica = [[10, 'guerra', 'USA', 'GUERRA antiga'], [11, 'crise', null, 'crise menor antiga'], [12, 'acordo', 'BRA', 'Tratado antigo'], [13, 'espaco', null, 'descoberta antiga'], [1500, 'crise', null, 'crise recente']];
+  const n = M.resolverMes(s, { propostas: [], aceites: [], acoes: {}, votos: {} }).estado;
+  const textos = n.cronica.map((e) => e[3]);
+  for (const t of ['GUERRA antiga', 'Tratado antigo', 'descoberta antiga', 'crise recente']) assert.ok(textos.includes(t), t);
+  assert.ok(!textos.includes('crise menor antiga'));
+  assert.equal(Object.values(n.decadas)[0].crise, 1);
 });

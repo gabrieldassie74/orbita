@@ -85,7 +85,7 @@
     s.nac ||= Object.fromEntries(OUTROS.map((i) => [i, iniciarNacao(i)]));
     s.prog ||= {}; s.relN ||= {}; s.mem ||= {}; s.tratados ||= []; s.ofertas ||= []; s.pauta ||= []; s.arsenais ||= [...P.ARSENAL]; s.denuncias ||= {}; s.contido ||= {}; s.expostos ||= {}; s.rigor ||= 0;
     if (!s.alvoInf) { s.struct0 = estrutura(s); s.alvoInf = Object.fromEntries(Object.entries(s.influencia).map(([k, r]) => [k, { ...r }])); }
-    G.Org.iniciar(s); G.Sociedade.iniciar(s); G.Comercio.iniciar(s);
+    G.Org.iniciar(s); G.Cosmos.iniciar(s); G.Sociedade.iniciar(s); G.Comercio.iniciar(s);
     for (const id of IDS) { P.prog(s, id); s.paises[id].espaco = P.nivelEsp(s, id); if (s.paises[id].nuclear && !s.arsenais.includes(id)) s.arsenais.push(id); }
   }
 
@@ -356,7 +356,7 @@
       // economia mensal: crescimento de base, projetos, parceiros em crise, sanções e instabilidade
       const pc = n.pib * 1000 / n.pop;
       n.apr.ganho = (n.apr.ganho || 0) * 0.996; // o impulso de um projeto perde força com os anos
-      const base = (pc < 2500 ? 4.6 : pc < 13000 ? 3.2 : pc < 30000 ? 2.2 : pc < 60000 ? 1.4 : 1) + n.apr.ganho;
+      const base = (pc < 2500 ? 4.6 : pc < 13000 ? 3.2 : pc < 30000 ? 2.2 : pc < 60000 ? 1.4 : pc < 100000 ? 1 : 0.6) + n.apr.ganho;
       if (i % 3 === s.turno % 3) { // um terço por mês, para o mundo inteiro caber em simulações longas
         let fora = 0;
         for (const t of s.porPais?.[iso] || []) {
@@ -375,7 +375,7 @@
         }
       }
       n.pib *= 1 + n.cresc / 1200;
-      n.pop *= 1 + (pc < 2500 ? 2.2 : pc < 13000 ? 0.9 : 0.2) / 1200;
+      n.pop *= 1 + (pc < 2500 ? 2.2 : pc < 13000 ? 0.9 : 0.2) / 1200 * lim(1 - s.turno / 900, -0.1, 1); // transição demográfica
       n.tec = lim(n.tec + c.pd * 0.01 + 0.005 - Math.max(0, n.tec - 60) * 0.0006, 0, 100);
 
       if (i % 12 === mes) revisar(s, iso);
@@ -460,6 +460,7 @@
     G.Sociedade.passo(s);
     G.Org.passo(s);
     G.Comercio.passo(s);
+    G.Cosmos.passo(s);
     s.tratados = s.tratados.filter((t) => t.status === 'vigente' || s.turno - t.fim < 60);
     s.ofertas = s.ofertas.filter((o) => s.turno - o.t < 6);
     s.pauta = s.pauta.filter((x) => s.turno - x.t < 12).slice(-20);

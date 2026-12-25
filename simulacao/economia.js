@@ -58,7 +58,7 @@
     }
     cresc['infraestrutura'] = Math.min(0.35, (media(p.geo.infra) - b.infra) * 0.025); // obra ajuda, com retorno decrescente
     cresc['qualificação da população'] = (so.qualif - b.qualif) * 0.015;
-    cresc['população em idade de trabalhar'] = (100 - so.jovens - so.idosos - b.ativos) * 0.12;
+    cresc['população em idade de trabalhar'] = Math.max(-0.7, (100 - so.jovens - so.idosos - b.ativos) * 0.12); // a economia se adapta ao envelhecimento
     cresc['investimento'] = (e.invest - b.invest) * 0.06;
     cresc['câmbio nas exportações'] = (100 - e.cambio) * 0.006;
     // quanto mais rica a economia fica, mais difícil crescer (convergência)

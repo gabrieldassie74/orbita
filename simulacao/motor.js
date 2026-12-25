@@ -66,6 +66,7 @@
     propor_multilateral: { nome: 'Propor tratado multilateral', custo: 0 },
     aderir_organizacao: { nome: 'Pedir entrada em organização', custo: 0 },
     sair_organizacao: { nome: 'Sair de organização', custo: 0 },
+    focar_exploracao: { nome: 'Definir foco da exploração espacial', custo: 0 },
     aceitar_oferta: { nome: 'Aceitar proposta de outro país', custo: 0 },
     recusar_oferta: { nome: 'Recusar proposta de outro país', custo: 0 },
     atacar: { nome: 'Atacar um país (guerra)', custo: 1.0, alvo: true },
@@ -408,6 +409,7 @@
     if (acao.tipo === 'propor_multilateral') return G.Org.CATEGORIAS[acao.alvo] ? null : 'categoria desconhecida';
     if (acao.tipo === 'aderir_organizacao') return G.Org.ativas(s).some((o) => o.id === acao.alvo && !o.membros.includes(id)) ? null : 'organização não encontrada ou já é membro';
     if (acao.tipo === 'sair_organizacao') return G.Org.de(s, id).some((o) => o.id === acao.alvo && o.nome !== 'ONU') ? null : 'organização não encontrada';
+    if (acao.tipo === 'focar_exploracao') return G.Cosmos.FOCOS[acao.alvo] ? null : 'foco desconhecido';
     if (acao.tipo === 'encerrar_tratado') return G.Mundo.vigentes(s, id).some((x) => x.id === acao.alvo) ? null : 'tratado não encontrado';
     if (acao.tipo === 'aceitar_oferta' || acao.tipo === 'recusar_oferta') return s.ofertas.some((o) => o.id === acao.alvo && o.para === id) ? null : 'proposta não encontrada';
     if (acao.tipo === 'servicos_espaciais' && !s.paises[id].espaco) return 'precisa de um programa espacial';
@@ -447,6 +449,7 @@
     if (acao.tipo === 'propor_multilateral') return void G.Org.proporTratado(s, id, a);
     if (acao.tipo === 'aderir_organizacao') return void G.Org.aderir(s, id, a);
     if (acao.tipo === 'sair_organizacao') return G.Org.sair(s, G.Org.ativas(s).find((o) => o.id === a), id, 'decisão do governo');
+    if (acao.tipo === 'focar_exploracao') { G.Cosmos.programa(s, id).foco = a; return; }
     if (acao.tipo === 'iniciar_projeto') return void G.Mundo.iniciarProjeto(s, id, a);
     if (acao.tipo === 'encerrar_projeto') return G.Mundo.cancelarProjeto(s, id, a);
     if (acao.tipo === 'propor_tratado') return void G.Mundo.propor(s, id, ...String(a).split(':'));
@@ -683,6 +686,7 @@
       p.prestigio = lim(p.prestigio + (perfil.prestigio - p.prestigio) * 0.01, 5, 150);
       p.industria = lim(p.industria, 5, 55);
       p.energiaImp = lim(p.energiaImp, -100, 100);
+      if (s.turno > 480 && p.divida > p.pib * 1.2) p.divida *= 0.996; // décadas depois, dívidas enormes são renegociadas ou corroídas
       p.juros = lim(p.juros * 0.9, -3, 3);
       p.choque *= 0.9;
       p.potencial = lim(p.potencial + (perfil.potencial - p.potencial) * 0.012, -1, Math.min(6, perfil.potencial + 0.5)); // ganho de potencial é limitado e se desgasta
@@ -709,10 +713,32 @@
     G.Eventos.sortear(s);
     G.Politica.passoDiplomatico(s);
     G.Imprensa.passo(s);
-    if (s.turno % 12 === 0) s.anais.push({ ...G.Historia.anual(s), mundo: G.Mundo.foto(s) });
+    if (s.turno % 12 === 0) { s.anais.push({ ...G.Historia.anual(s), mundo: G.Mundo.foto(s) }); resumirPassado(s); }
     s.historico.push(foto(s));
     if (s.historico.length > 361) s.historico.splice(0, 1);
     return { estado: s, recusas };
+  }
+
+  // Para partidas de séculos caberem no celular sem perder a memória do mundo: os últimos 100 anos ficam completos;
+  // antes disso, os marcos continuam registrados palavra por palavra e o resto vira um resumo por década.
+  const DETALHE = 1200;
+  const marco = (e) => ['guerra', 'nuclear', 'vitoria', 'espaco', 'onu'].includes(e[1])
+    || /Nasce a organização|entra em vigor|dissolvida|deixa a organização|assinado por|Acordo de (defesa|cooperação)|defesa|aliança|rompe|Venceu o acordo|Muda o governo|confirmam|tecnicamente possível|mapa passa/i.test(e[3])
+    || (e[1] === 'acordo' && e[2]) || (e[1] === 'projeto' && e[2] && /concluído/.test(e[3]));
+  function resumirPassado(s) {
+    const corte = s.turno - DETALHE;
+    if (corte <= 0) return;
+    let mudou = false;
+    const guardar = s.cronica.filter((e) => {
+      if (e[0] >= corte || marco(e)) return true;
+      s.decadas ||= {};
+      const d = Math.floor(data(e[0]).ano / 10) * 10, r = (s.decadas[d] = { ...s.decadas[d] });
+      r[e[1]] = (r[e[1]] || 0) + 1;
+      return !(mudou = true);
+    });
+    if (mudou) s.cronica = guardar;
+    const ano = data(corte).ano; // os dados de todos os países, antes disso, ficam de cinco em cinco anos
+    s.anais = s.anais.map((a) => (a.ano < ano && a.ano % 5 && a.mundo?.todos ? { ...a, mundo: { ...a.mundo, todos: undefined, paises: [] } } : a));
   }
 
   // Auditoria de integridade: devolve a lista de contradições encontradas.

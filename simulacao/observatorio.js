@@ -46,12 +46,12 @@
       <dl>${[['PIB', bi(n.pib)], ['Crescimento', n1(n.cresc) + '%'], ['População (mi)', n1(n.pop)], ['Estabilidade*', Math.round(n.estab)], ['Aprovação*', Math.round(n.aprov)], ['Tecnologia*', Math.round(n.tec)], ['Ensino superior', Math.round(n.sup) + '%'], ['Indústria', Math.round(n.ind) + '% PIB']].map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>
       <p>${IDS.map((g) => `${tag(g)} relação ${Math.round(W.rel(s, iso, g))}`).join(' · ')}</p>
       ${terr.length ? `<p class="suave">Territórios dependentes: ${terr.map((x) => esc(x[1])).join(', ')}.</p>` : ''}
-      ${politica(s, iso)}${lacos(s, iso)}${prioridades(s, iso)}${programas(s, iso)}${influencia(s, iso)}${tratados(s, iso)}</div>
+      ${politica(s, iso)}${cosmosDe(s, iso)}${lacos(s, iso)}${prioridades(s, iso)}${programas(s, iso)}${influencia(s, iso)}${tratados(s, iso)}</div>
       <p class="suave">PIB, população, educação, indústria, gasto militar e P&D de partida vêm do Banco Mundial${c.observado ? '' : ' (o PIB deste país é hipótese do modelo)'}; o resto é modelo.</p>`;
   }
 
   // ---------- observatório ----------
-  const VISOES = { rankings: 'Rankings', orgs: 'Organizações', comparar: 'Comparar', comercio: 'Comércio', regioes: 'Regiões', projetos: 'Projetos', relacoes: 'Alianças' };
+  const VISOES = { rankings: 'Rankings', espaco: 'Espaço', orgs: 'Organizações', comparar: 'Comparar', comercio: 'Comércio', regioes: 'Regiões', projetos: 'Projetos', relacoes: 'Alianças' };
   function graficoRegiao(s, reg) {
     const a = s.anais.filter((x) => x.mundo);
     if (a.length < 2) return '<p class="suave">A evolução aparece depois do primeiro ano.</p>';
@@ -73,6 +73,7 @@
         ${tabela(['', 'País', campo[0], 'Mudança'], [...todos].sort((a, b) => b[ui.ordem] - a[ui.ordem]).slice(0, 25).map((x, k) => [k + 1, `<button class="reg" data-ver="${x.i}">${esc(W.nome(x.i))}</button>`, campo[1](x[ui.ordem]), delta(x) === null ? '' : sinal(ui.ordem === 'pib' ? Math.round(delta(x)) : Math.round(delta(x) * 10) / 10)]))}</div>
         <div class="folha">${anos.length > 1 ? `<p><b>Ganhando influência:</b> ${mud.slice(0, 5).map(([i, v]) => `${esc(W.nome(i))} ${sinal(Math.round(v * 10) / 10)}`).join(', ')}.</p><p><b>Perdendo espaço:</b> ${mud.slice(-5).reverse().map(([i, v]) => `${esc(W.nome(i))} ${sinal(Math.round(v * 10) / 10)}`).join(', ')}.</p><p class="suave">Para saber por quê, abra o país (PIB, crises, tratados, memória) ou veja a cronologia em História.</p>` : 'As mudanças aparecem depois do primeiro ano.'}</div>`;
     } else if (ui.visao === 'orgs') corpo = organizacoes(s);
+    else if (ui.visao === 'espaco') corpo = espaco(s);
     else if (ui.visao === 'comercio') corpo = comercio(s, ui);
     else if (ui.visao === 'comparar') corpo = comparar(s, ui);
     else if (ui.visao === 'regioes') {
@@ -113,6 +114,28 @@
       ${extintas.length ? `<p class="suave">Dissolvidas: ${extintas.map((o) => esc(o.nome)).join(', ')}.</p>` : ''}</div>
       <div class="folha"><p><b>Tratados multilaterais</b></p>${s.multi.slice().reverse().map((t) => sec('t-' + t.id, `${esc(t.nome)} <span class="suave">· ${estado[t.status]}</span>`, `<p class="suave">Tema: ${G.Org.CATEGORIAS[t.cat] || G.Org.TIPOS[t.org]}.${t.proponente ? ` Proposto por ${esc(W.nome(t.proponente))} em ${quando(t.desde)}.` : ''} ${t.status === 'negociacao' ? `Convidados: ${t.convidados.length}.` : `Assinaturas pendentes de ratificação: ${Math.max(0, t.assinaram.length - t.partes.filter((i) => t.assinaram.includes(i)).length)}.`} Cláusulas ${['', 'brandas', 'moderadas', 'rígidas'][t.rigor]}, ${t.fiscal ? 'com' : 'sem'} fiscalização.${t.ate ? ` Revisão em ${quando(t.ate)}.` : ''}</p><p><b>Participantes (${t.partes.length})</b><br>${membros(t.status === 'negociacao' ? t.convidados : t.partes)}</p>`)).join('')}</div>
       <div class="folha"><p><b>Existentes no início</b></p>${antigas.map((o) => cartaoOrg(s, o)).join('')}<p class="suave">Composição de partida conforme 2025/2026; muda durante a simulação.</p></div>`;
+  }
+  // ---------- além da órbita da Terra ----------
+  const quemE = (i) => (i === 'ESA' ? 'ESA' : esc(W.nome(i)));
+  function espaco(s) {
+    const C = s.cosmos, X = G.Cosmos, D2 = X.DESTINOS;
+    const destino = ([k, d]) => {
+      const alc = Object.entries(C.prog).filter(([, p]) => p.nivel[k]).sort((a, b) => b[1].nivel[k] - a[1].nivel[k]);
+      return sec('c-' + k, `${d.nome[0].toUpperCase()}${d.nome.slice(1)}`, `<ul>${alc.map(([i, p]) => `<li><b>${quemE(i)}</b>: ${d.degraus[p.nivel[k] - 1][0]}${p.feito[k] < p.nivel[k] ? ' <span class="suave">(capacidade perdida)</span>' : ''}</li>`).join('') || '<li>Ninguém chegou.</li>'}</ul>
+        ${C.recursos[k] ? `<p><b>Recursos</b></p><ul>${C.recursos[k].map((r) => `<li>${r.nome} <span class="suave">${r.viavel ? 'aproveitável em tese' : r.saber >= 50 ? 'confirmado, ainda fora de alcance' : r.saber >= 25 ? 'indícios' : 'hipótese'}</span></li>`).join('')}</ul>` : ''}`);
+    };
+    const bases = C.bases.filter((b) => !b.fim), emp = C.empresas.filter((c) => !c.fim), regras = s.multi.filter((t) => t.cat === 'espaco' && t.status !== 'encerrado');
+    return `<div class="folha">${Object.entries(D2).map(destino).join('')}</div>
+      <div class="folha"><p><b>Maturidade mundial*</b></p>${Object.entries(X.TECNOLOGIAS).map(([k, t]) => barra(t, C.tec[k])).join('')}<p class="suave">Avança em décadas. Missões tripuladas e bases dependem destes níveis, além de verba e experiência de cada país.</p>
+      <p><b>Instalações ativas</b></p><ul>${bases.map((b) => `<li>${quemE(b.dono)}: ${D2[b.d].degraus[b.tipo - 1][0]} em ${D2[b.d].nome}, desde ${quando(b.desde)}</li>`).join('') || '<li>Nenhuma.</li>'}</ul>
+      <p><b>Empresas privadas</b></p><ul>${emp.map((c) => `<li>${esc(c.nome)} (${esc(W.nome(c.pais))})</li>`).join('') || '<li>Nenhuma.</li>'}</ul>
+      <p><b>Regras internacionais</b></p><ul>${regras.map((t) => `<li>${esc(t.nome)}: ${t.partes.length} países</li>`).join('')}</ul><p class="suave">Nenhum país pode reivindicar soberania sobre um corpo celeste.</p></div>`;
+  }
+  function cosmosDe(s, iso) {
+    const p = s.cosmos.prog[iso], X = G.Cosmos;
+    if (!p) return '';
+    const l = Object.entries(X.DESTINOS).filter(([k]) => p.nivel[k]);
+    return sec('cosmos', 'Além da Terra', `<p class="suave">Foco: ${X.FOCOS[X.focoDe(s, iso)]}. Experiência* ${Math.round(p.exp)} de 100. Fracassos: ${p.falhas}.${X.esforco(s, iso) ? '' : ' Sem programa próprio ativo.'}</p><ul>${l.map(([k, d]) => `<li><b>${d.nome}:</b> ${d.degraus[p.nivel[k] - 1][0]}</li>`).join('') || '<li>Nenhuma missão própria concluída.</li>'}</ul>`);
   }
   // ---------- comércio ----------
   function comercioDe(s, iso) {
@@ -159,7 +182,7 @@
     if (!r) return '';
     const R = r.relatorio, fato = (e) => `<li><span class="suave">${quando(e[0])}</span> ${e[2] ? tag(e[2]) + ' ' : ''}${esc(e[3])}</li>`;
     return `<h2>O que aconteceu</h2><div class="folha">${r.parou ? `<p class="ruim"><b>A simulação parou:</b> ${esc(r.parou)}</p>` : ''}<p>${quando(R.de)} a ${quando(R.ate)} (${r.feitos} ${r.feitos === 1 ? 'mês' : 'meses'}), ${r.chamadas} chamada(s) ao Claude.</p>
-      <p>${R.organizacoes?.length ? `Novas organizações: ${R.organizacoes.map(esc).join(', ')}. ` : ''}Tratados multilaterais em vigor no período: ${R.multilaterais || 0}.</p><p>Projetos: ${R.concluidos} concluídos, ${R.problemas} com problema. Tratados: ${R.tratados} novos, ${R.rompidos} desfeitos. Crises: ${R.crises}. Trocas de governo: ${R.governos}.</p>
+      <p>${R.organizacoes?.length ? `Novas organizações: ${R.organizacoes.map(esc).join(', ')}. ` : ''}Tratados multilaterais em vigor no período: ${R.multilaterais || 0}.</p>${R.espaco?.length ? `<p><b>Exploração espacial</b></p><ul>${R.espaco.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}<p>Projetos: ${R.concluidos} concluídos, ${R.problemas} com problema. Tratados: ${R.tratados} novos, ${R.rompidos} desfeitos. Crises: ${R.crises}. Trocas de governo: ${R.governos}.</p>
       ${tabela(['', 'PIB', 'Inflação', 'Influência'], R.indicadores.map((x) => [tag(x.id), sinal(Math.round((x.depois.pib / x.antes.pib - 1) * 1000) / 10) + '%', n1(x.depois.inflacao) + '%', sinal(Math.round((x.depois.infl - x.antes.infl) * 10) / 10)]))}
       <p><b>Subiram:</b> ${R.influencia.slice(0, 3).map(([a, v]) => `${esc(W.nome(a))} ${sinal(Math.round(v * 10) / 10)}`).join(', ')}. <b>Caíram:</b> ${R.influencia.slice(-3).reverse().map(([a, v]) => `${esc(W.nome(a))} ${sinal(Math.round(v * 10) / 10)}`).join(', ')}.</p>
       <p><b>Regiões:</b> ${R.regioes.map((x) => `${D.REGIOES[x.r].nome}: ${x.antes[0] === x.depois[0] ? x.depois[0] + ' segue à frente' : x.depois[0] + ' passa ' + x.antes[0]} (${Math.round(x.depois[1])}%)`).join('; ')}.</p>

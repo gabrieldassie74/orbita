@@ -9,7 +9,7 @@
 
   const TIPOS = { economico: 'Bloco econômico', politico: 'Aliança política', defesa: 'Aliança de defesa', ciencia: 'Organização científica', tecnologia: 'Organização tecnológica', financeiro: 'Instituição financeira', ambiental: 'Organização ambiental', coalizao: 'Coalizão diplomática' };
   const REGRAS = { consenso: 'consenso', maioria: 'maioria simples', qualificada: 'maioria de dois terços', veto: 'maioria com veto dos fundadores maiores' };
-  const CATEGORIAS = { comercio: 'comércio', defesa: 'defesa', ambiente: 'meio ambiente', ciencia: 'ciência', tecnologia: 'tecnologia', energia: 'energia', direitos: 'direitos internacionais', naoprolif: 'não proliferação', economia: 'cooperação econômica' };
+  const CATEGORIAS = { comercio: 'comércio', defesa: 'defesa', ambiente: 'meio ambiente', ciencia: 'ciência', tecnologia: 'tecnologia', energia: 'energia', direitos: 'direitos internacionais', naoprolif: 'não proliferação', economia: 'cooperação econômica', espaco: 'uso do espaço e de seus recursos' };
 
   // ---------- composição real das organizações de partida (2025/2026) ----------
   const TODOS = Geo.paises.map((x) => x[0]);
@@ -92,7 +92,7 @@
     if (!CATEGORIAS[cat] || !W.BASE[iso]) return 'categoria desconhecida';
     if (s.multi.some((t) => t.proponente === iso && t.status === 'negociacao')) return 'o governo já tem uma negociação aberta';
     if (s.multi.some((t) => t.cat === cat && t.status !== 'encerrado' && t.partes.concat(t.convidados).includes(iso) && t.proponente)) return 'já participa de um tratado desse tema';
-    const mundial = ['ambiente', 'direitos', 'naoprolif'].includes(cat);
+    const mundial = ['ambiente', 'direitos', 'naoprolif', 'espaco'].includes(cat);
     const convidados = W.ISOS.filter((i) => i !== iso && W.rel(s, iso, i) > -20 && (mundial || W.ATORES.includes(i) || W.regiaoDe(W.BASE[i].sub) === W.regiaoDe(W.BASE[iso].sub)));
     const n = `Tratado ${mundial ? 'Mundial' : 'Internacional'} sobre ${CATEGORIAS[cat]} (${G.Motor.data(s.turno).ano})`;
     if (s.multi.some((t) => t.nome === n)) return 'já há um tratado igual neste ano';
@@ -101,7 +101,7 @@
     return null;
   }
   const vontadeTratado = (s, t, i) => {
-    const p = W.prioridades(s, i), tema = { comercio: p.crescimento, defesa: p.seguranca - 0.2, ambiente: 0.45 + p.estabilidade * 0.3, ciencia: p.ciencia + 0.15, tecnologia: p.ciencia, energia: p.autonomia * 0.5 + p.crescimento * 0.4, direitos: 0.6 - (W.AUTORITARIOS.includes(i) ? 0.45 : 0), naoprolif: 0.75 - (G.Projetos.FORA_TNP.includes(i) ? 0.6 : 0), economia: p.crescimento * 0.9 }[t.cat];
+    const p = W.prioridades(s, i), tema = { comercio: p.crescimento, defesa: p.seguranca - 0.2, ambiente: 0.45 + p.estabilidade * 0.3, ciencia: p.ciencia + 0.15, tecnologia: p.ciencia, energia: p.autonomia * 0.5 + p.crescimento * 0.4, espaco: 0.45 + p.ciencia * 0.4, direitos: 0.6 - (W.AUTORITARIOS.includes(i) ? 0.45 : 0), naoprolif: 0.75 - (G.Projetos.FORA_TNP.includes(i) ? 0.6 : 0), economia: p.crescimento * 0.9 }[t.cat];
     return tema + W.rel(s, i, t.proponente) / 120 - (t.rigor - 1) * 0.15 * (p.autonomia + 0.3) - (t.fiscal && W.AUTORITARIOS.includes(i) ? 0.2 : 0);
   };
 

@@ -13,6 +13,11 @@
   let cfg = { modo: 'auto', rodadas: 1, tier: 'default', teto: 300, periodo: 1, sensibilidade: 'grave', intervalo: 12 };
   let obs = { visao: 'rankings', ordem: 'pib', atras: 999, regiao: 'america', tipo: 'nacionais', pais: 'BRA', a: 'BRA', b: 'IND', ind: 'pib', de: 0, ate: 0 }, ultimo = null;
   let filtroTipo = '', filtroPais = '';
+  const resumoDecada = (s, ano) => {
+    const d = Math.floor(ano / 10) * 10, r = s.decadas?.[d];
+    const rotulos = { acordo: 'acordos menores', crise: 'crises', politica: 'fatos políticos', projeto: 'projetos', acao: 'ações de governo' };
+    return r ? `<p class="suave">Período antigo: só os marcos estão listados. Na década de ${d} houve ainda ${Object.entries(r).map(([k, n]) => `${n} ${rotulos[k] || k}`).join(', ')}.</p>` : '';
+  };
   let camada = 'regioes', ampliado = false, regiao = null;
   let paisAtual = 'BRA', parAtual = 'RUS-USA', visao = 'cronologia', anoVisto = null, periodo = null, filtroImprensa = 'todos';
   let consulta = { pais: 'BRA', pergunta: '', resposta: '' }, teste = '';
@@ -211,8 +216,8 @@
     let corpo = '';
     if (visao === 'cronologia') {
       const avisos = jogo.avisos.slice().reverse().slice(0, 12);
-      corpo = `<div class="folha"><label for="h-tipo">Tipo</label><select id="h-tipo">${Object.entries({ '': 'Tudo', guerra: 'Guerras', acordo: 'Tratados e organizações', politica: 'Eleições e governos', crise: 'Crises', nuclear: 'Nuclear', projeto: 'Projetos' }).map(([k, v]) => `<option value="${k}" ${k === filtroTipo ? 'selected' : ''}>${v}</option>`).join('')}</select><label for="h-pais">País</label><select id="h-pais"><option value="">Todos</option>${W.ISOS.map((i) => [i, W.nome(i)]).sort((a, b) => a[1].localeCompare(b[1], 'pt')).map(([i, n]) => `<option value="${i}" ${i === filtroPais ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select><label for="ano-visto">Ano</label><select id="ano-visto">${anos.slice().reverse().map((a) => `<option ${a === ano ? 'selected' : ''}>${a}</option>`).join('')}</select>
-        <ul>${Historia.cronologia(s, ano, filtroTipo ? [filtroTipo] : null).filter((e) => !filtroPais || e[3].includes(W.nome(filtroPais))).slice().reverse().slice(0, 150).map(([t, tipo, pais, texto]) => `<li><span class="suave">${quando(t)}</span><br>${pais ? tag(pais) + ' ' : ''}${esc(texto)}</li>`).join('') || '<li>Nada registrado.</li>'}</ul></div>
+      corpo = `<div class="folha"><label for="h-tipo">Tipo</label><select id="h-tipo">${Object.entries({ '': 'Tudo', guerra: 'Guerras', acordo: 'Tratados e organizações', politica: 'Eleições e governos', crise: 'Crises', nuclear: 'Nuclear', projeto: 'Projetos', espaco: 'Espaço' }).map(([k, v]) => `<option value="${k}" ${k === filtroTipo ? 'selected' : ''}>${v}</option>`).join('')}</select><label for="h-pais">País</label><select id="h-pais"><option value="">Todos</option>${W.ISOS.map((i) => [i, W.nome(i)]).sort((a, b) => a[1].localeCompare(b[1], 'pt')).map(([i, n]) => `<option value="${i}" ${i === filtroPais ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select><label for="ano-visto">Ano</label><select id="ano-visto">${anos.slice().reverse().map((a) => `<option ${a === ano ? 'selected' : ''}>${a}</option>`).join('')}</select>
+        ${resumoDecada(s, ano)}<ul>${Historia.cronologia(s, ano, filtroTipo ? [filtroTipo] : null).filter((e) => !filtroPais || e[3].includes(W.nome(filtroPais))).slice().reverse().slice(0, 150).map(([t, tipo, pais, texto]) => `<li><span class="suave">${quando(t)}</span><br>${pais ? tag(pais) + ' ' : ''}${esc(texto)}</li>`).join('') || '<li>Nada registrado.</li>'}</ul></div>
         ${avisos.length ? `<details id="d-avisos" class="folha"><summary>Recusas e falhas recentes</summary><ul>${avisos.map((a) => `<li><span class="suave">${quando(a.t)}</span> ${esc(a.texto)}</li>`).join('')}</ul></details>` : ''}`;
     } else if (visao === 'rankings') {
       const rank = (t, f, fmt) => `<p><b>${t}</b></p><ol>${[...IDS].sort((a, b) => f(b) - f(a)).map((id) => `<li>${nome(id)} <span class="num">${fmt(f(id))}</span></li>`).join('')}</ol>`;
@@ -343,6 +348,7 @@
     if (a === 't-auditoria') { const f = M.auditar(jogo.estado); teste = f.length ? `<p>Encontrou: ${esc(f.slice(0, 8).join('; '))}</p>` : `<p>Passou: nenhuma contradição nos indicadores, na crônica (${jogo.estado.cronica.length} registros) e nos anais (${jogo.estado.anais.length} anos).</p>`; desenhar(); }
     if (b.dataset.pais) { paisAtual = b.dataset.pais; desenhar(); return; }
     if (b.dataset.visao) { visao = b.dataset.visao; desenhar(); return; }
+    if (a === 't-refazer' && jogo.semRefazer) { teste = '<p>Depois de 50 anos a partida é longa demais para refazer do zero no celular.</p>'; return desenhar(); }
     if (a === 't-refazer') { const igual = JSON.stringify(J.refazer(jogo)) === JSON.stringify(jogo.estado); teste = `<p>${igual ? `Passou: refazer a partida (meses: ${jogo.log.length}) deu exatamente o mesmo mundo.` : 'Falhou: a partida refeita ficou diferente.'}</p>`; desenhar(); }
     if (a === 't-diferenca') return testarDiferenca();
     if (a === 'nova') {

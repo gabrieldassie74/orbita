@@ -43,3 +43,14 @@ Quem não tem a bomba está preso ao TNP e, conforme o caso, a zonas livres de a
 - Países fora dos cinco têm economia simplificada, sem comércio bilateral, partidos ou eleições detalhadas.
 - O continuar entre governos depende das prioridades e dos projetos em curso; não há legislação específica.
 - Partidas antigas abrem e continuam, mas o teste de refazer não vale para elas.
+
+## Organizações, comércio, política interna, informação e espaço
+
+- `organizacoes.js`: organizações com a composição real de 2025/2026 e as criadas na partida; tratados multilaterais com negociação, assinatura, ratificação, revisão e saída.
+- `comercio.js`: comércio estimado entre todos os países, por setor, com restrições de venda e efeitos em cadeia.
+- `sociedade.js`: partidos, parlamento, eleições e crises dos países fora do grupo dos cinco (partidos genéricos).
+- `informacao.js`: estimativas de inteligência e acompanhamento da imprensa.
+- `exploracao.js`: Lua, Marte, asteroides, planetas e observatórios, em etapas sem salto, sem soberania sobre corpos celestes.
+
+Partidas longas: os últimos 100 anos ficam detalhados; antes disso ficam os marcos e um resumo por década. Refazer a partida do zero vale para os primeiros 50 anos.
+Todos os valores de comércio, chances e custos espaciais são hipóteses do modelo.

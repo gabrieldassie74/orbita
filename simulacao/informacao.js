@@ -25,8 +25,8 @@
     { nome: 'Observador do Oriente', onde: 'asia', olhar: 'o peso na balança de poder asiática', cred: 0.65 },
     { nome: 'Pacific Ledger', onde: 'oceania', olhar: 'os riscos para rotas, clima e ilhas', cred: 0.75 }
   ];
-  const ASSUNTO = { guerra: 'guerra', crise: 'crise', acordo: 'diplomacia', nuclear: 'questão nuclear', politica: 'política' };
-  const PESO = { guerra: 9, nuclear: 8, crise: 6, politica: 5, acordo: 4 };
+  const ASSUNTO = { guerra: 'guerra', crise: 'crise', acordo: 'diplomacia', nuclear: 'questão nuclear', politica: 'política', espaco: 'exploração espacial' };
+  const PESO = { guerra: 9, nuclear: 8, crise: 6, politica: 5, acordo: 4, espaco: 5 };
   function cobrir(s) {
     s.series ||= {};
     const citados = (t) => W.ATORES.filter((i) => t.includes(W.nome(i))).slice(0, 2);
