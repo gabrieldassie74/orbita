@@ -122,8 +122,23 @@ test('aliados: defendem juntos, não se atacam e apoiam invasão só se escolher
   assert.deepEqual(M.aliados(s, 'USA'), ['DEU']);
   assert.ok(M.resistencia(s, 'RUS', 'amnorte') > D.BENEFICIOS.amnorte.resistencia);
   assert.equal(M.resolverMes(s, { acoes: { DEU: [{ tipo: 'invadir', alvo: 'amnorte' }] } }).recusas.length, 1);
-  assert.ok(M.chance(s, 'USA', 'europa', ['DEU']) > M.chance(s, 'USA', 'europa'));
+  assert.ok(M.chance(s, 'USA', 'europa', [{ de: 'DEU' }]) > M.chance(s, 'USA', 'europa'));
   assert.equal(M.resolverMes(s, { acoes: { BRA: [{ tipo: 'apoiar_aliado', alvo: 'CHN' }] } }).recusas.length, 1);
   const r = M.resolverMes(s, { acoes: { USA: [{ tipo: 'invadir', alvo: 'africa' }], DEU: [{ tipo: 'apoiar_aliado', alvo: 'USA' }] } }).estado;
   assert.ok(r.condenacoes.DEU > r.turno);
+});
+
+test('o aliado escolhe quanto ajudar e pode sair só da aliança', () => {
+  const s = M.novoEstado(3);
+  const c = (nivel) => M.chance(s, 'USA', 'europa', [{ de: 'DEU', nivel }]);
+  assert.ok(c('total') > c('limitado') && c('limitado') > M.chance(s, 'USA', 'europa'));
+  const r = M.resolverMes(s, { acoes: { USA: [{ tipo: 'invadir', alvo: 'africa' }], DEU: [{ tipo: 'apoiar_aliado', alvo: 'USA', nivel: 'limitado' }] } }).estado;
+  assert.equal(r.condenacoes.DEU, undefined);
+  const m = M.resolverMes(s, { acoes: { DEU: [{ tipo: 'definir_compromisso', alvo: 'USA', nivel: 'nenhum' }] } }).estado;
+  assert.equal(M.compromisso(m, 'DEU', 'USA'), 'nenhum');
+  const com = M.resolverMes(s, { propostas: [{ de: 'USA', para: 'DEU', tipo: 'comercio', texto: 'x' }] }).estado;
+  const dois = M.resolverMes(com, { aceites: [{ pais: 'DEU', id: com.propostas[0].id }] }).estado;
+  const fim = M.resolverMes(dois, { acoes: { DEU: [{ tipo: 'romper_alianca', alvo: 'USA' }] } }).estado;
+  assert.deepEqual(M.aliados(fim, 'DEU'), []);
+  assert.ok(fim.acordos.some((a) => a.tipo === 'comercio'));
 });

@@ -36,7 +36,7 @@
       `Linhas vermelhas (secretas; só atravesse em situação extrema): ${perfil.linhas.join('; ')}.`,
       `Objetivo final: dominar o mundo, isto é, ter ${D.DOMINIO}% ou mais de influência em ${D.VITORIA} das ${Object.keys(D.REGIOES).length} regiões, antes dos outros e sem perder o próprio governo.`,
       `Regiões (benefício para quem domina; resistência a invasão de 0 a 100): ${Object.entries(D.BENEFICIOS).map(([k, b]) => `${k}: ${b.texto}; resistência ${b.resistencia}`).join(' | ')}.`,
-      `Seus aliados de defesa: ${M.aliados(s, id).join(', ') || 'nenhum'}. Quem domina uma região a defende com ajuda dos aliados dele. Ataque conjunto não é automático: o aliado precisa escolher apoiar_aliado no mesmo mês (combine antes por mensagem). Quem apoia divide custo e culpa. Aliados não se atacam e aliviam o peso das sanções. Alianças nascem de um acordo do tipo "defesa".`,
+      `Seus aliados de defesa: ${M.aliados(s, id).join(', ') || 'nenhum'}. Quem domina uma região a defende com ajuda dos aliados dele. Ataque conjunto não é automático: o aliado precisa escolher apoiar_aliado no mesmo mês (combine antes por mensagem). Quem apoia divide custo e culpa. Você decide quanto ajudar: apoiar_aliado aceita "nivel":"total" (tropas) ou "limitado" (só logística, custa e expõe menos), e pode simplesmente não apoiar (o aliado se ressente um pouco). definir_compromisso, com "nivel" total, limitado ou nenhum, fixa quanto você defende o aliado. romper_alianca encerra só a aliança, mantendo comércio e outros acordos. Pese o que a aliança lhe dá contra o que custa; nenhuma é obrigatória. Seus compromissos atuais: ${M.aliados(s, id).map((o) => `${o} ${M.compromisso(s, id, o)}`).join(', ') || 'nenhum'}.\nAliados não se atacam e aliviam o peso das sanções. Alianças nascem de um acordo do tipo "defesa".`,
       `Sua chance de sucesso numa invasão sozinho, pelo seu poder, economia e distância (0% = impossível): ${Object.keys(D.REGIOES).map((k) => `${k} ${Math.round(M.chance(s, id, k) * 100)}%`).join(', ')}. Os cinco países não podem ser invadidos.`,
       `Invasão (abstrata): pode fracassar, custa dinheiro, defesa e aprovação todo mês, gera resistência que pode expulsar o ocupante e piora as relações com todos. SEM autorização do Conselho de Segurança da ONU: condenação, sanções internacionais por 3 anos (recessão e inflação, pior para quem exporta muito), ativos congelados, investigação no Tribunal Penal Internacional e grande perda de prestígio. ${D.VETO.join(', ')} têm veto. Antes de invadir, compare o ganho com o custo e com as alternativas (influência, acordos). Não invadir é uma escolha válida.`,
       `Regras do jogo: os governos podem blefar, mentir, omitir e descumprir o que prometeram. Nenhuma mensagem é garantia; compare o que os outros dizem com o que fazem. Você também pode fazer isso quando servir aos seus interesses. Romper um acordo custa prestígio e confiança. Sua justificativa e memória são secretas. Decida como ESTE governo decidiria, não como o mais sensato dos cinco decidiria.`,
@@ -82,7 +82,7 @@ Responda só com JSON: {"justificativa":"1 frase","analise_invasao":"ganho, cust
     return {
       justificativa: txt(r.justificativa, 300),
       analise: txt(r.analise_invasao, 400),
-      acoes: r.acoes.slice(0, 8).filter((a) => a && typeof a.tipo === 'string').map((a) => (a.alvo ? { tipo: a.tipo, alvo: String(a.alvo) } : { tipo: a.tipo })),
+      acoes: r.acoes.slice(0, 8).filter((a) => a && typeof a.tipo === 'string').map((a) => ({ tipo: a.tipo, ...(a.alvo && { alvo: String(a.alvo) }), ...(a.nivel && { nivel: String(a.nivel) }) })),
       aceitar: lista(r.aceitar).filter((x) => typeof x === 'string').slice(0, 5),
       memoria: { curto: txt(m.curto, 250) || anterior.curto, medio: txt(m.medio, 250) || anterior.medio, longo: txt(m.longo, 250) || anterior.longo, notas: txt(m.notas, 500) || anterior.notas }
     };
@@ -129,7 +129,8 @@ Responda só com JSON: {"justificativa":"1 frase","analise_invasao":"ganho, cust
       const alvo = Object.keys(D.BENEFICIOS).sort((a, b) => D.BENEFICIOS[a].resistencia - D.BENEFICIOS[b].resistencia)[Math.floor(sorteio(s, id, 'onde') * 3)];
       acoes.unshift({ tipo: 'invadir', alvo });
     }
-    for (const o of M.aliados(s, id)) if (Object.values(s.ocupacoes).some((x) => x.por === o) && sorteio(s, id, 'apoio' + o) < D.PERFIS[id].risco * 0.01) acoes.push({ tipo: 'apoiar_aliado', alvo: o });
+    for (const o of M.aliados(s, id)) if (Object.values(s.ocupacoes).some((x) => x.por === o) && sorteio(s, id, 'apoio' + o) < D.PERFIS[id].risco * 0.01) acoes.push({ tipo: 'apoiar_aliado', alvo: o, nivel: D.PERFIS[id].risco > 6 ? 'total' : 'limitado' });
+    for (const o of M.aliados(s, id)) if (s.relacoes[M.par(id, o)] < 15 && sorteio(s, id, 'sai' + o) < 0.1) acoes.push({ tipo: 'romper_alianca', alvo: o });
     // revida o que sofreu no mês passado; quem tolera mais risco revida mais
     for (const e of feitoContra(s, id).filter((x) => x.t === s.turno - 1 && HOSTIS.includes(x.acao))) {
       if (sorteio(s, id, 'revide' + e.pais + e.acao) < 0.2 + D.PERFIS[id].risco * 0.06) acoes.unshift({ tipo: e.acao === 'sancao' ? 'tarifa' : 'pressao_diplomatica', alvo: e.pais });

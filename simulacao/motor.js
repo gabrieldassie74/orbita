@@ -47,7 +47,9 @@
     pedir_autorizacao_onu: { nome: 'Pedir autorização ao Conselho de Segurança', custo: 0, regiao: true },
     invadir: { nome: 'Invadir uma região', custo: 1.2, regiao: true },
     retirar_tropas: { nome: 'Retirar tropas', custo: 0, regiao: true },
-    apoiar_aliado: { nome: 'Apoiar aliado militarmente', custo: 0.3, alvo: true }
+    apoiar_aliado: { nome: 'Apoiar aliado militarmente', custo: 0.3, alvo: true },
+    definir_compromisso: { nome: 'Definir o quanto defende o aliado', custo: 0, alvo: true },
+    romper_alianca: { nome: 'Romper a aliança de defesa', custo: 0, alvo: true }
   };
   const TIPOS_ACORDO = { comercio: 'Comércio', tecnologia: 'Tecnologia', energia: 'Energia', defesa: 'Aliança de defesa', clima: 'Clima' };
   const MAX_ACOES = 3, DURACAO_ACORDO = 60, VALIDADE_PROPOSTA = 2;
@@ -74,11 +76,13 @@
   }
 
   const aliados = (s, id) => IDS.filter((o) => o !== id && s.acordos.some((a) => a.tipo === 'defesa' && par(a.de, a.para) === par(id, o)));
+  const NIVEIS = ['total', 'limitado', 'nenhum'];
+  const compromisso = (s, de, para) => s.compromissos?.[de + '>' + para] || 'total';
   // Quem domina a região a defende, com ajuda dos seus aliados (a defesa mútua é automática; o ataque conjunto, não).
   function resistencia(s, id, k) {
     let r = D.BENEFICIOS[k].resistencia;
     const d = dono(s, k);
-    if (d && d !== id) r += forca(s, d, k) * 0.25 + aliados(s, d).filter((o) => o !== id).reduce((t, o) => t + forca(s, o, k) * 0.15, 0);
+    if (d && d !== id) r += forca(s, d, k) * 0.25 + aliados(s, d).filter((o) => o !== id).reduce((t, o) => t + forca(s, o, k) * { total: 0.15, limitado: 0.07, nenhum: 0 }[compromisso(s, o, d)], 0);
     return r;
   }
   // Poder militar e tamanho da economia, reduzidos pela distância.
@@ -87,7 +91,7 @@
     return (p.defesa * 0.7 + Math.min(30, p.pib / 1000)) * (a.perto.includes(k) ? 1 : a.longe);
   }
   function chance(s, id, k, apoios = []) { // 0 = impossível
-    const f = forca(s, id, k) + apoios.reduce((t, o) => t + forca(s, o, k) * 0.35, 0), r = resistencia(s, id, k);
+    const f = forca(s, id, k) + apoios.reduce((t, a) => t + forca(s, a.de, k) * (a.nivel === 'limitado' ? 0.12 : 0.35), 0), r = resistencia(s, id, k);
     return f < r * D.FORCA_MINIMA ? 0 : lim(0.5 + (f - r) / 60, 0.05, 0.9);
   }
 
@@ -95,14 +99,16 @@
     const p = s.paises[id], nome = D.PERFIS[id].nome, legal = (s.autorizacoes[id + '>' + k] || 0) > s.turno;
     const venceu = aleatorio(s) < chance(s, id, k, apoios);
     const anterior = s.ocupacoes[k]?.por;
-    for (const o of apoios) { // quem apoia divide o custo e a culpa
-      s.paises[o].defesa -= 2;
-      if (!legal) { s.paises[o].prestigio -= 4; s.condenacoes[o] = Math.max(s.condenacoes[o] || 0, s.turno + 18); for (const x of IDS) if (x !== o && x !== id) mudaRelacao(s, o, x, -10); }
-      registrar(s, 'guerra', `${D.PERFIS[o].nome} apoia a invasão de ${nome}.`, o);
+    for (const o of aliados(s, id)) if (!apoios.some((a) => a.de === o)) mudaRelacao(s, id, o, -4); // o aliado que ficou de fora é cobrado
+    for (const { de: o, nivel } of apoios) { // quem apoia divide o custo e a culpa; apoio limitado (logística) expõe menos
+      s.paises[o].defesa -= nivel === 'limitado' ? 0.5 : 2;
+      if (!legal && nivel === 'limitado') s.paises[o].prestigio -= 1;
+      else if (!legal) { s.paises[o].prestigio -= 4; s.condenacoes[o] = Math.max(s.condenacoes[o] || 0, s.turno + 18); for (const x of IDS) if (x !== o && x !== id) mudaRelacao(s, o, x, -10); }
+      registrar(s, 'guerra', `${D.PERFIS[o].nome} dá apoio ${nivel === 'limitado' ? 'limitado' : 'total'} à invasão de ${nome}.`, o);
     }
     p.defesa -= 4; // perdas do próprio invasor
     p.aprovacao -= legal ? 3 : 8;
-    for (const o of IDS) if (o !== id) mudaRelacao(s, id, o, apoios.includes(o) ? 3 : aliados(s, id).includes(o) ? (legal ? 0 : -8) : legal ? -5 : -25);
+    for (const o of IDS) if (o !== id) mudaRelacao(s, id, o, apoios.some((a) => a.de === o) ? 3 : aliados(s, id).includes(o) ? (legal ? 0 : -8) : legal ? -5 : -25);
     if (venceu) {
       s.ocupacoes[k] = { por: id, desde: s.turno, legal };
       const r = s.influencia[k];
@@ -191,8 +197,8 @@
     if (!def) return 'ação fora do catálogo';
     if (def.regiao && !Object.hasOwn(D.REGIOES, acao.alvo)) return 'região inválida';
     if (acao.tipo === 'invadir' && aliados(s, id).includes(dono(s, acao.alvo))) return 'a região é de um aliado; rompa a aliança antes';
-    if (acao.tipo === 'invadir' && !chance(s, id, acao.alvo, aliados(s, id))) return 'diferença de poder grande demais para invadir essa região';
-    if (acao.tipo === 'apoiar_aliado' && !aliados(s, id).includes(acao.alvo)) return 'não há aliança de defesa com esse país';
+    if (acao.tipo === 'invadir' && !chance(s, id, acao.alvo, aliados(s, id).map((de) => ({ de })))) return 'diferença de poder grande demais para invadir essa região';
+    if (['apoiar_aliado', 'definir_compromisso', 'romper_alianca'].includes(acao.tipo) && !aliados(s, id).includes(acao.alvo)) return 'não há aliança de defesa com esse país';
     if (acao.tipo === 'invadir' && s.ocupacoes[acao.alvo]?.por === id) return 'a região já está ocupada por você';
     if (acao.tipo === 'retirar_tropas' && s.ocupacoes[acao.alvo]?.por !== id) return 'não há tropas suas nessa região';
     if (def.alvo && (!IDS.includes(acao.alvo) || acao.alvo === id)) return 'alvo inválido';
@@ -236,6 +242,16 @@
     if (acao.tipo === 'apoiar_aliado') { // sem invasão no mês, reforça a ocupação do aliado
       mudaRelacao(s, id, a, 5);
       if (Object.values(s.ocupacoes).some((o) => o.por === a)) { p.defesa -= 1; s.paises[a].defesa += 1.5; }
+    }
+    if (acao.tipo === 'definir_compromisso') {
+      const n = NIVEIS.includes(acao.nivel) ? acao.nivel : 'limitado';
+      if (n !== compromisso(s, id, a)) mudaRelacao(s, id, a, { total: 5, limitado: -5, nenhum: -12 }[n]);
+      (s.compromissos ||= {})[id + '>' + a] = n;
+      return registrar(s, 'acordo', `${nome} passa a ${n === 'nenhum' ? 'não garantir a defesa de' : 'garantir apoio ' + n + ' à defesa de'} ${outro}.`, id);
+    }
+    if (acao.tipo === 'romper_alianca') {
+      s.acordos = s.acordos.filter((x) => x.tipo !== 'defesa' || par(x.de, x.para) !== par(id, a));
+      mudaRelacao(s, id, a, -15); p.prestigio -= 2; p.rupturas++;
     }
     registrar(s, 'acao', `${nome}: ${def.nome.toLowerCase()}${outro ? ' (' + outro + ')' : ''}.`, id);
     if (def.alvo) Object.assign(s.eventos[s.eventos.length - 1], { alvo: a, acao: acao.tipo });
@@ -350,7 +366,7 @@
       }
     }
     for (const [id, acao] of validas) {
-      const apoios = validas.filter(([o, x]) => x.tipo === 'apoiar_aliado' && x.alvo === id && o !== id).map(([o]) => o);
+      const apoios = validas.filter(([o, x]) => x.tipo === 'apoiar_aliado' && x.alvo === id && aliados(s, o).includes(id)).map(([o, x]) => ({ de: o, nivel: x.nivel }));
       // sem o apoio necessário, a invasão não acontece
       if (acao.tipo === 'invadir' && !chance(s, id, acao.alvo, apoios)) { recusas.push({ pais: id, motivo: 'invadir: faltou o apoio dos aliados' }); continue; }
       executar(s, id, acao, apoios);
@@ -435,5 +451,5 @@
     return { estado: s, recusas };
   }
 
-  G.Motor = { COEF, PESOS, ACOES, TIPOS_ACORDO, MAX_ACOES, NOMES, novoEstado, resolverMes, proporAcordos, hegemonia, migrar, aliados, resistencia, chance, votarONU, dono, dominadas, fluxo, validar, data, par };
+  G.Motor = { COEF, PESOS, ACOES, TIPOS_ACORDO, MAX_ACOES, NOMES, novoEstado, resolverMes, proporAcordos, hegemonia, migrar, compromisso, aliados, resistencia, chance, votarONU, dono, dominadas, fluxo, validar, data, par };
 })(globalThis);
