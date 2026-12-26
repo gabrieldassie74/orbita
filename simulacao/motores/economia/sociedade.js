@@ -68,7 +68,9 @@
     if (W.ATORES.includes(iso) && !f && rnd(s) < 0.35) anotar(s, 'politica', `${W.nome(iso)}: o governo propõe ${proposta}; a proposta é ${n.ultima.resultado}.`, iso);
   }
   function eleger(s, iso, motivo) {
-    const n = s.nac[iso], antes = n.part[n.coal[0]][0];
+    const n = s.nac[iso];
+    if (!n.coal.length) n.coal = [0]; // partidas salvas com o defeito antigo
+    const antes = n.part[n.coal[0]][0];
     // o voto pune ou premia o governo; a oposição disputa o que ele perde
     const giro = lim((n.aprov - 47) / 2 + (rnd(s) - 0.5) * 14, -18, 12);
     n.part.forEach((p, i) => { p[1] = Math.max(3, p[1] + (n.coal.includes(i) ? giro / n.coal.length : -giro / (n.part.length - n.coal.length || 1)) + (rnd(s) - 0.5) * 6); });
@@ -103,7 +105,7 @@
         const c = causasDe(s, iso).filter((x) => x[1] < 0).sort((a, b) => a[1] - b[1])[0]?.[0] || 'descontentamento';
         n.estab = lim(n.estab - 7, 5, 92); if (notavel(iso)) anotar(s, 'crise', `Protestos em ${W.nome(iso)}. Causa: ${c}.`, iso);
       }
-      if (sis === 'parlamentarismo' && base(n) > 50 && n.aprov < 32 && rnd(s) < 0.02) { // coalizão racha
+      if (sis === 'parlamentarismo' && n.coal.length > 1 && base(n) > 50 && n.aprov < 32 && rnd(s) < 0.02) { // coalizão racha
         const saiu = n.coal.pop();
         if (saiu && base(n) < 50) { anotar(s, 'politica', `Crise parlamentar em ${W.nome(iso)}: um partido deixa o governo, que perde a maioria.`, iso); if (rnd(s) < 0.6) eleger(s, iso, 'eleição antecipada'); else formar(n); }
       }

@@ -675,3 +675,12 @@ test('iniciativas em partidas longas: resultados variados e cadeias de desenvolv
   assert.ok(T.concluida > T.fracassada + T.abandonada, JSON.stringify(T));
   assert.ok(cadeia >= 2, 'sem cadeias');
 });
+
+test('governo de um partido só não fica sem coalizão, e partida salva assim se recupera', () => {
+  let s = M.novoEstado(2); s.nac.ITA.coal = [];
+  s.nac.ITA.eleicao = s.turno;
+  for (let i = 0; i < 3; i++) s = M.resolverMes(s, {}).estado;
+  assert.ok(s.nac.ITA.coal.length >= 1);
+  for (let i = 0; i < 240; i++) s = M.resolverMes(s, {}).estado;
+  for (const n of Object.values(s.nac)) assert.ok(n.coal.length >= 1);
+});
