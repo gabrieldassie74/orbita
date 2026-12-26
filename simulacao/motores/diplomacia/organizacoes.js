@@ -88,6 +88,7 @@
     const pedidos = (ideia.convidados || []).filter((i) => i !== iso && W.BASE[i] && W.rel(s, iso, i) > -30);
     const convidados = pedidos.length >= 2 ? pedidos : candidatos(s, iso, tipo);
     if (convidados.length < 2) return 'não há países interessados o bastante';
+    if (!ideia.convidados && ativas(s).some((o) => o.tipo === tipo && o.efet > 35 && convidados.filter((i) => o.membros.includes(i)).length > convidados.length / 2)) return 'já existe uma organização que atende esses países';
     s.multi.push({ id: 'N' + s.seqOrg++, nome: inedito(s, ideia.nome) ? ideia.nome : nomear(s, tipo, [iso, ...convidados]), proposito: ideia.proposito, org: tipo, cat: null, proponente: iso, convidados, assinaram: [], partes: [], status: 'negociacao', rigor: 2, fiscal: false, desde: s.turno, prazo: s.turno + 6 + Math.floor(rnd(s) * 8), ate: null, efet: 50, hist: [] });
     anotar(s, 'acordo', `${nome(iso)} convida ${convidados.length} países para criar: ${s.multi.at(-1).nome}.`, iso);
     return null;
@@ -175,42 +176,98 @@
     return { passou: a.length >= min, veto: o.regra === 'consenso' ? v.find((m) => !favor(m)) : null, a: a.length, n: v.length };
   }
 
+  const papel = (o) => o.funcao || o.nome;
+  // Quanto a distribuição de poder atual está fora da mesa de decisão: maiores economias sem peso de comando.
+  function desajuste(s, o) {
+    if (!o.veto.length && !o.lider) return 0;
+    const top = o.membros.slice().sort((a, b) => W.cap(s, b).pib - W.cap(s, a).pib).slice(0, o.veto.length || 3);
+    const comando = o.veto.length ? o.veto : [o.lider];
+    return top.filter((i) => !comando.includes(i)).length / top.length;
+  }
+  function reformar(s, o) {
+    // quem manda hoje pode travar a reforma; quanto pior a crise, mais difícil recusar
+    const trava = o.veto.filter((v) => rnd(s) < 0.06 + o.efet / 500);
+    const r = o.veto.length && trava.length ? { passou: false, veto: trava[0] } : votar(s, { ...o, veto: [], regra: 'qualificada' }, (m) => interesse(s, m, o.tipo, o.membros) + rnd(s) * 0.5 > 0.8);
+    o.tentativa = s.turno;
+    if (!r.passou) { historico(s, o, 'reforma barrada'); anotar(s, 'acordo', `Reforma de ${o.nome} fracassa${r.veto ? `: ${nome(r.veto)} barra a mudança` : ''}.`, r.veto || o.lider); return false; }
+    o.reforma = s.turno; o.efet = Math.min(95, o.efet + 25); o.desgaste = 0;
+    const top = o.membros.slice().sort((a, b) => W.cap(s, b).pib - W.cap(s, a).pib);
+    if (o.veto.length) o.veto = top.slice(0, o.veto.length);
+    o.lider = top[0]; if (o.regra === 'consenso' && o.membros.length > 5) o.regra = 'qualificada';
+    historico(s, o, 'reforma institucional');
+    anotar(s, 'acordo', `${o.nome} se reforma e redistribui o poder de decisão.`, o.lider);
+    return true;
+  }
+  const nova = (s, base, membros, extra) => {
+    const lider = membros.reduce((a, b) => (W.cap(s, b).pib > W.cap(s, a).pib ? b : a));
+    const o = { id: 'O' + s.seqOrg++, tipo: base.tipo, membros: membros.slice(), fundadores: membros.slice(), desde: s.turno, lider, regra: membros.length < 6 ? 'consenso' : base.regra, veto: [], efet: 55, contrib: base.contrib, suspensos: [], hist: [], fim: null, desgaste: 0, ...extra };
+    s.orgs.push(o);
+    return o;
+  };
+  // Dissidência: quem se dá mal com o comando sai junto e cria uma concorrente.
+  function cindir(s, o) {
+    const fora = o.membros.filter((i) => i !== o.lider && W.rel(s, i, o.lider) < 5 && !o.veto.includes(i)).slice(0, Math.floor(o.membros.length / 2));
+    if (fora.length < 3) return;
+    for (const i of fora) sair(s, o, i, 'dissidência');
+    const d = nova(s, o, fora, { nome: nomear(s, o.tipo, fora), rival: o.nome });
+    historico(s, d, `dissidência de ${o.nome}`); historico(s, o, `dissidência: ${d.nome}`);
+    anotar(s, 'acordo', `${fora.length} países rompem com ${o.nome} e fundam a concorrente ${d.nome}.`, d.lider);
+  }
+  // Fim de uma organização que perdeu a razão de existir; quando a função ainda importa, outra a assume.
+  function encerrarOrg(s, o) {
+    o.fim = s.turno;
+    const herdeiros = o.membros.filter((i) => interesse(s, i, o.tipo, o.membros) + rnd(s) * 0.4 > (o.tipo === 'defesa' ? 1.15 : 0.9));
+    if (herdeiros.length >= 3 && rnd(s) < (o.nome === 'ONU' || o.funcao ? 0.9 : 0.55)) {
+      const eraDe = papel(o), ano = G.Motor.data(s.turno).ano;
+      const d = nova(s, o, herdeiros, { nome: `${nomear(s, o.tipo, herdeiros)} (${ano})`, funcao: eraDe, antecessora: o.nome, fundadores: herdeiros.slice() });
+      if (o.veto.length) { d.veto = herdeiros.slice().sort((a, b) => W.cap(s, b).pib - W.cap(s, a).pib).slice(0, o.veto.length); d.regra = 'veto'; }
+      d.tecnica = o.tecnica; o.sucessora = d.nome; historico(s, d, `sucede ${o.nome}`);
+      return anotar(s, 'acordo', `${o.nome} é extinta; ${d.nome} assume suas funções com ${herdeiros.length} membros.`, d.lider);
+    }
+    anotar(s, 'acordo', `A organização ${o.nome} é dissolvida.`, o.fundadores?.[0] || o.lider);
+  }
+
   // Vida anual de cada organização: disputas, suspensões, saídas, adesões, liderança, reforma, dissolução.
   function revisarOrg(s, o) {
     if (o.membros.length < 2) return;
     const amostra = o.membros.slice(0, 40);
-    let brigas = 0;
+    let brigas = 0, clima = 0;
     for (let k = 0; k < 24; k++) {
       const a = amostra[Math.floor(rnd(s) * amostra.length)], b = amostra[Math.floor(rnd(s) * amostra.length)];
-      if (a !== b && W.rel(s, a, b) < -25) brigas++;
+      if (a !== b) { const r = W.rel(s, a, b); clima += r / 24; if (r < -25) brigas++; }
     }
-    const crises = amostra.filter((i) => (s.nac[i]?.crise > s.turno)).length / amostra.length;
-    // tende a um nível médio; liderança estável ajuda; brigas, crises internas e excesso de membros atrapalham
-    o.efet = Math.round(lim(o.efet + (55 - o.efet) * 0.15 - brigas * 5 - crises * 30 + (o.lider && W.cap(s, o.lider).estab > 55 ? 2 : -3) - o.membros.length / 25 + (rnd(s) - 0.5) * 8, 0, 95));
+    const crises = amostra.filter((i) => W.cap(s, i).crise).length / amostra.length;
+    // a instituição envelhece: o desgaste cresce quando o poder no mundo muda e o comando não acompanha
+    o.desgaste = lim((o.desgaste || 0) + desajuste(s, o) * (o.tecnica ? 0.3 : 0.9) + (rnd(s) < 0.02 ? 18 : 0) - 0.4, 0, 45);
+    const alvo = 62 + clima * 0.4 - (brigas / 24) * 35 - crises * 40 - o.desgaste + (!o.lider ? 0 : W.cap(s, o.lider).estab > 55 ? 4 : -6) - Math.min(4, o.membros.length / 40);
+    o.efet = Math.round(lim(o.efet + (alvo - o.efet) * 0.2 + (rnd(s) - 0.5) * 8, 0, 95));
+    o.mal = o.efet < 22 ? (o.mal || 0) + 1 : 0;
     const visivel = o.fundadores || ['ONU', 'OTAN', 'União Europeia', 'BRICS', 'Mercosul'].includes(o.nome);
-    if (o.nome === 'ONU') return;
+    if (o.efet < 42 && s.turno - (o.tentativa ?? -999) > 72 && rnd(s) < 0.3) {
+      if (!reformar(s, o) && o.membros.length > 8 && brigas >= 2 && rnd(s) < 0.6) cindir(s, o);
+    }
+    if (o.mal >= 12 || o.membros.length < 3) return encerrarOrg(s, o);
+    if (o.nome === 'ONU' || papel(o) === 'ONU') {
+      for (const c of W.ISOS) if (!o.membros.includes(c) && rnd(s) < 0.03) o.membros.push(c);
+      return;
+    }
     for (const i of o.membros.slice()) {
       const guerraInterna = IDS.includes(i) && s.guerras.some((g) => g.a === i && o.membros.includes(g.b));
       if (!o.suspensos.includes(i) && guerraInterna) { o.suspensos.push(i); anotar(s, 'acordo', `${o.nome} suspende ${nome(i)} por atacar outro membro.`, i); }
       else if (o.suspensos.includes(i) && !guerraInterna && rnd(s) < 0.3) { o.suspensos = o.suspensos.filter((x) => x !== i); }
       // saída voluntária: benefício baixo, relações ruins e governo que quer autonomia
       const nac = s.nac[i];
-      if (o.membros.length > 2 && !o.tecnica && !['G7', 'G20'].includes(o.nome) && (o.desde !== null || o.membros.slice(0, 40).reduce((a, m) => a + (m === i ? 0 : W.rel(s, i, m)), 0) / Math.min(40, o.membros.length) < 12) && rnd(s) < (nac?.linha === 'nacionalista' ? 0.012 : 0.002) && interesse(s, i, o.tipo, o.membros) < (o.desde === null ? 0.55 : 0.9)) sair(s, o, i, 'o governo concluiu que o custo supera o benefício');
+      if (o.membros.length > 2 && !o.tecnica && rnd(s) < (nac?.linha === 'nacionalista' ? 0.03 : 0.006) * (o.efet < 35 ? 3 : 1) && interesse(s, i, o.tipo, o.membros) < (o.efet < 35 ? 1.1 : 0.7)) sair(s, o, i, 'o governo concluiu que o custo supera o benefício');
     }
-    if (rnd(s) < 0.2 && o.efet > 45 && !o.tecnica && !['G7', 'G20', 'OTAN'].includes(o.nome)) { // novas adesões
+    if (rnd(s) < 0.2 && o.efet > 45 && !o.tecnica && !['G7', 'G20'].includes(o.nome)) { // novas adesões
       const dentro = o.membros[Math.floor(rnd(s) * o.membros.length)];
       const c = (W.BASE[dentro]?.viz || []).find((v) => W.BASE[v] && !o.membros.includes(v) && interesse(s, v, o.tipo, o.membros) > 1.2);
       if (c) aderir(s, c, o.id);
     }
-    if (o.fundadores && s.turno % 48 < 12) {
-      const novo = votosDe(o).reduce((a, b) => (W.cap(s, b).pib > W.cap(s, a).pib ? b : a), o.lider);
-      if (novo !== o.lider) { o.lider = novo; historico(s, o, `liderança: ${novo}`); anotar(s, 'acordo', `${nome(novo)} assume a liderança de ${o.nome}.`, novo); }
+    if (s.turno % 48 < 12) {
+      const novo = votosDe(o).reduce((a, b) => (!a || W.cap(s, b).pib > W.cap(s, a).pib ? b : a), o.lider);
+      if (novo && novo !== o.lider) { const antes = o.lider; o.lider = novo; historico(s, o, `liderança: ${novo}`); if (antes) anotar(s, 'acordo', `${nome(novo)} assume a liderança de ${o.nome}.`, novo); }
     }
-    if (o.efet < 30 && !o.reforma && rnd(s) < 0.3) {
-      const r = votar(s, o, (m) => interesse(s, m, o.tipo, o.membros) > 0.8); // cada membro vota pelo que ganha com a organização
-      if (r.passou) { o.reforma = s.turno; o.efet += 18; o.regra = o.regra === 'consenso' && o.membros.length > 5 ? 'qualificada' : o.regra; historico(s, o, 'reforma institucional'); if (visivel) anotar(s, 'acordo', `${o.nome} aprova reforma institucional.`, o.lider); }
-    }
-    if (o.fundadores && (o.membros.length < 3 || o.efet < 12)) { o.fim = s.turno; anotar(s, 'acordo', `A organização ${o.nome} é dissolvida.`, o.fundadores[0]); }
   }
   function revisarTratado(s, t) {
     if (!t.proponente) return;
@@ -277,5 +334,5 @@
   // Peso na influência: quantas organizações atuantes, com bônus para quem lidera.
   const peso = (s, iso) => de(s, iso).filter((o) => !o.tecnica && !o.suspensos.includes(iso)).reduce((a, o) => a + (o.efet / 60) * (o.lider === iso ? 1.6 : 1), 0);
 
-  G.Org = { TIPOS, REGRAS, CATEGORIAS, iniciar, ativas, de, tratadosDe, propor, proporTratado, aderir, sair, votar, passo, peso, interesse };
+  G.Org = { papel, TIPOS, REGRAS, CATEGORIAS, iniciar, ativas, de, tratadosDe, propor, proporTratado, aderir, sair, votar, passo, peso, interesse };
 })(globalThis);

@@ -105,7 +105,7 @@
   const [resumirPassado, auditar] = de('Registro', 'resumirPassado', 'auditar');
 
   const inicial = () => Object.fromEntries(Object.entries(D.SUB).map(([k, r]) => [k, { BRA: 0, USA: 0, CHN: 0, RUS: 0, DEU: 0, ...r[1] }]));
-  const dono = (s, k) => s.ocupacoes[k]?.por || Object.keys(s.influencia[k]).find((id) => s.influencia[k][id] >= D.DOMINIO) || null;
+  const dono = (s, k) => s.ocupacoes[k]?.por || Object.keys(s.influencia[k]).find((id) => s.paises[id] && s.influencia[k][id] >= D.DOMINIO) || null;
   const dominadas = (s, id) => Object.keys(D.SUB).filter((k) => dono(s, k) === id); // sub-regiões: dão benefícios, não vitória
   // Partidas antigas tinham oito regiões: cada uma é repartida entre as sub-regiões que a compõem, sem reiniciar nada.
   const ANTIGAS = { amlatina: ['am_central', 'caribe', 'am_sul'], amnorte: ['am_norte'], europa: ['eu_oeste', 'eu_norte', 'eu_sul', 'eu_leste'], africa: ['af_oeste', 'af_central', 'af_leste', 'af_austral'],
@@ -235,7 +235,7 @@
     if (acao.tipo === 'criar_organizacao') return G.Org.TIPOS[acao.alvo] ? null : 'tipo de organização desconhecido';
     if (acao.tipo === 'propor_multilateral') return G.Org.CATEGORIAS[acao.alvo] ? null : 'categoria desconhecida';
     if (acao.tipo === 'aderir_organizacao') return G.Org.ativas(s).some((o) => o.id === acao.alvo && !o.membros.includes(id)) ? null : 'organização não encontrada ou já é membro';
-    if (acao.tipo === 'sair_organizacao') return G.Org.de(s, id).some((o) => o.id === acao.alvo && o.nome !== 'ONU') ? null : 'organização não encontrada';
+    if (acao.tipo === 'sair_organizacao') return G.Org.de(s, id).some((o) => o.id === acao.alvo && G.Org.papel(o) !== 'ONU') ? null : 'organização não encontrada';
     if (acao.tipo === 'apoiar_negociacao' || acao.tipo === 'recusar_negociacao') return G.Negociacao.convites(s, id).some((t) => t.id === acao.alvo) ? null : 'negociação não encontrada';
     if (acao.tipo === 'reconhecer_governo' || acao.tipo === 'recusar_governo') return G.Reconhecimento.contestado(s, acao.alvo) && s.nac[acao.alvo].reconhecem?.[id] === undefined ? null : 'não há governo contestado a avaliar nesse país';
     if (acao.tipo === 'lancar_iniciativa') return G.Inic.falta(s, id, acao.alvo);
@@ -259,7 +259,7 @@
     if (acao.tipo === 'cupula' && (s.rompidas[par(id, acao.alvo)] || G.Politica.guerraEntre(s, id, acao.alvo))) return 'sem canal diplomático aberto';
     if (acao.tipo === 'plano_emergencia' && !s.crises.some((c) => c.pais === id)) return 'não há crise no país';
     const p = s.paises[id];
-    if (def.custo > 0 && p.divida / p.pib * 100 >= COEF.dividaTeto) return 'sem espaço no orçamento (dívida no teto)';
+    if (def.custo > 0 && acao.tipo !== 'atacar' && p.divida / p.pib * 100 >= COEF.dividaTeto) return 'sem espaço no orçamento (dívida no teto)';
     if (acao.tipo === 'suspender_sancao' && !s.sancoes[id + '>' + acao.alvo]) return 'não há sanção para suspender';
     if (acao.tipo === 'sancao' && s.sancoes[id + '>' + acao.alvo]) return 'sanção já está em vigor';
     if (acao.tipo === 'reduzir_tarifa' && !(s.tarifas[id + '>' + acao.alvo] > 0)) return 'não há tarifa extra para reduzir';
@@ -478,7 +478,7 @@
       for (const [k, v] of Object.entries({ comércio: comercio * COEF.comercio, 'juros': -p.juros * COEF.jurosCresc, 'peso da dívida': -Math.max(0, razao - 90) * COEF.arrasto, tecnologia: lim((p.tec - perfil.tec) * 0.008, -0.6, 0.6), 'estímulo ou aperto fiscal': p.choque })) if (Math.abs(v) >= 0.05) causas.cresc[k] = v;
       p.causas = causas;
       p.cresc = lim(p.cresc + (alvo - p.cresc) * COEF.inercia + (aleatorio(s) - 0.5) * 0.3, -9, 9);
-      const normal = p.potencial + (causas.cresc['maturidade da economia'] || 0); // ritmo normal para o estágio da economia
+      const normal = p.potencial + (causas.cresc['estágio de desenvolvimento'] || 0); // ritmo normal para o estágio da economia
       const alvoInf = perfil.metaInf + c.inf - p.juros * COEF.jurosInf + Math.max(0, p.cresc - normal) * 0.4;
       p.inflacao = lim(p.inflacao + (alvoInf - p.inflacao) * COEF.inercia, -2, 40);
       p.desemprego = lim(p.desemprego - (p.cresc - normal) * COEF.okun / 12 + (D.IND.desemprego[1][id][0] - p.desemprego) * 0.02, 1.5, 30);
@@ -507,7 +507,7 @@
       p.potencial = lim(p.potencial + (perfil.potencial - p.potencial) * 0.012, -1, Math.min(6, perfil.potencial + 0.5)); // ganho de potencial é limitado e se desgasta
     }
     for (const id of IDS) G.Economia.atualizar(s, id);
-    for (const k of Object.keys(s.relacoes)) s.relacoes[k] += ((D.RELACOES[k] - s.relacoes[k]) * 0.01);
+    for (const k of Object.keys(s.relacoes)) s.relacoes[k] += ((G.Memoria.ancora(s, ...k.split('-')) - s.relacoes[k]) * 0.035);
 
     // todos os países vivem o mês: projetos, decisões, tratados, crises e influência por fatores estruturais
     G.Ciclo.mundo(s);

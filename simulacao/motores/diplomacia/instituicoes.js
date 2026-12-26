@@ -20,7 +20,7 @@
     'União Africana': ['mediacao', 'missao'], 'Liga Árabe': ['mediacao'], 'Organização de Cooperação de Xangai': ['mediacao'], CPLP: ['obra'],
     economico: ['coesao'], financeiro: ['resgate'], politico: ['mediacao'], coalizao: ['mediacao'], ciencia: [], tecnologia: [], ambiental: [], defesa: []
   };
-  const competencia = (o) => COMPETENCIA[o.nome] ?? (o.fundadores ? COMPETENCIA[o.tipo] : []) ?? [];
+  const competencia = (o) => COMPETENCIA[o.funcao || o.nome] ?? (o.fundadores ? COMPETENCIA[o.tipo] : []) ?? [];
 
   // Cada tipo de processo: detectar (problema real), interesse (voto), aplicar (decisão), mensal (efeito) e revisar (cumprimento).
   const TIPOS = {
@@ -30,7 +30,7 @@
       aplicar: (s, p) => paga(s, p.convidados, 0.03),
       mensal: (s, p) => {
         const i = p.alvo, x = s.paises[i], n = s.nac[i];
-        if (x) { x.divida = Math.max(0, x.divida - x.pib * 0.002); x.aprovacao -= 0.15; } else { n.divida = Math.max(0, n.divida - 0.8); n.aprov = lim(n.aprov - 0.15, 5, 92); if (n.crise > s.turno) n.crise -= 1; n.pib *= 1.0006; }
+        if (x) { x.divida = Math.max(0, x.divida - x.pib * 0.002); x.aprovacao -= 0.15; } else { n.divida = Math.max(0, n.divida - 0.8); n.aprov = lim(n.aprov - 0.15, 5, 92); if (n.crise > s.turno) n.crise -= 1; G.Desenvolvimento.impulso(n, 1.0006); }
         if (s.turno % 2) abrevia(s, i, 1);
       },
       // condição do empréstimo: não ampliar gasto nem cortar receita enquanto durar
@@ -39,7 +39,7 @@
       detectar: (s, o, m) => m.filter((i) => (s.paises[i] ? s.paises[i].soc.pobreza > 22 : pc(s, i) < 6000 && !W().AUTORITARIOS.includes(i))).map((i) => ({ alvo: i, causa: 'pobreza e infraestrutura fraca' })),
       interesse: (s, p, i) => 0.4 + afinidade(s, i, p.alvo),
       aplicar: (s, p) => paga(s, p.convidados, 0.02),
-      mensal: (s, p) => { const x = s.paises[p.alvo], n = s.nac[p.alvo]; if (x) x.soc.pobreza = Math.max(1, x.soc.pobreza - 0.03); else { n.pib *= 1.0009; n.tec = lim(n.tec + 0.07, 0, 100); n.estab = lim(n.estab + 0.05, 5, 92); } } },
+      mensal: (s, p) => { const x = s.paises[p.alvo], n = s.nac[p.alvo]; if (x) x.soc.pobreza = Math.max(1, x.soc.pobreza - 0.03); else { G.Desenvolvimento.impulso(n, 1.0009); n.tec = lim(n.tec + 0.07, 0, 100); n.estab = lim(n.estab + 0.05, 5, 92); } } },
     saude: { rotulo: 'campanha sanitária', meses: 1, dura: 14, intervalo: 24,
       detectar: (s, o, m) => (crise(s, 'pandemia', null) ? [{ alvo: null, causa: 'emergência sanitária mundial', urgente: true }]
         : m.filter((i) => (s.paises[i] ? s.paises[i].soc.saude < 55 : s.nac[i].desastre > s.turno)).map((i) => ({ alvo: i, causa: 'sistema de saúde sob pressão' }))),
@@ -66,13 +66,13 @@
         const c = crise(s, 'energia', null);
         if (p.modo === 'subir') { if (c && s.turno % 2) c.meses -= 1; return; }
         for (const i of IDS) { const x = s.paises[i]; if (x.energiaImp > 0) x.choque -= x.energiaImp / 6000; }
-        for (const i of o.membros) if (s.nac[i]) s.nac[i].pib *= 1.0005;
+        for (const i of o.membros) if (s.nac[i]) G.Desenvolvimento.impulso(s.nac[i], 1.0005);
       } },
     coesao: { rotulo: 'fundo de coesão', meses: 3, dura: 18, intervalo: 30,
       detectar: (s, o, m) => m.filter((i) => emCrise(s, i)).map((i) => ({ alvo: i, causa: 'crise em um membro' })),
       interesse: (s, p, i) => (i === p.alvo ? 1 : 0.1 + afinidade(s, i, p.alvo) - (s.paises[i] && s.paises[i].divida > s.paises[i].pib ? 0.4 : 0)),
       aplicar: (s, p) => paga(s, p.convidados, 0.04),
-      mensal: (s, p) => { const n = s.nac[p.alvo]; if (n) { n.estab = lim(n.estab + 0.25, 5, 92); if (n.crise > s.turno) n.crise -= 1; n.pib *= 1.0005; } else { s.paises[p.alvo].estabilidade += 0.15; abrevia(s, p.alvo, s.turno % 2); } } },
+      mensal: (s, p) => { const n = s.nac[p.alvo]; if (n) { n.estab = lim(n.estab + 0.25, 5, 92); if (n.crise > s.turno) n.crise -= 1; G.Desenvolvimento.impulso(n, 1.0005); } else { s.paises[p.alvo].estabilidade += 0.15; abrevia(s, p.alvo, s.turno % 2); } } },
     estimulo: { rotulo: 'estímulo coordenado', meses: 1, dura: 10, intervalo: 60,
       detectar: (s) => (crise(s, 'recessao', null) ? [{ causa: 'recessão mundial' }] : []),
       interesse: (s, p, i) => (s.paises[i] && s.paises[i].divida > s.paises[i].pib * 1.2 ? -0.4 : 0.5),
@@ -83,7 +83,7 @@
       interesse: (s, p, i) => (i === p.alvo || i === p.outro ? W().rel(s, p.alvo, p.outro) / 100 + 0.7 : 0.5),
       mensal: (s, p) => { if (W().rel(s, p.alvo, p.outro) < 0) W().mudaRel(s, p.alvo, p.outro, 1.5); } },
     sancao: { rotulo: 'sanções', meses: 2, dura: 36,
-      detectar: (s, o, m) => IDS.filter((a) => s.condenacoes[a] > s.turno && (o.nome === 'ONU' || !m.includes(a))).map((a) => ({ alvo: a, causa: 'agressão condenada', urgente: true })),
+      detectar: (s, o, m) => IDS.filter((a) => s.condenacoes[a] > s.turno && ((o.funcao || o.nome) === 'ONU' || !m.includes(a))).map((a) => ({ alvo: a, causa: 'agressão condenada', urgente: true })),
       interesse: (s, p, i) => (i === p.alvo ? -1 : 0.1 - afinidade(s, i, p.alvo)),
       aplicar: (s, p) => { p.impostas = p.convidados.filter((i) => i !== p.alvo && !s.sancoes[i + '>' + p.alvo]); for (const i of p.impostas) { s.sancoes[i + '>' + p.alvo] = true; W().mudaRel(s, i, p.alvo, -6); } },
       encerra: (s, p) => !(s.condenacoes[p.alvo] > s.turno),

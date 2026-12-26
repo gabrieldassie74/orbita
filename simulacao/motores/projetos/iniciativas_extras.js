@@ -33,9 +33,9 @@
   // parceiros(s, lider): quem faz sentido convidar; o primeiro é o beneficiário quando há um.
   const REGRAS = {
     reconstrucao: { recebe: true, parceiros: (s, l) => com(s, l, (i) => atingido(s, i)),
-      mensal: (s, x) => { for (const i of x.partes.slice(1)) { const n = s.nac[i]; if (n) { n.estab = lim(n.estab + 0.2, 5, 92); if (n.crise > s.turno) n.crise -= 1; n.pib *= 1.0008; } else s.paises[i].estabilidade += 0.1; crisesClima(s, i, s.turno % 2); } } },
+      mensal: (s, x) => { for (const i of x.partes.slice(1)) { const n = s.nac[i]; if (n) { n.estab = lim(n.estab + 0.2, 5, 92); if (n.crise > s.turno) n.crise -= 1; G.Desenvolvimento.impulso(n, 1.0008); } else s.paises[i].estabilidade += 0.1; crisesClima(s, i, s.turno % 2); } } },
     industrializar_aliado: { recebe: true, parceiros: (s, l) => com(s, l, (i) => nivel(s, i, 'ind') < 28 && nivel(s, i, 'tec') < 55 && rel(s, l, i) > 10),
-      mensal: (s, x) => { for (const i of x.partes.slice(1)) { if (s.nac[i]) { s.nac[i].ind = lim(s.nac[i].ind + 0.06, 1, 60); s.nac[i].pib *= 1.0006; } else s.paises[i].industria = lim(s.paises[i].industria + 0.03, 5, 55); } } },
+      mensal: (s, x) => { for (const i of x.partes.slice(1)) { if (s.nac[i]) { s.nac[i].ind = lim(s.nac[i].ind + 0.06, 1, 60); G.Desenvolvimento.impulso(s.nac[i], 1.0006); } else s.paises[i].industria = lim(s.paises[i].industria + 0.03, 5, 55); } } },
     transferencia_tec: { recebe: true, parceiros: (s, l) => com(s, l, (i) => nivel(s, i, 'tec') < nivel(s, l, 'tec') - 15),
       mensal: (s, x) => { for (const i of x.partes.slice(1)) { const alvo = s.nac[i] || s.paises[i]; alvo.tec = lim(alvo.tec + Math.max(0, nivel(s, x.lider, 'tec') - alvo.tec) * 0.003, 0, 100); } } },
     bolsas: { recebe: true, parceiros: (s, l) => com(s, l, (i) => nivel(s, i, 'tec') < nivel(s, l, 'tec')) },
@@ -63,7 +63,7 @@
       } },
     reforma_instituicoes: {
       concluir: (s, x) => {
-        const o = G.Org.de(s, x.lider).filter((y) => y.nome !== 'ONU' && !y.tecnica && x.partes.filter((i) => y.membros.includes(i)).length >= 2).sort((a, b) => a.efet - b.efet)[0];
+        const o = G.Org.de(s, x.lider).filter((y) => G.Org.papel(y) !== 'ONU' && !y.tecnica && x.partes.filter((i) => y.membros.includes(i)).length >= 2).sort((a, b) => a.efet - b.efet)[0];
         if (!o) return;
         o.efet = Math.min(95, o.efet + 15);
         if (o.regra === 'consenso' && o.membros.length > 5) o.regra = 'qualificada';

@@ -75,3 +75,9 @@ Quem não tem a bomba está preso ao TNP e, conforme o caso, a zonas livres de a
 
 Partidas longas: os últimos 100 anos ficam detalhados; antes disso ficam os marcos e um resumo por década. Refazer a partida do zero vale para os primeiros 50 anos.
 Todos os valores de comércio, chances e custos espaciais são hipóteses do modelo.
+
+## Diversidade histórica
+
+- `motores/economia/desenvolvimento.js`: a mesma regra de crescimento para todos os países, com ciclos (arrancada, expansão, maturidade, estagnação, recuperação), patamar próprio e demografia que variam por partida.
+- `motores/diplomacia/memoria.js`: rancor, cooperação e disputas entre países puxam as relações no lugar do retrato fixo de 2025; guerra exige causa concreta.
+- `motores/diplomacia/organizacoes.js`: reforma, dissidência, extinção e sucessora que herda a função.

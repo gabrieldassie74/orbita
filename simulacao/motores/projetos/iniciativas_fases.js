@@ -58,7 +58,7 @@
       if (fase === 1) { if (p) p.soc.qualif = lim(p.soc.qualif + 4 * q, 0, 100); else n.sup = lim(n.sup + 4 * q, 0, 100); }
       if (fase === 2) mais('industria', 'ind', 4 * q, 55);
       if (fase === 3) mais('tec', 'tec', 5 * q, 100);
-      if (fase === 4) { if (p) p.potencial += 0.2 * q; else { n.pib *= 1 + 0.04 * q; n.apr.ganho = Math.min(1.5, (n.apr.ganho || 0) + 0.2 * q); } }
+      if (fase === 4) { if (p) p.potencial += 0.2 * q; else { G.Desenvolvimento.impulso(n, 1 + 0.04 * q); n.apr.ganho = Math.min(1.5, (n.apr.ganho || 0) + 0.2 * q); } }
     }
   }
 
@@ -66,7 +66,7 @@
   function distribuir(s, x) {
     const risco = (i) => { const n = s.nac[i]; return (x.k === 'adaptacao_climatica' && (n.desastre > s.turno || s.crises.some((c) => c.pais === i && (c.tipo === 'seca' || c.tipo === 'enchente'))) ? 1000 : 0) - n.pib * 1000 / n.pop / 1000 + (n.crise > s.turno ? 20 : 0); };
     x.projetos = Object.keys(s.nac).sort((a, b) => risco(b) - risco(a)).slice(0, 3);
-    for (const i of x.projetos) { const n = s.nac[i]; n.estab = lim(n.estab + 5, 5, 92); n.pib *= 1.015; if (n.desastre > s.turno) n.desastre -= 6; }
+    for (const i of x.projetos) { const n = s.nac[i]; n.estab = lim(n.estab + 5, 5, 92); G.Desenvolvimento.impulso(n, 1.015); if (n.desastre > s.turno) n.desastre -= 6; }
     (x.diario ||= []).push([s.turno, `verba destinada a ${x.projetos.map((i) => W().nome(i)).join(', ')}`]);
   }
 

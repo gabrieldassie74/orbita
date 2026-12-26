@@ -589,8 +589,8 @@ test('iniciativas novas: exigem o contexto certo, têm efeito próprio e podem s
   assert.equal(I.propor(s, 'BRA', 'reconstrucao', { convidados: ['ARG'] }), null);
   const x = s.inic.at(-1); x.posicao = { ARG: true }; s.turno = x.prazo; I.passo(s);
   while (x.status === 'financiamento') { s.turno++; I.passo(s); }
-  const pib = s.nac.ARG.pib; s.turno++; I.passo(s);
-  assert.ok(s.nac.ARG.pib > pib && s.nac.ARG.estab > 30);
+  const impulso = s.nac.ARG.apr.ganho || 0; s.turno++; I.passo(s);
+  assert.ok(s.nac.ARG.apr.ganho > impulso && s.nac.ARG.estab > 30);
   assert.equal(I.propor(s, 'USA', 'protecao_investimentos', { convidados: ['DEU'] }), null);
   const y = s.inic.at(-1); y.posicao = { DEU: true }; s.turno = y.prazo; I.passo(s);
   while (y.status === 'financiamento') { s.turno++; I.passo(s); }
@@ -683,4 +683,25 @@ test('governo de um partido só não fica sem coalizão, e partida salva assim s
   assert.ok(s.nac.ITA.coal.length >= 1);
   for (let i = 0; i < 240; i++) s = M.resolverMes(s, {}).estado;
   for (const n of Object.values(s.nac)) assert.ok(n.coal.length >= 1);
+});
+
+test('desenvolvimento: mesma regra para todos, ciclos variam por partida e a memória é determinística', async () => {
+  const { Desenvolvimento: Dv, Memoria } = globalThis;
+  const fases = [1, 2, 3].map((seed) => { const s = M.novoEstado(seed); Dv.passo(s); return Object.values(s.ciclo).map((c) => c.f).join(); });
+  assert.equal(new Set(fases).size, 3);
+  const s = M.novoEstado(1); Dv.passo(s);
+  assert.ok(Object.keys(s.ciclo).length >= 195);
+  const rng = s.rng; Memoria.motivo(s, 'RUS', 'DEU'); Memoria.ancora(s, 'USA', 'CHN');
+  assert.equal(s.rng, rng, 'consultar a memória não pode sortear');
+  const antes = Memoria.ancora(s, 'BRA', 'DEU'); Memoria.marcar(s, 'BRA', 'DEU', 60);
+  assert.ok(Memoria.ancora(s, 'BRA', 'DEU') < antes - 30);
+});
+
+test('organizações: fim com sucessora, que herda a função', async () => {
+  const j = J.novaPartida(1);
+  for (let i = 0; i < 1800; i++) await J.avancar(j, op);
+  const s = j.estado, mortas = s.orgs.filter((o) => o.sucessora);
+  assert.ok(s.orgs.some((o) => !o.fim && globalThis.Org.papel(o) === 'ONU'), 'a função da ONU continua');
+  assert.ok(mortas.every((o) => o.fim !== null));
+  assert.deepEqual(M.auditar(s), []);
 });

@@ -29,14 +29,16 @@
   }
   function atacar(s, id, a) {
     const k = G.Motor.kit, m = G.Motor;
-    s.guerras.push({ id: 'G' + s.seq++, a: id, b: a, t: s.turno, placar: 0, apoios: {}, paz: {}, baixas: { [id]: 0, [a]: 0 } });
+    const causa = G.Memoria.motivo(s, id, a).causa;
+    G.Memoria.marcar(s, id, a, 50); G.Memoria.laco(s, id, a).guerras++; G.Memoria.laco(s, id, a).elo *= 0.3;
+    s.guerras.push({ id: 'G' + s.seq++, causa, a: id, b: a, t: s.turno, placar: 0, apoios: {}, paz: {}, baixas: { [id]: 0, [a]: 0 } });
     s.acordos = s.acordos.filter((x) => par(x.de, x.para) !== par(id, a));
     s.relacoes[par(id, a)] = -100; anotar(s, id, a, `${nome(id)} ataca ${nome(a)}.`, -100);
     for (const o of IDS) if (o !== id && o !== a) k.mudaRelacao(s, id, o, m.aliados(s, a).includes(o) ? -35 : -15);
     const p = s.paises[id];
     p.prestigio -= 12; p.rupturas++; s.paises[a].aprovacao += 10; p.aprovacao += 2;
     s.condenacoes[id] = Math.max(s.condenacoes[id] || 0, s.turno + 36);
-    Object.assign(k.registrar(s, 'guerra', `GUERRA: ${nome(id)} ataca ${nome(a)}.`, id) || {}, { alvo: a, acao: 'atacar' });
+    Object.assign(k.registrar(s, 'guerra', `GUERRA: ${nome(id)} ataca ${nome(a)}${causa ? ` (${causa})` : ''}.`, id) || {}, { alvo: a, acao: 'atacar' });
     k.registrar(s, 'onu', `Assembleia Geral condena o ataque de ${nome(id)}; sanções internacionais e ativos congelados.`, id);
   }
   function apoiarNaGuerra(s, id, aliado, nivel) {
@@ -57,6 +59,9 @@
     const k = G.Motor.kit, perdedor = vencedor === g.a ? g.b : g.a;
     s.guerras = s.guerras.filter((x) => x !== g);
     s.treguas[par(g.a, g.b)] = s.turno + TREGUA;
+    const laco = G.Memoria.laco(s, g.a, g.b);
+    if (vencedor) laco.rancor = Math.min(100, laco.rancor + 15); // quem perde guarda a mágoa
+    else if (Object.keys(g.paz).length > 1) { laco.rancor *= 0.6; laco.elo += 10; laco.disputa = null; } // paz negociada pelos dois lados
     const baixas = `Baixas estimadas: ${IDS.filter((o) => g.baixas[o]).map((o) => `${o} ${Math.round(g.baixas[o])} mil`).join(', ')}.`;
     if (!vencedor) { k.registrar(s, 'guerra', `Cessar-fogo entre ${nome(g.a)} e ${nome(g.b)} depois de ${s.turno - g.t + 1} meses, sem vencedor. ${baixas}`, g.a); anotar(s, g.a, g.b, 'Cessar-fogo sem vencedor.', 4); return; }
     const v = s.paises[vencedor], d = s.paises[perdedor];

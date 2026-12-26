@@ -7,10 +7,12 @@
 
   function iniciar(s) {
     s.procs ||= []; s.seqProc ||= 1; s.cooldown ||= {};
-    for (const [n, tipo, regra, fora] of G.Instituicoes.AGENCIAS) if (!s.orgs.some((o) => o.nome === n)) {
-      const onu = s.orgs.find((o) => o.nome === 'ONU');
+    for (const [n, tipo, regra, fora] of s.agencias ? [] : G.Instituicoes.AGENCIAS) // criadas uma vez: se forem extintas, não renascem sozinhas
+     if (!s.orgs.some((o) => (o.funcao || o.nome) === n)) {
+      const onu = s.orgs.find((o) => !o.fim && (o.funcao || o.nome) === 'ONU');
       s.orgs.push({ id: 'I' + n, nome: n, tipo, tecnica: true, membros: onu.membros.filter((i) => !fora.split(' ').includes(i)), fundadores: null, desde: null, lider: null, regra, veto: n === 'OMS' ? [] : ['USA'], efet: 60, contrib: 0.01, suspensos: [], hist: [], fim: null });
     }
+    s.agencias = true;
   }
 
   const aberto = (p) => p.status === 'negociacao' || p.status === 'em_execucao';
@@ -21,8 +23,8 @@
   function apurar(s, o, p, T) {
     const v = membros(o), voto = v.map((i) => [i, G.Negociacao.decidir(p, i, () => T.interesse(s, p, i) > (o.regra === 'consenso' ? -0.15 : 0.1))]);
     const favor = voto.filter((x) => x[1]).length;
-    const vetoEm = o.nome === 'ONU' ? ['USA', 'CHN', 'RUS', 'GBR', 'FRA'] : o.veto;
-    const veto = voto.find(([i, ok]) => !ok && vetoEm.includes(i) && !(o.nome === 'ONU' && p.tipo !== 'sancao' && p.tipo !== 'missao' && p.tipo !== 'paz'))?.[0];
+    const vetoEm = o.veto;
+    const veto = voto.find(([i, ok]) => !ok && vetoEm.includes(i) && !((o.funcao || o.nome) === 'ONU' && p.tipo !== 'sancao' && p.tipo !== 'missao' && p.tipo !== 'paz'))?.[0];
     let passou;
     if (o.regra === 'pib') { const peso = (i) => G.Mundo.cap(s, i).pib; passou = voto.reduce((a, [i, ok]) => a + (ok ? peso(i) : 0), 0) / v.reduce((a, i) => a + peso(i), 0) > 0.6; }
     else passou = favor >= (o.regra === 'consenso' ? v.length : o.regra === 'qualificada' ? Math.ceil(v.length * 2 / 3) : Math.floor(v.length / 2) + 1);

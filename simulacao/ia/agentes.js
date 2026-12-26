@@ -235,7 +235,8 @@ Responda só com JSON: {"paises":[{"pais":"IND","projeto":"ind","propor":{"para"
     }
     for (const o of IDS) if (o !== id) {
       const rel = s.relacoes[M.par(id, o)], x = sorteio(s, id, 'guerra' + o);
-      if (rel < -30 && !G.Politica.validarAtaque(s, id, o) && G.Politica.chanceAtaque(s, id, o) > 0.62 - risco * 0.025 && x < risco * risco * 0.000018 * (-rel / 30)) acoes.unshift(chave('atacar', o));
+      const m = G.Memoria.motivo(s, id, o), audacia = Math.max(1, risco + G.Memoria.orientacao(s, id).audacia);
+      if (m.nota > 0.4 && rel < -15 && !G.Politica.validarAtaque(s, id, o) && G.Politica.chanceAtaque(s, id, o) > 0.55 - audacia * 0.025 - m.nota * 0.08 && x < 0.0025 * m.nota * m.nota * (0.4 + audacia / 10)) acoes.unshift(chave('atacar', o));
       if (rel < -70 && !s.embargos[id + '>' + o] && x > 1 - risco * 0.002) acoes.push(chave('embargo', o));
       if (rel > -20 && s.embargos[id + '>' + o] && x < 0.1) acoes.push(chave('suspender_embargo', o));
       if (rel < -80 && !s.rompidas[M.par(id, o)] && x > 1 - risco * 0.002) acoes.push(chave('romper_relacoes', o));

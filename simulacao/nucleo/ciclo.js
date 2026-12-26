@@ -3,6 +3,8 @@
   const IDS = G.Dados.IDS;
 
   function mundo(s) {
+    G.Desenvolvimento.passo(s);
+    G.Memoria.passo(s);
     s.porPais = {}; for (const t of s.tratados) if (t.status === 'vigente') { (s.porPais[t.a] ||= []).push(t); (s.porPais[t.b] ||= []).push(t); }
     G.Mundo.passoNacoes(s); // diplomacia: economia simples e decisões dos outros países
     G.Mundo.passoProjetos(s); // projetos nacionais

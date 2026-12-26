@@ -62,7 +62,10 @@
     cresc['investimento'] = (e.invest - b.invest) * 0.06;
     cresc['câmbio nas exportações'] = (100 - e.cambio) * 0.006;
     // quanto mais rica a economia fica, mais difícil crescer (convergência)
-    cresc['maturidade da economia'] = -Math.max(0, Math.log(e.ppp / p.pop / (W.OBS.ppp[1][id] / D.IND.pop[1][id][0]))) * (0.4 + p.potencial * 0.3);
+    if (s.fronteira) { // mesma regra dos demais países: o estágio é estrutural, o ciclo sobe e desce
+      cresc['ciclo econômico'] = G.Desenvolvimento.doCiclo(s, id);
+      cresc['estágio de desenvolvimento'] = G.Desenvolvimento.ritmo(s, id) - cresc['ciclo econômico'] - D.PERFIS[id].potencial;
+    }
     inf['câmbio'] = (100 - e.cambio) * 0.03;
     for (const c of s.crises.filter((x) => x.pais === id || !x.pais)) {
       if (c.tipo === 'seca') { cresc['seca'] = -0.8; inf['seca'] = 1.5; }

@@ -341,7 +341,7 @@
       if (melhor) { if (s.ia && IDS.includes(melhor[0])) oferecer(s, iso, melhor[0], melhor[1]); else propor(s, iso, melhor[0], melhor[1]); }
     }
     // alinhamento: aproxima-se de quem tem acordos e afasta-se de quem prejudicou
-    for (const g of IDS) mudaRel(s, iso, g, lim(saldo(s, iso, g) / 20 + (vigentes(s, iso).some((t) => t.a === g || t.b === g) ? 2 : 0), -3, 3) + (relBase(iso, g) - rel(s, iso, g)) * 0.08);
+    for (const g of IDS) mudaRel(s, iso, g, lim(saldo(s, iso, g) / 20 + (vigentes(s, iso).some((t) => t.a === g || t.b === g) ? 2 : 0), -3, 3) + (G.Memoria.ancora(s, iso, g) - rel(s, iso, g)) * 0.08);
     for (const m of Object.values(s.mem[iso] ? { m: s.mem[iso].saldo } : {})) for (const o of Object.keys(m)) m[o] = Math.round(m[o] * 0.9); // o tempo suaviza, sem apagar
     if (POTENCIAS_MEDIAS.includes(iso) && n.crise <= s.turno) {
       const alvos = Object.keys(s.influencia).sort((a, b) => (s.influencia[b][iso] || 0) - (s.influencia[a][iso] || 0)).slice(0, 3);
@@ -356,17 +356,18 @@
       // economia mensal: crescimento de base, projetos, parceiros em crise, sanções e instabilidade
       const pc = n.pib * 1000 / n.pop;
       n.apr.ganho = (n.apr.ganho || 0) * 0.996; // o impulso de um projeto perde força com os anos
-      const base = (pc < 2500 ? 4.6 : pc < 13000 ? 3.2 : pc < 30000 ? 2.2 : pc < 60000 ? 1.4 : pc < 100000 ? 1 : 0.6) + n.apr.ganho;
       if (i % 3 === s.turno % 3) { // um terço por mês, para o mundo inteiro caber em simulações longas
         let fora = 0;
         for (const t of s.porPais?.[iso] || []) {
           fora += t.tipo === 'comercio' || t.tipo === 'investimento' ? 0.15 : 0.03;
         }
-        const alvo = base + lim(fora, -1.5, 0.3) + (n.estab - 55) / 90 - (n.crise > s.turno ? 4 : 0) - (n.sancao > s.turno ? 2 : 0);
+        const base = G.Desenvolvimento.ritmo(s, iso) + n.apr.ganho;
+        const alvo = base + lim(fora, -1.5, 0.3) + (n.estab - 55) / 90 - (n.crise > s.turno ? 4 : 0) - (n.sancao > s.turno ? 2 : 0) - Math.max(0, (n.divida || 0) - 90) * 0.012;
         n.cresc = lim(n.cresc + (alvo - n.cresc) * 0.25 + (rnd(s) - 0.5) * 0.8, -10, 10);
         const humor = 45 + (n.cresc - base) * 4 - (n.crise > s.turno ? 12 : 0);
         n.aprov = lim(n.aprov + (humor - n.aprov) * 0.15, 5, 92);
-        const firme = INSTAVEIS[iso] ?? 30 + Math.log10(Math.max(500, pc)) * 9;
+        const superou = s.ciclo?.[iso]?.f === 'decolagem' || s.ciclo?.[iso]?.f === 'expansao' || s.turno > 600; // fragilidades não são eternas
+        const firme = (!superou && INSTAVEIS[iso]) || 30 + Math.log10(Math.max(500, pc)) * 9;
         n.estab = lim(n.estab + (firme + (n.aprov - 45) * 0.4 - n.estab) * 0.1, 5, 92);
         if (n.crise <= s.turno && (n.cresc < -1.5 || n.estab < 28) && rnd(s) < 0.04) {
           n.crise = s.turno + 18; n.estab = lim(n.estab - 8, 5, 92);
@@ -375,7 +376,7 @@
         }
       }
       n.pib *= 1 + n.cresc / 1200;
-      n.pop *= 1 + (pc < 2500 ? 2.2 : pc < 13000 ? 0.9 : 0.2) / 1200 * lim(1 - s.turno / 900, -0.1, 1); // transição demográfica
+      n.pop *= 1 + (pc < 2500 ? 2.2 : pc < 13000 ? 0.9 : 0.2) / 1200 * lim(1 - s.turno / 900, -0.1, 1) * (s.demografia?.[iso] ?? 1); // transição demográfica
       n.tec = lim(n.tec + c.pd * 0.01 + 0.005 - Math.max(0, n.tec - 60) * 0.0006, 0, 100);
 
       if (i % 12 === mes) revisar(s, iso);
@@ -429,13 +430,18 @@
   const regioesDe = (s, a) => Object.keys(D.REGIOES).filter((r) => naRegiao(s, a, r) >= D.DOMINIO);
 
   // Influência internacional (0 a 100), separada por dimensão. Vale para qualquer país.
+  // A projeção cultural herdada perde peso com os séculos; o peso econômico constrói outra.
+  function cultura(s, iso, pib, pop) {
+    const herdada = CULTURA[iso] ?? lim(Math.sqrt(pop) * 2, 3, 30), w = Math.exp(-s.turno / 1500);
+    return herdada * w + Math.sqrt(pib / (s.maiorPib || 32000)) * 100 * (1 - w);
+  }
   function influencia(s, iso) {
     const p = s.paises[iso], n = s.nac[iso], c = cap(s, iso), t = vigentes(s, iso).length + (p ? s.acordos.filter((a) => a.de === iso || a.para === iso).length : 0);
     const mediaRel = IDS.filter((o) => o !== iso).reduce((x, o) => x + rel(s, iso, o), 0) / (p ? 4 : 5);
-    const orgs = G.Org.peso(s, iso) + (['USA', 'CHN', 'RUS', 'GBR', 'FRA'].includes(iso) ? 1.5 : 0);
+    const orgs = G.Org.peso(s, iso) + (G.Org.ativas(s).some((o) => o.veto.includes(iso) && G.Org.papel(o) === 'ONU') ? 1.5 : 0);
     const d = {
-      economia: lim(Math.sqrt(c.pib / 32000) * 100, 0, 100), diplomacia: lim(30 + mediaRel / 2 + t * 4, 0, 100), tecnologia: lim(c.tec, 0, 100), cultura: CULTURA[iso] ?? lim(Math.sqrt((p?.pop ?? n.pop)) * 2, 3, 30),
-      credibilidade: lim(p ? p.prestigio - p.rupturas * 3 : c.estab, 0, 100), investimento: lim(Math.sqrt(c.pib * Math.max(1, c.tec) / 100 / 250) * 10, 0, 100), organizacoes: lim(orgs * 13, 0, 100), parceiros: lim(t * 10, 0, 100)
+      economia: lim(Math.sqrt(c.pib / (s.maiorPib || 32000)) * 100, 0, 100), diplomacia: lim(30 + mediaRel / 2 + t * 4, 0, 100), tecnologia: lim(c.tec, 0, 100), cultura: cultura(s, iso, c.pib, p?.pop ?? n.pop),
+      credibilidade: lim(p ? p.prestigio - p.rupturas * 3 : c.estab, 0, 100), investimento: lim(Math.sqrt(c.pib / (s.maiorPib || 32000) * Math.max(1, c.tec) / 100) * 100, 0, 100), organizacoes: lim(orgs * 13, 0, 100), parceiros: lim(t * 10, 0, 100)
     };
     const peso = { economia: 0.22, diplomacia: 0.16, tecnologia: 0.14, cultura: 0.12, credibilidade: 0.1, investimento: 0.1, organizacoes: 0.07, parceiros: 0.09 };
     return { total: um(Object.entries(peso).reduce((x, [k, w]) => x + d[k] * w, 0)), partes: d };
@@ -449,6 +455,6 @@
       regioes: Object.fromEntries(Object.keys(D.REGIOES).map((r) => [r, placarRegiao(s, r).slice(0, 5).map(([a, v]) => [a, um(v)])])) };
   }
 
-  G.Mundo = { BASE, ISOS, OUTROS, ATORES, BLOCOS, TRATADOS, TEMAS, PESO, nome, regiaoDe, rel, mudaRel, lembrar, saldo, iniciar, cap, prioridades, utilidade, negociar, propor, firmar, encerrar, responder, vigentes,
+  G.Mundo = { BASE, ISOS, OUTROS, ATORES, BLOCOS, TRATADOS, TEMAS, PESO, nome, regiaoDe, rel, relBase, mudaRel, lembrar, saldo, iniciar, cap, prioridades, utilidade, negociar, propor, firmar, encerrar, responder, vigentes,
     iniciarProjeto, cancelarProjeto, escolherProjeto, ameacado, passoNacoes, passoProjetos, passoNuclear, passoInfluencia, naRegiao, placarRegiao, donoRegiao, regioesDe, influencia, foto, AUTORITARIOS, compromissos, emPerigo };
 })(globalThis);
