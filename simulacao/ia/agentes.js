@@ -55,6 +55,7 @@
       `Crises no seu país ou no mundo: ${s.crises.filter((c) => !c.pais || c.pais === id).map((c) => `${c.nome} (causa: ${c.causa || 'ver acontecimentos'}; mais ${c.meses} meses)`).join('; ') || 'nenhuma'}. plano_emergencia encurta as do seu país.`,
       `Interesses em cada relação: ${IDS.filter((o) => o !== id).map((o) => `${o} ${JSON.stringify(G.Politica.interesses(s, id, o))}`).join(' | ')}.`,
       `Guerra: atacar (país) abre guerra direta, abstrata. Custa vidas, dinheiro, produção e comércio dos dois, traz condenação e sanções, e guerra longa derruba a aprovação de quem atacou. Quem vence recebe reparações e influência; potência com arsenal nuclear não é levada à capitulação e armas nucleares nunca são usadas. propor_paz (país) encerra se os dois propuserem em até 3 meses. Aliado entra com apoiar_aliado. embargo (país) corta o fornecimento dos seus produtos a ele. Chance de levar vantagem atacando hoje: ${IDS.filter((o) => o !== id).map((o) => `${o} ${Math.round(G.Politica.chanceAtaque(s, id, o) * 100)}%`).join(', ')}.`,
+      (() => { const l = G.Forcas.alvos(s, id).slice(0, 3); return l.length ? `Avaliação do seu estado-maior (já conta defesa coletiva, apoios prováveis e sanções): ${l.map((v) => `${v.b} (${G.Mundo.nome(v.b)}): ${v.causa}; chance ${Math.round(v.chance * 100)}%; ajudariam o alvo: ${v.aliados.slice(0, 6).map((x) => x.o).join(', ') || 'ninguém'}; ${Math.round(v.sancoes * 100)}% da economia mundial tenderia a punir; balanço ${v.utilidade > 0 ? 'favorável' : 'desfavorável'}`).join(' | ')}. atacar aceita o código de qualquer país.` : ''; })(),
       G.Politica.inimigos(s, id).length ? `VOCÊ ESTÁ EM GUERRA com ${G.Politica.inimigos(s, id).join(', ')}.` : ''
     ];
   }
@@ -231,12 +232,13 @@ Responda só com JSON: {"paises":[{"pais":"IND","projeto":"ind","propor":{"para"
     const chave = (t, o) => ({ tipo: t, alvo: o });
     for (const o of G.Politica.inimigos(s, id)) {
       const g = G.Politica.guerraEntre(s, id, o), meu = g.a === id ? g.placar : -g.placar;
-      if (meu < -15 || p.aprovacao < 35 || s.turno - g.t > 14 + risco || (g.paz[o] !== undefined && meu < 40)) acoes.unshift(chave('propor_paz', o));
+      if (meu < -20 || p.estabilidade < 30 || s.turno - g.t > 20 + risco || (g.paz[o] !== undefined && meu < 10)) acoes.unshift(chave('propor_paz', o));
     }
+    // guerra: a mesma avaliação de todos os países (defesa do alvo, aliados, sanções e custo), sobre qualquer país com quem há motivo
+    const av = G.Forcas.alvos(s, id)[0];
+    if (av && sorteio(s, id, 'guerra') < G.Forcas.disposicao(av, G.Forcas.audacia(s, id)) / 12) acoes.unshift({ tipo: 'atacar', alvo: av.b });
     for (const o of IDS) if (o !== id) {
       const rel = s.relacoes[M.par(id, o)], x = sorteio(s, id, 'guerra' + o);
-      const m = G.Memoria.motivo(s, id, o), audacia = Math.max(1, risco + G.Memoria.orientacao(s, id).audacia);
-      if (m.nota > 0.4 && rel < -15 && !G.Politica.validarAtaque(s, id, o) && G.Politica.chanceAtaque(s, id, o) > 0.55 - audacia * 0.025 - m.nota * 0.08 && x < 0.0025 * m.nota * m.nota * (0.4 + audacia / 10)) acoes.unshift(chave('atacar', o));
       if (rel < -70 && !s.embargos[id + '>' + o] && x > 1 - risco * 0.002) acoes.push(chave('embargo', o));
       if (rel > -20 && s.embargos[id + '>' + o] && x < 0.1) acoes.push(chave('suspender_embargo', o));
       if (rel < -80 && !s.rompidas[M.par(id, o)] && x > 1 - risco * 0.002) acoes.push(chave('romper_relacoes', o));

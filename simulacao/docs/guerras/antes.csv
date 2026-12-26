@@ -1,0 +1,38 @@
+semente,mes,agressor,alvo,causa,chance_prevista,forca_atacante,forca_alvo,duracao_meses,resultado
+1,539,RUS,DEU,anos de hostilidade acumulada,0.72,92,70,3,sem vencedor
+1,983,RUS,BRA,disputa sobre rotas de energia,0.67,90,54,7,sem vencedor
+1,1026,USA,RUS,disputa sobre regras de comércio,0.2,156,89,7,sem vencedor
+1,1119,RUS,BRA,revanche de uma guerra anterior,0.55,84,59,8,sem vencedor
+1,1513,RUS,DEU,revanche de uma guerra anterior,0.85,103,71,11,sem vencedor
+1,1656,RUS,DEU,revanche de uma guerra anterior,0.73,97,73,9,sem vencedor
+1,1872,RUS,DEU,revanche de uma guerra anterior,0.7,90,70,6,sem vencedor
+1,2198,RUS,BRA,disputa sobre influência sobre vizinhos,0.27,100,90,7,sem vencedor
+1,3265,RUS,BRA,revanche de uma guerra anterior,0.47,80,62,7,sem vencedor
+1,3284,USA,RUS,revanche de uma guerra anterior,0.33,150,77,5,sem vencedor
+1,3570,RUS,BRA,revanche de uma guerra anterior,0.56,89,61,10,sem vencedor
+2,324,RUS,DEU,disputa sobre rotas de energia,0.68,84,65,6,sem vencedor
+2,652,RUS,DEU,disputa sobre controle de tecnologia,0.72,91,69,7,sem vencedor
+2,1092,RUS,DEU,revanche de uma guerra anterior,0.73,93,69,7,sem vencedor
+2,1492,RUS,BRA,disputa sobre controle de tecnologia,0.3,90,81,6,sem vencedor
+2,1634,RUS,BRA,disputa sobre rotas de energia,0.18,86,86,7,sem vencedor
+2,1710,RUS,DEU,revanche de uma guerra anterior,0.69,85,65,3,sem vencedor
+2,2968,USA,BRA,disputa sobre rotas de energia,0.63,147,99,12,sem vencedor
+3,223,CHN,DEU,disputa sobre influência sobre vizinhos,0.95,133,67,4,sem vencedor
+3,817,RUS,DEU,disputa sobre rotas de energia,0.85,104,71,3,sem vencedor
+3,1028,RUS,DEU,revanche de uma guerra anterior,0.73,94,70,7,sem vencedor
+3,1091,RUS,BRA,disputa sobre recursos minerais,0.59,91,61,13,sem vencedor
+3,1478,RUS,DEU,revanche de uma guerra anterior,0.72,95,73,11,sem vencedor
+3,1882,RUS,DEU,revanche de uma guerra anterior,0.61,96,81,7,sem vencedor
+3,2240,USA,RUS,disputa sobre regras de comércio,0.18,143,85,5,sem vencedor
+3,3254,RUS,BRA,disputa sobre recursos minerais,0.27,83,56,12,sem vencedor
+3,3529,RUS,BRA,disputa sobre fronteiras marítimas,0.22,79,58,8,sem vencedor
+4,453,RUS,DEU,disputa sobre controle de tecnologia,0.84,96,66,13,sem vencedor
+4,826,RUS,DEU,disputa sobre controle de tecnologia,0.68,93,73,6,sem vencedor
+4,2026,RUS,DEU,disputa sobre rotas de energia,0.78,96,69,3,sem vencedor
+4,2557,RUS,DEU,revanche de uma guerra anterior,0.7,90,69,6,sem vencedor
+4,3354,RUS,DEU,revanche de uma guerra anterior,0.69,88,68,8,sem vencedor
+5,758,RUS,DEU,anos de hostilidade acumulada,0.89,104,69,7,sem vencedor
+5,2197,RUS,DEU,disputa sobre influência sobre vizinhos,0.71,87,66,13,sem vencedor
+5,2220,USA,BRA,disputa sobre controle de tecnologia,0.95,145,71,6,sem vencedor
+5,2702,RUS,DEU,disputa sobre rotas de energia,0.71,81,60,8,sem vencedor
+5,3028,RUS,DEU,disputa sobre influência sobre vizinhos,0.66,78,61,3,sem vencedor

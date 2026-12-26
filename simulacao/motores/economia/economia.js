@@ -37,7 +37,7 @@
         if (c.tipo === 'seca' && k === 'alimentos') cortado += W.BENS.alimentos.forn[c.pais] * 0.4;
       }
       // guerra entre outros países também atrapalha o mercado mundial
-      for (const g of s.guerras || []) if (g.a !== id && g.b !== id) cortado += (b.forn[g.a] + b.forn[g.b]) * 0.15;
+      for (const g of s.guerras || []) if (g.a !== id && g.b !== id) cortado += ((b.forn[g.a] || 0) + (b.forn[g.b] || 0)) * 0.15;
       let dep = b.dep[id];
       if (k === 'energia') dep = lim(s.paises[id].energiaImp / 100, 0, 1);
       r[k] = dep * lim(cortado, 0, 1);

@@ -73,10 +73,6 @@
     if (s.turno % 12 !== 4) return;
     s.fronteira *= 1.006; // o avanço técnico do mundo, que nenhum país puxa sozinho
     s.maiorPib = Math.max(...W().ISOS.map((i) => dados(s, i).pib));
-    for (const id of IDS) { // o poder militar acompanha devagar o peso econômico e o gasto em defesa
-      const p = s.paises[id], alvo = lim(Math.sqrt(p.pib / s.maiorPib) * 90 + p.militar * 8, 10, 130);
-      p.defesa += (alvo - p.defesa) * 0.02;
-    }
     for (const iso of W().ISOS) {
       const c = s.ciclo[iso], w = W().cap(s, iso);
       if (c.f === 'decolagem' || c.f === 'expansao') { if (w.crise && rnd(s) < 0.25) mudar(s, iso, 'estagnacao', 'uma crise interrompeu o ciclo'); }

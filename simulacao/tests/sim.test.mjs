@@ -98,18 +98,18 @@ test('influência: ganho de um sai dos outros, domínio dá vitória e partida a
 
 test('invasão: sem ONU pune, com veto é negada, sem defesa é recusada', () => {
   const s = M.novoEstado(3);
-  assert.equal(M.resolverMes(s, { acoes: { BRA: [{ tipo: 'invadir', alvo: 'af_leste' }] } }).recusas.length, 1);
-  const r = M.resolverMes(s, { acoes: { RUS: [{ tipo: 'invadir', alvo: 'af_leste' }] } }).estado;
+  assert.equal(M.resolverMes(s, { acoes: { BRA: [{ tipo: 'invadir', alvo: 'as_central' }] } }).recusas.length, 1);
+  const r = M.resolverMes(s, { acoes: { RUS: [{ tipo: 'invadir', alvo: 'as_central' }] } }).estado;
   assert.ok(r.condenacoes.RUS > r.turno);
   assert.ok(r.paises.RUS.prestigio < s.paises.RUS.prestigio - 8);
   assert.ok(r.relacoes['DEU-RUS'] < s.relacoes['DEU-RUS'] - 15);
-  const p = M.resolverMes(s, { acoes: { RUS: [{ tipo: 'pedir_autorizacao_onu', alvo: 'af_leste' }] } }).estado;
+  const p = M.resolverMes(s, { acoes: { RUS: [{ tipo: 'pedir_autorizacao_onu', alvo: 'as_central' }] } }).estado;
   for (const r of Object.values(p.influencia)) Object.assign(r, { BRA: 0, USA: 0, CHN: 0, RUS: 80, DEU: 0 });
   const rid = p.resolucoes[0].id, voto = (USA) => M.resolverMes(p, { votos: { USA: { [rid]: USA }, CHN: { [rid]: 'favor' } } }).estado;
   assert.deepEqual(voto('contra').autorizacoes, {});
   const ok = voto('abstencao');
-  assert.ok(ok.autorizacoes['RUS>af_leste'] > ok.turno);
-  assert.equal(M.resolverMes(ok, { acoes: { RUS: [{ tipo: 'invadir', alvo: 'af_leste' }] } }).estado.condenacoes.RUS, undefined);
+  assert.ok(ok.autorizacoes['RUS>as_central'] > ok.turno);
+  assert.equal(M.resolverMes(ok, { acoes: { RUS: [{ tipo: 'invadir', alvo: 'as_central' }] } }).estado.condenacoes.RUS, undefined);
 });
 
 test('quem sofre uma ação fica sabendo no mês seguinte e pode revidar', () => {
@@ -124,7 +124,7 @@ test('quem sofre uma ação fica sabendo no mês seguinte e pode revidar', () =>
 
 test('diferença de poder: Brasil não invade a Europa e ninguém invade os cinco países', () => {
   const s = M.novoEstado(3);
-  for (const k of Object.keys(D.SUB)) assert.equal(M.chance(s, 'BRA', k), 0, k);
+  for (const k of Object.keys(D.SUB).filter((k) => !D.ALCANCE.BRA.perto.includes(k))) assert.equal(M.chance(s, 'BRA', k), 0, k); // só alcança a própria vizinhança
   assert.ok(M.chance(s, 'USA', 'af_leste') > M.chance(s, 'RUS', 'af_leste'));
   assert.equal(M.resolverMes(s, { acoes: { BRA: [{ tipo: 'invadir', alvo: 'USA' }] } }).recusas.length, 1);
 });
@@ -260,7 +260,9 @@ test('guerra: atacar rompe acordos, custa caro, aliados entram, cessar-fogo gera
 test('guerra: país sem arsenal pode capitular; potência nuclear não', () => {
   for (const [alvo, cai] of [['BRA', true], ['CHN', false]]) {
     let s = maioria(M.novoEstado(8), 'USA');
-    s.paises.USA.defesa = 150; s.paises[alvo].defesa = 5;
+    s.mil.USA.k *= 6; s.mil[alvo].k /= 500; s.mil[alvo].n = 10;
+    for (const i of ['USA', alvo]) { s.paises[i].defesa = globalThis.Forcas.indice(s, i); s.mil[i].d = s.paises[i].defesa; }
+    s.orgs = s.orgs.filter((o) => o.tipo !== 'defesa');
     s = M.resolverMes(s, { acoes: { USA: [{ tipo: 'atacar', alvo }] } }).estado;
     s = passar(s, 24);
     assert.equal(s.cronica.some((e) => /capitula/.test(e[3])), cai, alvo);
@@ -523,7 +525,7 @@ const semProcessos = async (fn) => { const P = globalThis.Processos, o = P.passo
 test('instituições: em partidas longas as decisões mudam o mundo, sem excesso', async () => {
   const medir = async () => {
     const T = { crise: 0, tarifas: 0, abertos: 0, aprovados: 0, rejeitados: 0, tipos: new Set() };
-    for (const seed of [1, 2, 3, 4, 5, 6]) {
+    for (const seed of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]) { // 6 partidas davam amostra ruidosa
       const j = J.novaPartida(seed), vistos = new Map();
       for (let i = 0; i < 360; i++) {
         await J.avancar(j, op); const s = j.estado;
@@ -541,7 +543,7 @@ test('instituições: em partidas longas as decisões mudam o mundo, sem excesso
   assert.ok(com.crise < sem.crise * 0.9, `crises ${com.crise} x ${sem.crise}`);
   assert.ok(com.tarifas < sem.tarifas * 0.9, `tarifas ${com.tarifas} x ${sem.tarifas}`);
   assert.ok(com.aprovados > 0 && com.rejeitados > 0 && com.tipos.size >= 7, [...com.tipos].join());
-  assert.ok(com.abertos / (6 * 30) < 12, 'processos demais por ano');
+  assert.ok(com.abertos / (12 * 30) < 12, 'processos demais por ano');
 });
 
 test('instituições: decisões continuam entre meses, resgate é cobrado e a OMC autoriza retaliação', () => {
@@ -579,7 +581,7 @@ test('defesa coletiva: ataque a membro da OTAN gera auxílio sem declarar guerra
   const g = s.guerras[0];
   assert.equal(s.guerras.length, 1);
   assert.equal(g.apoios.USA?.nivel, 'limitado');
-  assert.ok(g.reforco > 0);
+  assert.ok(g.aliados.some((x) => x.o === 'USA' && x.f > 0));
 });
 
 test('iniciativas novas: exigem o contexto certo, têm efeito próprio e podem ser descumpridas', () => {
@@ -704,4 +706,51 @@ test('organizações: fim com sucessora, que herda a função', async () => {
   assert.ok(s.orgs.some((o) => !o.fim && globalThis.Org.papel(o) === 'ONU'), 'a função da ONU continua');
   assert.ok(mortas.every((o) => o.fim !== null));
   assert.deepEqual(M.auditar(s), []);
+});
+
+test('guerra: a avaliação conta a defesa coletiva antes do ataque, e é a mesma conta da guerra', () => {
+  const s = M.novoEstado(2), F = globalThis.Forcas;
+  const com = F.avaliar(s, 'RUS', 'DEU');
+  assert.ok(com.aliados.some((x) => x.o === 'USA') && com.reforco > 0 && com.chance < 0.2, String(com.chance));
+  const sem = structuredClone(s); sem.orgs = sem.orgs.filter((o) => o.tipo !== 'defesa'); sem.acordos = [];
+  assert.ok(F.avaliar(sem, 'RUS', 'DEU').chance > com.chance);
+  globalThis.Politica.atacar(s, 'RUS', 'DEU');
+  assert.ok(s.guerras[0].aliados.every((x) => com.aliados.some((y) => y.o === x.o)));
+  assert.deepEqual(s.registroGuerras[0].previstos, com.aliados.map((x) => x.o));
+  assert.equal(s.registroGuerras[0].chance, Math.round(com.chance * 100) / 100);
+  assert.ok(Math.abs(com.real - com.chance) < 0.25);
+});
+
+test('poder militar: segue o orçamento e não volta ao valor de 2025', () => {
+  const s = M.novoEstado(2), F = globalThis.Forcas, inicial = F.forca(s, 'BRA');
+  s.mil.BRA.g = 6;
+  for (let i = 0; i < 240; i++) { s.turno++; F.passo(s); s.mil.BRA.g = 6; }
+  assert.ok(F.forca(s, 'BRA') > inicial * 1.3);
+  const alto = F.forca(s, 'BRA');
+  for (let i = 0; i < 360; i++) { s.turno++; F.passo(s); s.mil.BRA.g = 0.2; }
+  assert.ok(F.forca(s, 'BRA') < alto * 0.7);
+});
+
+test('revanche: só o agredido guarda a mágoa, e ela esfria com a paz e o tempo', () => {
+  const s = M.novoEstado(2), H = globalThis.Memoria;
+  H.agressao(s, 'RUS', 'DEU');
+  const x = H.laco(s, 'RUS', 'DEU');
+  assert.ok(x.v.DEU > 20 && !(x.v.RUS > 0));
+  const antes = x.v.DEU;
+  H.reconciliar(x, 0.6);
+  assert.ok(x.v.DEU < antes * 0.5);
+  for (let i = 0; i < 240; i++) { s.turno++; H.passo(s); }
+  assert.ok((x.v.DEU || 0) < 10);
+});
+
+test('países fora dos cinco também guerreiam, e há vitórias além de cessar-fogo', async () => {
+  const agressores = new Set(), fins = new Set();
+  for (const seed of [1, 2]) {
+    const j = J.novaPartida(seed);
+    for (let i = 0; i < 600; i++) await J.avancar(j, { rodadas: 1, teto: 1e9 });
+    for (const g of j.estado.registroGuerras || []) { agressores.add(g.a); if (g.resultado) fins.add(g.resultado.split(' ')[0]); }
+    assert.deepEqual(M.auditar(j.estado), []);
+  }
+  assert.ok([...agressores].some((a) => !D.IDS.includes(a)), [...agressores].join());
+  assert.ok(fins.size > 1, [...fins].join());
 });

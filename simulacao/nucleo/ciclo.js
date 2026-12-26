@@ -11,6 +11,8 @@
     G.Mundo.passoNuclear(s);
     G.Mundo.passoInfluencia(s);
     delete s.porPais;
+    G.Forcas.passo(s); // orçamento, equipamento e efetivo de todos
+    G.Forcas.decidir(s);
     for (const id of IDS) s.paises[id].tec = Math.min(100, s.paises[id].tec); // índice de 0 a 100
     G.Sociedade.passo(s);
     G.Org.passo(s);

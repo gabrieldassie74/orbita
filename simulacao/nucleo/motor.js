@@ -247,7 +247,7 @@
     if (acao.tipo === 'informar_aliado' && !s.segredos.some((x) => !x.publico && x.vitima === acao.alvo && x.sabem.includes(id))) return 'você não viu nada contra esse país';
     if (acao.tipo === 'intimidar_regiao' && !s.paises[id].nuclear && Object.hasOwn(D.SUB, acao.alvo) && poder(s, id) < D.BENEFICIOS[acao.alvo].resistencia * 0.6) return 'força insuficiente para intimidar essa região';
     if (acao.tipo === 'oferecer_protecao' && !Object.entries(s.coacao[acao.alvo] || {}).some(([o, v]) => o !== id && v >= 1)) return 'ninguém está intimidando essa região';
-    if (def.alvo && (!IDS.includes(acao.alvo) || acao.alvo === id)) return 'alvo inválido';
+    if (def.alvo && (!(IDS.includes(acao.alvo) || (['atacar', 'propor_paz'].includes(acao.tipo) && s.nac?.[acao.alvo])) || acao.alvo === id)) return 'alvo inválido';
     if (acao.tipo === 'atacar') { const m = G.Politica.validarAtaque(s, id, acao.alvo); if (m) return m; }
     if (acao.tipo === 'propor_paz' && !G.Politica.guerraEntre(s, id, acao.alvo)) return 'não há guerra com esse país';
     if (acao.tipo === 'apoiar_aliado' && G.Politica.guerraEntre(s, id, acao.alvo)) return 'está em guerra com esse país';
@@ -296,7 +296,7 @@
       if (def.atraso) s.pendentes.push({ em: s.turno + def.atraso, pais: id, efeito: def.efeito, nome: def.nome });
       else aplicarEfeito(p, def.efeito);
     }
-    const outro = a ? (def.regiao ? D.SUB[a][0] : D.PERFIS[a].nome) : '';
+    const outro = a ? (def.regiao ? D.SUB[a][0] : G.Mundo.nome(a)) : '';
     G.Politica.reagir(s, id, acao.tipo);
     if (acao.tipo === 'atacar') return G.Politica.atacar(s, id, a);
     if (acao.tipo === 'propor_paz') return G.Politica.proporPaz(s, id, a);
@@ -445,7 +445,7 @@
         const p = s.paises[id];
         if (ac.tipo === 'tecnologia') p.tec += 0.08;
         if (ac.tipo === 'energia') p.energiaImp -= p.energiaImp > 0 ? 0.15 : 0;
-        if (ac.tipo === 'defesa') p.defesa += 0.08;
+        if (ac.tipo === 'defesa') p.defesa += 0.01;
         if (ac.tipo === 'clima') p.prestigio += 0.08;
       }
     }
@@ -497,7 +497,6 @@
       p.aprovacao = lim(p.aprovacao + (humor + c.aprov - p.aprovacao) * 0.08, 5, 92);
       p.estabilidade = lim(p.estabilidade + (perfil.estabilidade + (p.aprovacao - perfil.aprovacao) * 0.5 + c.estab - p.estabilidade) * 0.06, 0, 100);
       p.tec = lim(p.tec + (p.pd - 2) * 0.01 - Math.max(0, p.tec - perfil.tec - 10) * 0.004, 5, 150); // perto da fronteira, avançar custa mais
-      p.defesa = lim(p.defesa + (perfil.defesa + (p.militar - D.IND.militar[1][id][0]) * 10 - p.defesa) * 0.008, 5, 150); // o gasto militar sustenta um patamar
       p.prestigio = lim(p.prestigio + (perfil.prestigio - p.prestigio) * 0.01, 5, 150);
       p.industria = lim(p.industria, 5, 55);
       p.energiaImp = lim(p.energiaImp, -100, 100);

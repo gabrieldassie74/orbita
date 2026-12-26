@@ -30,40 +30,84 @@
     return lim(inicial * w + afinidade * (1 - w) + x.elo * 0.6 - x.rancor * 0.7 - (x.disputa ? 25 : 0), -90, 90);
   }
 
-  // Motivo concreto para um conflito, menos os freios. Sem causa não há guerra.
+  const rel = (s, a, b) => (IDS.includes(a) && IDS.includes(b) ? s.relacoes[par(a, b)] : W().rel(s, a, b));
+
+  // Uma guerra deixa a mágoa maior em quem foi atacado; só esse lado pode querer revanche, e ela esfria com o tempo.
+  function agressao(s, a, b) {
+    const x = laco(s, a, b);
+    x.guerras++; x.elo *= 0.3; x.rancor = lim(x.rancor + 30, 0, 100);
+    (x.v ||= {})[b] = lim((x.v?.[b] || 0) + 60, 0, 100);
+    if (x.v[a]) x.v[a] *= 0.5;
+  }
+  function reconciliar(x, fator) { x.rancor *= fator; for (const k of Object.keys(x.v || {})) x.v[k] *= fator * fator; }
+
+  // Motivo concreto para um conflito. Os custos e a defesa do alvo são pesados em G.Forcas.avaliar. Sem causa não há guerra.
   function motivo(s, a, b) {
-    const x = ver(s, a, b), rel = s.relacoes[par(a, b)], P = s.paises;
+    if (Math.min(W().BASE[a].pop, W().BASE[b].pop) < 0.2) return { nota: 0, causa: null }; // com microestados, nada passa de atrito diplomático
+    const x = ver(s, a, b), r = rel(s, a, b), causas = [];
     const regioes = Object.keys(D.SUB).filter((k) => s.influencia[k][a] >= 20 && s.influencia[k][b] >= 20);
-    const causas = [];
-    if (x.disputa) causas.push([0.6, `disputa sobre ${x.disputa.tema}`]);
-    if (x.rancor > 20) causas.push([x.rancor / 100, x.guerras ? 'revanche de uma guerra anterior' : 'anos de hostilidade acumulada']);
+    if (x.disputa) causas.push([0.2 + 0.7 * (x.disputa.grav ?? 1), `disputa sobre ${x.disputa.tema}`]);
+    if (x.v?.[a] > 20) causas.push([x.v[a] / 100, 'revanche de uma agressão sofrida']);
+    if (!x.guerras && x.rancor > 35) causas.push([x.rancor / 150, 'anos de hostilidade acumulada']);
     if (regioes.length >= 2) causas.push([Math.min(0.45, regioes.length * 0.1), `rivalidade por influência em ${D.SUB[regioes[0]][0]}`]);
     if (!causas.length) return { nota: 0, causa: null };
-    const aliados = G.Motor.aliados(s, b).filter((o) => o !== a).length;
-    const trocas = (D.COMERCIO[a][b] + D.COMERCIO[b][a]) / P[a].pib0 * 100;
-    const freio = aliados * 0.15 + (P[b].nuclear ? 0.35 : 0) + (P[a].estabilidade < 35 ? 0.25 : 0) + (P[a].divida > P[a].pib * 1.3 ? 0.15 : 0) + Math.min(0.3, trocas * 0.05) + x.elo / 250;
+    const trocas = IDS.includes(a) && IDS.includes(b) ? (D.COMERCIO[a][b] + D.COMERCIO[b][a]) / s.paises[a].pib0 * 100 : 0;
     causas.sort((p, q) => q[0] - p[0]);
-    return { nota: causas.reduce((t, c) => t + c[0], Math.max(0, -rel) / 100) - freio, causa: causas[0][1] };
+    // Freios: integração em um mesmo bloco, amizade de longa data, comércio e cooperação.
+    const bloco = Object.entries(W().BLOCOS).some(([n, m]) => n !== 'BRICS' && n !== 'União Africana' && m.includes(a) && m.includes(b));
+    const amizade = IDS.includes(a) && IDS.includes(b) ? 0 : Math.max(0, W().relBase(a, b)) / 80;
+    return { nota: causas.reduce((t, c) => t + c[0], Math.max(0, -r) / 200) - (bloco ? 0.5 : 0) - amizade - Math.min(0.3, trocas * 0.05) - x.elo / 250, causa: causas[0][1] };
+  }
+
+  function disputar(s, a, b, chance) {
+    const x = laco(s, a, b);
+    if (x.disputa || rnd(s) >= chance) return;
+    x.disputa = { tema: TEMAS[Math.floor(rnd(s) * TEMAS.length)], t: s.turno, ate: s.turno + 12 * (6 + Math.floor(rnd(s) * 20)), grav: rnd(s) ** 2 }; // a maioria nunca passa de atrito diplomático
+    if (Math.min(W().BASE[a].pop, W().BASE[b].pop) < 0.2) x.disputa.grav = 0; // com microestados, nada passa de atrito diplomático
+    if (!(IDS.includes(a) && IDS.includes(b))) W().mudaRel(s, a, b, -30); // entre os cinco, a âncora já cuida disso
+    G.Motor.kit.registrar(s, 'acordo', `Surge uma disputa entre ${W().nome(a)} e ${W().nome(b)} sobre ${x.disputa.tema}.`, a);
+  }
+
+  // Rivalidades que já existem no começo (relação muito ruim em 2025) entram como disputas abertas, com duração sorteada.
+  function semear(s) {
+    if (s.semeado) return;
+    s.semeado = true;
+    const I = W().ISOS;
+    for (let i = 0; i < I.length; i++) for (let j = i + 1; j < I.length; j++) {
+      const a = I[i], b = I[j], v = IDS.includes(a) && IDS.includes(b) ? D.RELACOES[par(a, b)] ?? 0 : W().relBase(a, b);
+      if (v <= -45) laco(s, a, b).disputa = { tema: W().BASE[a].viz.includes(b) ? 'território e fronteiras' : TEMAS[Math.floor(rnd(s) * TEMAS.length)], t: s.turno, ate: s.turno + 12 * (8 + Math.floor(rnd(s) * 30)), grav: 0.5 + rnd(s) * 0.5 };
+    }
   }
 
   function passo(s) {
     s.lacos ||= {};
-    for (let i = 0; i < IDS.length; i++) for (let j = i + 1; j < IDS.length; j++) {
-      const a = IDS[i], b = IDS[j], k = par(a, b), x = laco(s, a, b);
-      const acordos = s.acordos.filter((y) => par(y.de, y.para) === k).length;
-      x.elo = lim(x.elo * 0.997 + acordos * 0.25 + (s.relacoes[k] > 30 ? 0.05 : 0), 0, 100);
-      x.rancor = lim(x.rancor * (0.994 - x.elo * 0.00006) + (s.sancoes[a + '>' + b] || s.sancoes[b + '>' + a] ? 0.08 : 0) + (s.embargos?.[a + '>' + b] || s.embargos?.[b + '>' + a] ? 0.12 : 0), 0, 100);
+    semear(s);
+    for (let i = 0; i < IDS.length; i++) for (let j = i + 1; j < IDS.length; j++) laco(s, IDS[i], IDS[j]);
+    for (const [k, x] of Object.entries(s.lacos)) {
+      const [a, b] = k.split('-'), principais = IDS.includes(a) && IDS.includes(b);
+      const acordos = principais ? s.acordos.filter((y) => par(y.de, y.para) === k).length : 0;
+      const r = rel(s, a, b);
+      x.elo = lim(x.elo * 0.997 + acordos * 0.25 + (r > 30 ? 0.05 : 0), 0, 100);
+      const atrito = principais ? (s.sancoes[a + '>' + b] || s.sancoes[b + '>' + a] ? 0.08 : 0) + (s.embargos?.[a + '>' + b] || s.embargos?.[b + '>' + a] ? 0.12 : 0) : 0;
+      const esquece = 0.994 - x.elo * 0.00006;
+      x.rancor = lim(x.rancor * esquece + atrito, 0, 100);
+      for (const q of Object.keys(x.v || {})) x.v[q] = x.v[q] < 0.5 ? 0 : x.v[q] * (esquece - 0.001);
       if (x.disputa && (s.turno >= x.disputa.ate || (x.elo > 45 && rnd(s) < 0.02))) {
         G.Motor.kit.registrar(s, 'acordo', `${W().nome(a)} e ${W().nome(b)} encerram a disputa sobre ${x.disputa.tema}.`, a);
-        x.disputa = null; x.rancor *= 0.6;
+        x.disputa = null; reconciliar(x, 0.6);
+        if (!principais) W().mudaRel(s, a, b, 20);
       }
+      else if (x.disputa && s.turno % 12 === 8 && r < -40 && rnd(s) < 0.08 && Math.min(W().BASE[a].pop, W().BASE[b].pop) >= 0.2) x.disputa.grav = Math.min(1, (x.disputa.grav ?? 1) + 0.25); // a hostilidade faz a disputa escalar
       // disputas nascem de circunstâncias: mais provável onde já há atrito ou interesses sobrepostos
-      else if (!x.disputa && s.turno % 12 === 8 && rnd(s) < 0.004 + x.rancor / 5000 + (s.relacoes[k] < -30 ? 0.004 : 0)) {
-        x.disputa = { tema: TEMAS[Math.floor(rnd(s) * TEMAS.length)], t: s.turno, ate: s.turno + 12 * (6 + Math.floor(rnd(s) * 20)) };
-        G.Motor.kit.registrar(s, 'acordo', `Surge uma disputa entre ${W().nome(a)} e ${W().nome(b)} sobre ${x.disputa.tema}.`, a);
-      }
+      else if (principais && s.turno % 12 === 8) disputar(s, a, b, 0.004 + x.rancor / 5000 + (r < -30 ? 0.004 : 0));
+    }
+    // entre vizinhos (todos os países): disputas de fronteira e de recursos, mais comuns onde a relação já é ruim
+    if (s.turno % 12 === 8) for (const a of W().ISOS) for (const b of W().BASE[a].viz) {
+      if (a > b || !W().BASE[b] || (IDS.includes(a) && IDS.includes(b))) continue;
+      const r = rel(s, a, b);
+      disputar(s, a, b, (W().relBase(a, b) > 20 ? 0.0003 : 0.002) + (r < -10 ? 0.015 : 0) + (s.lacos[par(a, b)]?.rancor || 0) / 3000);
     }
   }
 
-  G.Memoria = { laco, ver, marcar, ancora, motivo, orientacao, passo };
+  G.Memoria = { laco, ver, marcar, ancora, motivo, orientacao, passo, agressao, reconciliar };
 })(globalThis);
