@@ -111,7 +111,7 @@
 
   function fecharNegociacao(s, t) {
     if (t.org) {
-      const membros = [t.proponente, ...t.convidados.filter((i) => t.posicao?.[i] ?? (!hostil(s, i, [t.proponente]) && interesse(s, i, t.org, [t.proponente, ...t.convidados]) + rnd(s) * 0.3 > 1.15))];
+      const membros = [t.proponente, ...t.convidados.filter((i) => G.Negociacao.decidir(t, i, () => !hostil(s, i, [t.proponente]) && interesse(s, i, t.org, [t.proponente, ...t.convidados]) + rnd(s) * 0.3 > 1.15))];
       s.multi.splice(s.multi.indexOf(t), 1);
       if (membros.length < 3) return anotar(s, 'acordo', `Fracassa a criação de ${t.nome}: só ${membros.length} país(es) aceitaram.`, t.proponente);
       const regra = t.org === 'defesa' || membros.length < 6 ? 'consenso' : t.org === 'financeiro' ? 'veto' : 'qualificada';
@@ -122,7 +122,7 @@
       for (const a of membros) for (const b of membros) if (a < b) W.mudaRel(s, a, b, 4);
       return anotar(s, 'acordo', `Nasce a organização ${o.nome}: ${membros.length} membros, liderança de ${nome(lider)}, decisões por ${REGRAS[regra]}.`, t.proponente);
     }
-    let apoio = t.convidados.filter((i) => t.posicao?.[i] ?? vontadeTratado(s, t, i) > 0.55);
+    let apoio = t.convidados.filter((i) => G.Negociacao.decidir(t, i, () => vontadeTratado(s, t, i) > 0.55));
     if (apoio.length < t.convidados.length * 0.4 && t.rigor > 1 && !t.contra) { // contraproposta: cláusulas mais brandas
       t.rigor--; t.fiscal = false; t.contra = true; t.prazo = s.turno + 6;
       return anotar(s, 'acordo', `${t.nome}: a maioria pede cláusulas mais brandas e a negociação continua.`, t.proponente);

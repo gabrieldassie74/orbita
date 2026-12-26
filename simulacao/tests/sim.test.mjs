@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-for (const f of ['dados', 'mundo_dados', 'geo', 'projetos', 'economia', 'politica', 'eventos', 'imprensa', 'iniciativas', 'motor', 'nacoes', 'comercio', 'organizacoes', 'sociedade', 'informacao', 'exploracao', 'agentes', 'planos', 'jogo']) vm.runInThisContext(readFileSync(new URL(`../${f}.js`, import.meta.url), 'utf8'));
+// os scripts entram na mesma ordem em que a página os carrega
+for (const [, f] of readFileSync(new URL('../index.html', import.meta.url), 'utf8').matchAll(/src="([^"]+)"/g)) if (!/^tela\/|mapa\.js/.test(f)) vm.runInThisContext(readFileSync(new URL(`../${f}`, import.meta.url), 'utf8'));
 const { Dados: D, Motor: M, Agentes: A, Jogo: J, Historia: G_H, Mundo, Projetos, Geo } = globalThis;
 const op = { rodadas: 1, teto: 1e9 };
 const rodar = async (semente, meses) => { const j = J.novaPartida(semente); for (let i = 0; i < meses; i++) await J.avancar(j, op); return j; };

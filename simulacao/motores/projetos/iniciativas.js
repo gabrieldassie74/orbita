@@ -116,12 +116,10 @@
 
   function fecharNegociacao(s, x) {
     const t = T[x.k], D = G.Dados;
-    const aceitos = x.convidados.filter((i) => {
-      const dito = x.posicao?.[i];
-      if (dito !== undefined) return dito;
+    const aceitos = x.convidados.filter((i) => G.Negociacao.decidir(x, i, () => {
       if (s.ia && D.IDS.includes(i)) return false; // governo com IA só entra se disser que entra
       return abertas(s).filter((y) => y.partes.includes(i)).length < capacidade(s, i) && vontade(s, x, i) > 0.35;
-    });
+    }));
     if (aceitos.length + 1 >= t[5]) {
       x.partes = [x.lider, ...aceitos]; x.status = 'execucao'; x.ini = s.turno;
       if (relevante(s, x)) anotar(s, `Aprovada: ${x.nome}, com ${x.partes.map(nome).slice(0, 5).join(', ')}${x.partes.length > 5 ? ' e outros' : ''}.`, x.lider);

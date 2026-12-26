@@ -449,24 +449,6 @@
       regioes: Object.fromEntries(Object.keys(D.REGIOES).map((r) => [r, placarRegiao(s, r).slice(0, 5).map(([a, v]) => [a, um(v)])])) };
   }
 
-  function passo(s) {
-    s.porPais = {}; for (const t of s.tratados) if (t.status === 'vigente') { (s.porPais[t.a] ||= []).push(t); (s.porPais[t.b] ||= []).push(t); }
-    passoNacoes(s);
-    passoProjetos(s);
-    passoNuclear(s);
-    passoInfluencia(s);
-    delete s.porPais;
-    for (const id of IDS) s.paises[id].tec = Math.min(100, s.paises[id].tec); // índice de 0 a 100
-    G.Sociedade.passo(s);
-    G.Org.passo(s);
-    G.Inic.passo(s);
-    G.Comercio.passo(s);
-    G.Cosmos.passo(s);
-    s.tratados = s.tratados.filter((t) => t.status === 'vigente' || s.turno - t.fim < 60);
-    s.ofertas = s.ofertas.filter((o) => s.turno - o.t < 6);
-    s.pauta = s.pauta.filter((x) => s.turno - x.t < 12).slice(-20);
-  }
-
   G.Mundo = { BASE, ISOS, OUTROS, ATORES, BLOCOS, TRATADOS, TEMAS, PESO, nome, regiaoDe, rel, mudaRel, lembrar, saldo, iniciar, cap, prioridades, utilidade, negociar, propor, firmar, encerrar, responder, vigentes,
-    iniciarProjeto, cancelarProjeto, escolherProjeto, ameacado, passo, naRegiao, placarRegiao, donoRegiao, regioesDe, influencia, foto, AUTORITARIOS, compromissos, emPerigo };
+    iniciarProjeto, cancelarProjeto, escolherProjeto, ameacado, passoNacoes, passoProjetos, passoNuclear, passoInfluencia, naRegiao, placarRegiao, donoRegiao, regioesDe, influencia, foto, AUTORITARIOS, compromissos, emPerigo };
 })(globalThis);

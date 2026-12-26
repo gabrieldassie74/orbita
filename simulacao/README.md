@@ -4,24 +4,21 @@ Simulação feita a partir de `docs/plano-simulacao-geopolitica.md` (branch `cla
 
 Testes: `node --test simulacao/tests/sim.test.mjs`
 
-## Arquivos
+## Arquitetura: poucos motores, cada um com módulos
 
-| Arquivo | O que faz |
+| Pasta | Módulos |
 | --- | --- |
-| `dados.js` | Cinco protagonistas, cinco grandes regiões e 19 sub-regiões |
-| `geo.js` | 197 países e atores e 52 territórios dependentes (world-countries, ODbL; Banco Mundial, 16/12/2026) |
-| `mapa.js` | Contorno de cada país (Natural Earth) |
-| `mundo_dados.js` | Dados e hipóteses dos cinco: setores, recursos, cadeias, partidos, imprensa |
-| `projetos.js` | Projetos nacionais, programa nuclear (9 áreas) e espacial (13 áreas) de qualquer país |
-| `nacoes.js` | Os outros países: prioridades, diplomacia, tratados, memória, economia simplificada, influência por região |
-| `economia.js`, `politica.js`, `eventos.js`, `imprensa.js` | Economia detalhada, política interna e guerra, crises, imprensa e história |
-| `motor.js` | Calcula cada mês e valida toda ação; único lugar que altera o mundo |
-| `iniciativas.js` | Motor de iniciativas nacionais e internacionais (47 tipos): proposta, negociação, financiamento, execução, resultado |
-| `planos.js` | Plano estratégico de cada governo: pedido à IA, execução mensal e motivos para rever |
-| `agentes.js`, `jogo.js` | Pedidos à IA, avanço em lote, interrupções e relatório |
-| `app.js`, `observatorio.js` | Telas |
+| `motores/economia/` | `economia` (contas dos cinco), `comercio`, `sociedade` (política dos outros países), `politica` (política interna dos cinco) |
+| `motores/projetos/` | `projetos` (nacionais, nuclear, espacial), `iniciativas`, `exploracao` |
+| `motores/diplomacia/` | `paises` (os outros países e tratados), `organizacoes`, `negociacao` (peça comum dos convites), `acordos`, `confianca`, `onu` |
+| `motores/conflito/` | `guerra`, `invasao`, `coercao`, `espionagem`, `eventos`, `imprensa`, `informacao` |
+| `nucleo/` | `motor` (valida ações e calcula o mês), `ciclo` (ordem dos motores), `historico` (resumo e auditoria), `jogo` (avanço e modos) |
+| `ia/` | `agentes` (pedidos), `planos` (plano de cada governo) |
+| `dados/`, `tela/` | dados de partida; interface |
 
-Ordem de carga: mapa, dados, mundo_dados, geo, projetos, economia, politica, eventos, imprensa, iniciativas, motor, nacoes, comercio, organizacoes, sociedade, informacao, exploracao, agentes, planos, jogo, observatorio, app.
+A ordem de carga é a do `index.html`; os testes leem a mesma lista.
+
+Os módulos de um mesmo assunto compartilham um objeto (`G.Politica` é montado por `politica`, `confianca` e `guerra`). `nucleo/motor.js` e `motores/diplomacia/paises.js` continuam os maiores arquivos.
 
 ## Vitória e regiões
 
@@ -64,11 +61,11 @@ Quem não tem a bomba está preso ao TNP e, conforme o caso, a zonas livres de a
 
 ## Organizações, comércio, política interna, informação e espaço
 
-- `organizacoes.js`: organizações com a composição real de 2025/2026 e as criadas na partida; tratados multilaterais com negociação, assinatura, ratificação, revisão e saída.
-- `comercio.js`: comércio estimado entre todos os países, por setor, com restrições de venda e efeitos em cadeia.
-- `sociedade.js`: partidos, parlamento, eleições e crises dos países fora do grupo dos cinco (partidos genéricos).
-- `informacao.js`: estimativas de inteligência e acompanhamento da imprensa.
-- `exploracao.js`: Lua, Marte, asteroides, planetas e observatórios, em etapas sem salto, sem soberania sobre corpos celestes.
+- `organizacoes`: organizações com a composição real de 2025/2026 e as criadas na partida; tratados multilaterais com negociação, assinatura, ratificação, revisão e saída.
+- `comercio`: comércio estimado entre todos os países, por setor, com restrições de venda e efeitos em cadeia.
+- `sociedade`: partidos, parlamento, eleições e crises dos países fora do grupo dos cinco (partidos genéricos).
+- `informacao`: estimativas de inteligência e acompanhamento da imprensa.
+- `exploracao`: Lua, Marte, asteroides, planetas e observatórios, em etapas sem salto, sem soberania sobre corpos celestes.
 
 Partidas longas: os últimos 100 anos ficam detalhados; antes disso ficam os marcos e um resumo por década. Refazer a partida do zero vale para os primeiros 50 anos.
 Todos os valores de comércio, chances e custos espaciais são hipóteses do modelo.
