@@ -298,7 +298,7 @@
     }
     const outro = a ? (def.regiao ? D.SUB[a][0] : G.Mundo.nome(a)) : '';
     G.Politica.reagir(s, id, acao.tipo);
-    if (acao.tipo === 'atacar') return G.Politica.atacar(s, id, a);
+    if (acao.tipo === 'atacar') return void (G.Forcas.intervir(s, id, a) || G.Politica.atacar(s, id, a));
     if (acao.tipo === 'propor_paz') return G.Politica.proporPaz(s, id, a);
     if (acao.tipo === 'apoiar_aliado' && G.Politica.apoiarNaGuerra(s, id, a, acao.nivel)) return;
     if (acao.tipo === 'embargo') { s.embargos[id + '>' + a] = true; mudaRelacao(s, id, a, -20); }

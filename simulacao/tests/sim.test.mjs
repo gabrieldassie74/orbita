@@ -754,3 +754,38 @@ test('países fora dos cinco também guerreiam, e há vitórias além de cessar-
   assert.ok([...agressores].some((a) => !D.IDS.includes(a)), [...agressores].join());
   assert.ok(fins.size > 1, [...fins].join());
 });
+
+test('rivalidades: resolver ou esfriar não melhora uma relação que a disputa nunca piorou, salvo acordo', () => {
+  const s = M.novoEstado(4), H = globalThis.Memoria, W = globalThis.Mundo;
+  const x = H.laco(s, 'ARM', 'AZE');
+  x.disputa = { tema: 'teste', t: 0, ate: 1, grav: 0.5 };
+  const antes = W.rel(s, 'ARM', 'AZE');
+  s.turno = 2; H.passo(s);
+  assert.equal(x.fim.como, 'esfriou');
+  assert.equal(W.rel(s, 'ARM', 'AZE'), antes);
+});
+
+test('agredido: rearma, procura aliado e conserva a mágoa por mais tempo que o rancor comum', () => {
+  const s = M.novoEstado(4), H = globalThis.Memoria, F = globalThis.Forcas;
+  H.agressao(s, 'RUS', 'UKR');
+  const gasto = s.mil.UKR.g;
+  s.mil.UKR.g = 1.6;
+  for (let i = 0; i < 180; i++) { s.turno++; F.passo(s); H.passo(s); }
+  const x = H.laco(s, 'RUS', 'UKR');
+  assert.ok(s.mil.UKR.g > 1.6, `${gasto} -> ${s.mil.UKR.g}`);
+  assert.ok(x.v.UKR > x.rancor, `${x.v.UKR} x ${x.rancor}`);
+  assert.ok(s.tratados.some((t) => t.tipo === 'defesa' && (t.a === 'UKR' || t.b === 'UKR')));
+});
+
+test('terceiros podem intervir e evitar a guerra, e isso fica registrado', () => {
+  let evitou = false;
+  for (let seed = 1; seed <= 20 && !evitou; seed++) {
+    const s = M.novoEstado(seed);
+    if (!globalThis.Forcas.intervir(s, 'ISR', 'PSE')) continue;
+    evitou = true;
+    assert.equal(s.guerras.length, 0);
+    assert.equal(s.evitadas[0].como, 'mediação');
+    assert.ok(s.treguas['ISR-PSE'] > s.turno);
+  }
+  assert.ok(evitou);
+});

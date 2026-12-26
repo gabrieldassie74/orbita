@@ -116,7 +116,10 @@
     const nuc = (nuclear(s, b) ? 0.9 : 0) + (aliados.some((x) => x.via && nuclear(s, x.o)) ? 0.3 : 0);
     // Só um motivo grave compensa o desgaste de abrir uma guerra, mesmo contra um alvo fraco.
     const u = chance * (0.2 + 1.5 * m.nota) - (1 - chance) * 0.7 - custo * 0.3 - sanc * 0.4 - fragil - nuc - 0.4; // quanto mais grave o motivo, mais risco se aceita
-    return { a, b, chance, real: prevista(fa, fd), fa, fd, reforco, aliados, sancoes: sanc, custo, nota: m.nota, causa: m.causa, utilidade: u };
+    // o mesmo cálculo sem ninguém de fora: serve para saber se foram terceiros que dissuadiram
+    const sozinho = prevista(fa, forca(s, b) * 1.25 * erro(s, a, b));
+    const semTerceiros = sozinho * (0.2 + 1.5 * m.nota) - (1 - sozinho) * 0.7 - (forca(s, b) * 1.25 / (fa + forca(s, b) * 1.25)) * 0.3 - fragil - (nuclear(s, b) ? 0.9 : 0) - 0.4;
+    return { a, b, semTerceiros, chance, real: prevista(fa, fd), fa, fd, reforco, aliados, sancoes: sanc, custo, nota: m.nota, causa: m.causa, utilidade: u };
   }
 
   // Alvos que o governo tem motivo para considerar: disputas, mágoas e rivalidades, nunca um país qualquer.
@@ -152,6 +155,16 @@
     return 1 + ((h >>> 0) % 9);
   }
 
+  // O agredido procura proteção: um pacto com a potência mais forte que desconfia do agressor e o aceita.
+  function buscarAliado(s, i, lacos) {
+    const ferida = (lacos || []).filter(([, l]) => (l.v?.[i] || 0) > 20).sort((a, b) => b[1].v[i] - a[1].v[i])[0];
+    if (!ferida || rnd(s) >= 0.3) return;
+    const agressor = ferida[0];
+    const o = GRANDES.filter((o) => o !== i && o !== agressor && W().rel(s, o, agressor) < -15 && W().rel(s, o, i) > -5 && !(s.tratados || []).some((t) => t.status === 'vigente' && t.tipo === 'defesa' && ((t.a === i && t.b === o) || (t.a === o && t.b === i))))
+      .sort((x, y) => forca(s, y) - forca(s, x))[0];
+    if (o) W().firmar(s, i, o, 'defesa', 0.5);
+  }
+
   // ---------- evolução mensal ----------
   function passo(s) {
     iniciar(s);
@@ -166,11 +179,13 @@
       if (ano) { // orçamento: reage a ameaças e apertos, e deriva com as escolhas de cada país
         const guerra = s.guerras.some((g) => g.a === i || g.b === i);
         const ameaca = guerra ? 1 : Math.min(1, (lacos[i] || []).reduce((t, [, l]) => t + (l.disputa ? 0.4 : 0) + l.rancor / 150, 0));
-        const alvo = 1.6 + ameaca * 2.5 - (e.divida > 120 ? 0.4 : 0) - (e.estab < 35 ? 0.3 : 0);
+        const ferida = Math.min(1, (lacos[i] || []).reduce((t, [, l]) => t + (l.v?.[i] || 0) / 60, 0)); // quem foi agredido se rearma
+        const alvo = 1.6 + ameaca * 2.5 + ferida * 2 - (e.divida > 120 ? 0.4 : 0) - (e.estab < 35 ? 0.3 : 0);
         m.g = lim(m.g + (alvo - m.g) * 0.06 + (rnd(s) - 0.5) * 0.3, 0.2, 9);
         const efetivo = e.pop * (2 + ameaca * 3); // mobilização possível, em milhares
         m.n += (efetivo - m.n) * 0.04;
         if (s.paises[i]) s.paises[i].militar = um(m.g);
+        buscarAliado(s, i, lacos[i]);
       }
       if (s.paises[i]) { s.paises[i].defesa = indice(s, i); m.d = s.paises[i].defesa; }
     }
@@ -179,13 +194,35 @@
   // Uma vez por ano, cada país fora dos cinco pesa seus motivos (os cinco decidem pela própria pauta).
   function decidir(s) {
     const lacos = porPais(s);
-    for (let k = s.turno % 12; k < W().OUTROS.length; k += 12) {
-      const a = W().OUTROS[k];
-      if (s.ocupados?.[a] || G.Politica.inimigos(s, a).length || s.mil[a].n < 20 || s.nac[a].estab < 30) continue;
-      const av = lacos[a] && alvos(s, a, lacos)[0];
-      if (av && rnd(s) < disposicao(av, audacia(s, a))) G.Politica.atacar(s, a, av.b);
+    for (let k = s.turno % 12; k < W().ISOS.length; k += 12) {
+      const a = W().ISOS[k];
+      if (!lacos[a] || s.ocupados?.[a] || G.Politica.inimigos(s, a).length || s.mil[a].n < 20 || G.Forcas.eco(s, a).estab < 30) continue;
+      const todos = alvos(s, a, lacos), corte = limiar(audacia(s, a));
+      for (const v of todos) if (v.utilidade <= corte && v.semTerceiros > corte) registrarEvitada(s, a, v.b, 'dissuasão', v.aliados[0]?.o ?? null);
+      const av = todos[0];
+      if (!IDS.includes(a) && av && rnd(s) < disposicao(av, audacia(s, a)) && !intervir(s, a, av.b)) G.Politica.atacar(s, a, av.b);
     }
   }
+  function registrarEvitada(s, a, b, como, terceiro) {
+    const lista = (s.evitadas ||= []);
+    if (lista.some((x) => x.como === como && x.a === a && x.b === b && s.turno - x.t < 120)) return false;
+    lista.push({ a, b, t: s.turno, como, terceiro });
+    if (lista.length > 300) lista.shift();
+    return true;
+  }
+  // Antes dos primeiros tiros, uma potência com acesso ao agressor pode barrar a guerra.
+  function intervir(s, a, b) {
+    const o = GRANDES.filter((o) => o !== a && o !== b && W().rel(s, o, a) > 10 && W().rel(s, o, b) > -10).sort((x, y) => forca(s, y) - forca(s, x))[0];
+    if (!o) return false;
+    const chance = lim(0.1 + W().rel(s, o, a) / 250 + (forca(s, o) > forca(s, a) ? 0.12 : 0) - (audacia(s, a) - 5) * 0.02, 0, 0.5);
+    if (rnd(s) >= chance) return false;
+    (s.treguas ||= {})[par(a, b)] = s.turno + 36;
+    const d = G.Memoria.ver(s, a, b).disputa;
+    if (d) d.grav = (d.grav ?? 1) * 0.6;
+    registrarEvitada(s, a, b, 'mediação', o);
+    G.Motor.kit.registrar(s, 'acordo', `${W().nome(o)} intervém e evita uma guerra entre ${W().nome(a)} e ${W().nome(b)}.`, IDS.includes(a) ? a : null);
+    return true;
+  }
 
-  G.Forcas = { iniciar, passo, decidir, forca, bruta, indice, desgastar, nuclear, eco, proximidade, defensores, sancoes, lados, chanceDe, avaliar, alvos, limiar, disposicao, audacia };
+  G.Forcas = { iniciar, passo, decidir, intervir, forca, bruta, indice, desgastar, nuclear, eco, proximidade, defensores, sancoes, lados, chanceDe, avaliar, alvos, limiar, disposicao, audacia };
 })(globalThis);

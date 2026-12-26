@@ -40,6 +40,9 @@
       recuperacao: atual === 'estagnacao' ? 0.35 + (c.estab > 50 ? 0.4 : 0) : 0
     };
     if (atual === 'estagnacao') pesos.estagnacao *= 0.4;
+    // armadilha da renda média: sair da pobreza é mais fácil que alcançar a fronteira, e instituições fracas prendem no caminho
+    const nivel = porPessoa(s, iso) / s.fronteira;
+    if (nivel > 0.08 && nivel < 0.5) { pesos.estagnacao += Math.max(0, 0.8 - cap) * 1.6; pesos.decolagem *= 0.6; }
     let x = rnd(s) * Object.values(pesos).reduce((a, b) => a + b, 0);
     for (const [k, v] of Object.entries(pesos)) if ((x -= v) < 0) return k;
     return 'maturidade';
@@ -71,6 +74,8 @@
   function passo(s) {
     iniciar(s);
     if (s.turno % 12 !== 4) return;
+    // instituições mudam devagar e de forma própria em cada país: o patamar alcançável sobe ou desce com elas
+    for (const i of W().ISOS) s.teto[i] = lim(s.teto[i] * Math.exp((rnd(s) - 0.5) * 0.09 + (W().cap(s, i).estab - 55) * 0.0002), 0.06, 1.4);
     s.fronteira *= 1.006; // o avanço técnico do mundo, que nenhum país puxa sozinho
     s.maiorPib = Math.max(...W().ISOS.map((i) => dados(s, i).pib));
     for (const iso of W().ISOS) {
