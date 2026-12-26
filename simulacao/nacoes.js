@@ -85,7 +85,7 @@
     s.nac ||= Object.fromEntries(OUTROS.map((i) => [i, iniciarNacao(i)]));
     s.prog ||= {}; s.relN ||= {}; s.mem ||= {}; s.tratados ||= []; s.ofertas ||= []; s.pauta ||= []; s.arsenais ||= [...P.ARSENAL]; s.denuncias ||= {}; s.contido ||= {}; s.expostos ||= {}; s.rigor ||= 0;
     if (!s.alvoInf) { s.struct0 = estrutura(s); s.alvoInf = Object.fromEntries(Object.entries(s.influencia).map(([k, r]) => [k, { ...r }])); }
-    G.Org.iniciar(s); G.Cosmos.iniciar(s); G.Sociedade.iniciar(s); G.Comercio.iniciar(s);
+    G.Inic.iniciar(s); G.Org.iniciar(s); G.Cosmos.iniciar(s); G.Sociedade.iniciar(s); G.Comercio.iniciar(s);
     for (const id of IDS) { P.prog(s, id); s.paises[id].espaco = P.nivelEsp(s, id); if (s.paises[id].nuclear && !s.arsenais.includes(id)) s.arsenais.push(id); }
   }
 
@@ -459,6 +459,7 @@
     for (const id of IDS) s.paises[id].tec = Math.min(100, s.paises[id].tec); // índice de 0 a 100
     G.Sociedade.passo(s);
     G.Org.passo(s);
+    G.Inic.passo(s);
     G.Comercio.passo(s);
     G.Cosmos.passo(s);
     s.tratados = s.tratados.filter((t) => t.status === 'vigente' || s.turno - t.fim < 60);

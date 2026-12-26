@@ -16,11 +16,12 @@ Testes: `node --test simulacao/tests/sim.test.mjs`
 | `nacoes.js` | Os outros países: prioridades, diplomacia, tratados, memória, economia simplificada, influência por região |
 | `economia.js`, `politica.js`, `eventos.js`, `imprensa.js` | Economia detalhada, política interna e guerra, crises, imprensa e história |
 | `motor.js` | Calcula cada mês e valida toda ação; único lugar que altera o mundo |
+| `iniciativas.js` | Motor de iniciativas nacionais e internacionais (47 tipos): proposta, negociação, financiamento, execução, resultado |
 | `planos.js` | Plano estratégico de cada governo: pedido à IA, execução mensal e motivos para rever |
 | `agentes.js`, `jogo.js` | Pedidos à IA, avanço em lote, interrupções e relatório |
 | `app.js`, `observatorio.js` | Telas |
 
-Ordem de carga: mapa, dados, mundo_dados, geo, projetos, economia, politica, eventos, imprensa, motor, nacoes, comercio, organizacoes, sociedade, informacao, exploracao, agentes, planos, jogo, observatorio, app.
+Ordem de carga: mapa, dados, mundo_dados, geo, projetos, economia, politica, eventos, imprensa, iniciativas, motor, nacoes, comercio, organizacoes, sociedade, informacao, exploracao, agentes, planos, jogo, observatorio, app.
 
 ## Vitória e regiões
 
@@ -43,6 +44,10 @@ As consultas do mesmo mês saem em paralelo, todas da mesma situação do mundo,
 Iniciativas próprias (nome, propósito e convidados de organizações e tratados) usam os efeitos das categorias que o motor já tem; não criam mecânicas novas.
 
 Os outros países decidem por regras; os afetados entram numa chamada conjunta, no máximo uma por ano.
+
+## Iniciativas
+
+Os cinco governos (por plano, decisão ou regra) e os outros países (por regra) propõem iniciativas. As internacionais passam por convite e negociação; sem adesão, quem propõe oferece pagar uma parte maior uma vez antes de desistir. A execução leva anos, custa orçamento, pode atrasar, perder participantes ou ser abandonada. Os efeitos são simplificados: moeda comum e união política não fundem moedas nem territórios.
 
 ## Não proliferação
 

@@ -37,6 +37,18 @@
   const PRIO = { crescimento: 'Crescimento', estabilidade: 'Estabilidade', seguranca: 'Segurança', ciencia: 'Ciência', autonomia: 'Autonomia' };
   const prioridades = (s, iso) => sec('prio', 'Prioridades de agora', Object.entries(W.prioridades(s, iso)).map(([k, v]) => barra(PRIO[k], v * 100)).join(''));
 
+  const SITUACAO = { negociacao: 'em negociação', execucao: 'em execução', concluida: 'concluída', parcial: 'concluída em parte', abandonada: 'abandonada', rejeitada: 'rejeitada' };
+  const item = (x) => `<li><b>${esc(x.nome)}</b><br><span class="suave">${esc(G.Inic.T[x.k][0])} · ${SITUACAO[x.status]}${x.status === 'execucao' ? ` · ${Math.round(x.f * 100)}% feito` : ''}${x.atraso ? ` · atraso de ${x.atraso / 12} ano(s)` : ''} · lidera ${esc(W.nome(x.lider))}${x.partes.length > 1 ? `, com ${x.partes.filter((i) => i !== x.lider).map((i) => esc(W.nome(i))).join(', ')}` : ''}${x.status === 'negociacao' && x.convidados.length ? ` · convidados: ${x.convidados.map((i) => esc(W.nome(i))).join(', ')}` : ''}</span>${x.proposito ? `<br>${esc(x.proposito)}` : ''}</li>`;
+  const listaInic = (l) => (l.length ? `<ul>${l.map(item).join('')}</ul>` : '<p class="suave">Nenhuma.</p>');
+  function iniciativas(s) {
+    const com5 = (x) => IDS.some((i) => x.partes.includes(i)), peso = (a, b) => com5(b) - com5(a) || b.desde - a.desde;
+    const l = s.inic || [], ativas = l.filter((x) => x.fim === undefined).sort(peso), feitas = l.filter((x) => x.fim !== undefined && x.status !== 'rejeitada').sort(peso);
+    return `<div class="folha"><p><b>${ativas.length} iniciativas em andamento no mundo</b> (até 30 mostradas, as dos cinco primeiro).</p>${listaInic(ativas.slice(0, 30))}</div>
+      <div class="folha"><p><b>Encerradas</b></p>${listaInic(feitas.slice(0, 30))}</div>`;
+  }
+  const iniciativasDe = (s, iso) => { const l = (s.inic ? G.Inic.doPais(s, iso) : []).filter((x) => x.status !== 'rejeitada').sort((a, b) => b.desde - a.desde);
+    return `<details id="d-inic"><summary>Iniciativas (${l.length})</summary>${listaInic(l.slice(0, 15))}</details>`; };
+
   function seletorPais(s, atual) {
     return escolha('qualquer-pais', 'Outro país', [['', 'Escolher…']].concat(W.OUTROS.map((i) => [i, W.nome(i)]).sort((a, b) => a[1].localeCompare(b[1], 'pt'))), IDS.includes(atual) ? '' : atual);
   }
@@ -46,12 +58,12 @@
       <dl>${[['PIB', bi(n.pib)], ['Crescimento', n1(n.cresc) + '%'], ['População (mi)', n1(n.pop)], ['Estabilidade*', Math.round(n.estab)], ['Aprovação*', Math.round(n.aprov)], ['Tecnologia*', Math.round(n.tec)], ['Ensino superior', Math.round(n.sup) + '%'], ['Indústria', Math.round(n.ind) + '% PIB']].map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>
       <p>${IDS.map((g) => `${tag(g)} relação ${Math.round(W.rel(s, iso, g))}`).join(' · ')}</p>
       ${terr.length ? `<p class="suave">Territórios dependentes: ${terr.map((x) => esc(x[1])).join(', ')}.</p>` : ''}
-      ${politica(s, iso)}${cosmosDe(s, iso)}${lacos(s, iso)}${prioridades(s, iso)}${programas(s, iso)}${influencia(s, iso)}${tratados(s, iso)}</div>
+      ${politica(s, iso)}${cosmosDe(s, iso)}${lacos(s, iso)}${prioridades(s, iso)}${programas(s, iso)}${iniciativasDe(s, iso)}${influencia(s, iso)}${tratados(s, iso)}</div>
       <p class="suave">PIB, população, educação, indústria, gasto militar e P&D de partida vêm do Banco Mundial${c.observado ? '' : ' (o PIB deste país é hipótese do modelo)'}; o resto é modelo.</p>`;
   }
 
   // ---------- observatório ----------
-  const VISOES = { rankings: 'Rankings', espaco: 'Espaço', orgs: 'Organizações', comparar: 'Comparar', comercio: 'Comércio', regioes: 'Regiões', projetos: 'Projetos', relacoes: 'Alianças' };
+  const VISOES = { rankings: 'Rankings', iniciativas: 'Iniciativas', espaco: 'Espaço', orgs: 'Organizações', comparar: 'Comparar', comercio: 'Comércio', regioes: 'Regiões', projetos: 'Projetos', relacoes: 'Alianças' };
   function graficoRegiao(s, reg) {
     const a = s.anais.filter((x) => x.mundo);
     if (a.length < 2) return '<p class="suave">A evolução aparece depois do primeiro ano.</p>';
@@ -73,6 +85,7 @@
         ${tabela(['', 'País', campo[0], 'Mudança'], [...todos].sort((a, b) => b[ui.ordem] - a[ui.ordem]).slice(0, 25).map((x, k) => [k + 1, `<button class="reg" data-ver="${x.i}">${esc(W.nome(x.i))}</button>`, campo[1](x[ui.ordem]), delta(x) === null ? '' : sinal(ui.ordem === 'pib' ? Math.round(delta(x)) : Math.round(delta(x) * 10) / 10)]))}</div>
         <div class="folha">${anos.length > 1 ? `<p><b>Ganhando influência:</b> ${mud.slice(0, 5).map(([i, v]) => `${esc(W.nome(i))} ${sinal(Math.round(v * 10) / 10)}`).join(', ')}.</p><p><b>Perdendo espaço:</b> ${mud.slice(-5).reverse().map(([i, v]) => `${esc(W.nome(i))} ${sinal(Math.round(v * 10) / 10)}`).join(', ')}.</p><p class="suave">Para saber por quê, abra o país (PIB, crises, tratados, memória) ou veja a cronologia em História.</p>` : 'As mudanças aparecem depois do primeiro ano.'}</div>`;
     } else if (ui.visao === 'orgs') corpo = organizacoes(s);
+    else if (ui.visao === 'iniciativas') corpo = iniciativas(s);
     else if (ui.visao === 'espaco') corpo = espaco(s);
     else if (ui.visao === 'comercio') corpo = comercio(s, ui);
     else if (ui.visao === 'comparar') corpo = comparar(s, ui);
@@ -190,5 +203,5 @@
       <div class="botoes"><button data-acao="fechar-relatorio">Fechar relatório</button></div></div>`;
   }
 
-  G.Observatorio = { lacos, tela, pais, programas, influencia, tratados, prioridades, seletorPais, relatorio };
+  G.Observatorio = { iniciativasDe, lacos, tela, pais, programas, influencia, tratados, prioridades, seletorPais, relatorio };
 })(globalThis);

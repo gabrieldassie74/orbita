@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-for (const f of ['dados', 'mundo_dados', 'geo', 'projetos', 'economia', 'politica', 'eventos', 'imprensa', 'motor', 'nacoes', 'comercio', 'organizacoes', 'sociedade', 'informacao', 'exploracao', 'agentes', 'planos', 'jogo']) vm.runInThisContext(readFileSync(new URL(`../${f}.js`, import.meta.url), 'utf8'));
+for (const f of ['dados', 'mundo_dados', 'geo', 'projetos', 'economia', 'politica', 'eventos', 'imprensa', 'iniciativas', 'motor', 'nacoes', 'comercio', 'organizacoes', 'sociedade', 'informacao', 'exploracao', 'agentes', 'planos', 'jogo']) vm.runInThisContext(readFileSync(new URL(`../${f}.js`, import.meta.url), 'utf8'));
 const { Dados: D, Motor: M, Agentes: A, Jogo: J, Historia: G_H, Mundo, Projetos, Geo } = globalThis;
 const op = { rodadas: 1, teto: 1e9 };
 const rodar = async (semente, meses) => { const j = J.novaPartida(semente); for (let i = 0; i < meses; i++) await J.avancar(j, op); return j; };
@@ -485,4 +485,32 @@ test('modo híbrido: queda no meio das consultas não paga de novo pelas respost
   await Jogo.avancarHibrido(jogo, { ia: async () => { depois++; return plano; }, teto: 100 });
   assert.equal(depois, 1);
   assert.equal(jogo.estado.turno, 1);
+});
+
+test('iniciativas: negociação, execução, efeitos, abandono e refazer', async () => {
+  const { Jogo, Motor, Inic, Mundo } = globalThis;
+  const s = Motor.novoEstado(3); Motor.migrar(s);
+  // governo com IA só entra se disser que entra
+  s.ia = true;
+  assert.equal(Inic.propor(s, 'BRA', 'tribunal', { nome: 'Corte do Sul', convidados: ['ARG', 'URY', 'USA'] }), null);
+  const x = s.inic.at(-1);
+  x.posicao = { ARG: true, URY: true };
+  s.turno = x.prazo; Inic.passo(s);
+  assert.equal(x.status, 'execucao');
+  assert.deepEqual(x.partes, ['BRA', 'ARG', 'URY']);
+  const rel = Mundo.rel(s, 'BRA', 'ARG');
+  x.meses = 1; Inic.passo(s);
+  assert.equal(x.status, 'concluida');
+  assert.ok(Mundo.rel(s, 'BRA', 'ARG') > rel);
+  assert.equal(Inic.propor(s, 'BRA', 'universidades'), null);
+  const u = s.inic.find((y) => y.k === 'universidades' && y.lider === 'BRA');
+  assert.equal(Inic.abandonar(s, 'BRA', u.id), null);
+  // numa partida inteira: determinística, com iniciativas dos cinco e dos outros
+  const j = Jogo.novaPartida(4);
+  await Jogo.avancarPeriodo(j, 240, { sensibilidade: 'nenhuma', rodadas: 1, teto: 1e9 });
+  const feitas = j.estado.inic.filter((y) => y.status === 'concluida');
+  assert.ok(feitas.some((y) => ['BRA', 'USA', 'CHN', 'RUS', 'DEU'].includes(y.lider)));
+  assert.ok(feitas.some((y) => !['BRA', 'USA', 'CHN', 'RUS', 'DEU'].includes(y.lider)));
+  assert.deepEqual(Motor.auditar(j.estado), []);
+  assert.deepEqual(JSON.parse(JSON.stringify(Jogo.refazer(j))), JSON.parse(JSON.stringify(j.estado)));
 });

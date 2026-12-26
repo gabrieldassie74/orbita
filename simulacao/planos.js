@@ -40,7 +40,7 @@
     if (s.crises.length && s.crises.some((c) => !c.pais && !pl.base.crisesMundiais.includes(c.nome))) return 'crise mundial';
     if (meus.some((e) => e.alvo === id && ['embargo', 'sancao', 'sabotar', 'romper_relacoes', 'romper_acordo'].includes(e.acao))) return 'ato hostil';
     if (s.propostas.some((q) => q.para === id && (pl.postura[q.de] || 'neutro') === 'neutro' && !pl.aceitar.includes(q.tipo))) return 'proposta que o plano não cobre';
-    if (s.multi.some((t) => t.status === 'negociacao' && t.proponente !== id && t.convidados.includes(id) && !pl.visto.includes(t.id) && (passou >= 12 || t.prazo - s.turno <= 2))) return 'convite para negociação multilateral';
+    if (s.multi.concat(s.inic).some((t) => t.status === 'negociacao' && (t.proponente || t.lider) !== id && t.convidados.includes(id) && !pl.visto.includes(t.id) && (passou >= 12 || t.prazo - s.turno <= 2))) return 'convite para negociação multilateral';
     if (pl.abandonar.some((c) => condicao(s, id, c))) return 'condição de abandono do plano atingida';
     if (pl.revisar.some((c) => condicao(s, id, c)) && passou >= 12) return 'condição de revisão do plano atingida';
     if (passou >= 12) {
@@ -67,9 +67,9 @@
     const base = A.pedidoDecisao(s, memorias, mensagens, id);
     const corte = base.indexOf('\nDecida este mês.');
     const inicio = corte < 0 ? base : base.slice(0, corte);
-    const catalogo = base.slice(base.indexOf('catálogo fechado:\n') + 18, base.indexOf('\nAtualize sua estratégia'));
+    const catalogo = base.slice(base.indexOf('catálogo fechado:\n') + 18, base.indexOf('\nAtualize sua estratégia')); // inclui os tipos de iniciativa e os convites
     const atual = pl ? { titulo: pl.titulo, objetivo: pl.objetivo, justificativa: pl.justificativa, desde_meses: s.turno - pl.criado, andamento: avaliar(s, id, pl), iniciativas: pl.iniciativas.map((i) => `${i.acao.tipo} ${i.acao.alvo || ''}: ${i.estado}, ${i.vezes}x`) } : null;
-    const negociacoes = s.multi.filter((t) => t.status === 'negociacao' && t.convidados.includes(id)).map((t) => ({ id: t.id, nome: t.nome, proponente: t.proponente, proposito: t.proposito }));
+    const negociacoes = s.multi.concat(s.inic).filter((t) => t.status === 'negociacao' && t.convidados.includes(id)).map((t) => ({ id: t.id, nome: t.nome, proponente: t.proponente, proposito: t.proposito }));
     return `${inicio}
 
 Você está sendo consultado porque: ${razao}. Formule o PLANO ESTRATÉGICO do seu governo. O jogo o executará sozinho, mês a mês, até a próxima consulta: só acontece o que estiver nele.
@@ -79,7 +79,7 @@ Não repita uma estratégia que fracassou sem dizer, em "licao", o que muda dest
 Negociações multilaterais que aguardam sua posição: ${JSON.stringify(negociacoes)} (responda com apoiar_negociacao ou recusar_negociacao, alvo = id).
 Ações possíveis (catálogo do jogo):
 ${catalogo}
-Iniciativas próprias: em criar_organizacao você pode dar "nome", "proposito" e "convidados" (códigos de países); em propor_multilateral, "nome", "proposito", "convidados" e "rigor" 1 a 3. Invente o que fizer sentido para o SEU país; não há obrigação de fazer o que os outros fazem.
+Iniciativas próprias: em lancar_iniciativa (projetos de anos, sozinho ou com parceiros) e em criar_organizacao você pode dar "nome", "proposito" e "convidados" (códigos de países); em propor_multilateral, "nome", "proposito", "convidados" e "rigor" 1 a 3. Invente o que fizer sentido para o SEU país; não há obrigação de fazer o que os outros fazem.
 Indicadores para metas e condições: ${INDICADORES.join(', ')}, regiao:<sub-região>.
 "iniciativas" (até 10, em ordem de importância): "cada" = repetir a cada N meses (0 = uma vez); "se" = só quando a condição valer. No máximo ${M.MAX_ACOES} ações são executadas por mês.
 "postura" decide como responder sozinho a propostas e votações; "aceitar" são os tipos de acordo que interessam.
@@ -104,7 +104,7 @@ Responda só com JSON: {"titulo":"...","objetivo":"...","justificativa":"...","p
       postura: Object.fromEntries(Object.entries(r.postura || {}).filter(([k, v]) => IDS.includes(k) && k !== id && POSTURAS.includes(v))),
       aceitar: lista(r.aceitar).filter((x) => Object.hasOwn(M.TIPOS_ACORDO, x)),
       iniciativas, esperados, revisar: lista(r.revisar_se).map(lerCondicao).filter(Boolean).slice(0, 4), abandonar: lista(r.abandonar_se).map(lerCondicao).filter(Boolean).slice(0, 4),
-      visto: s.multi.filter((t) => t.status === 'negociacao').map((t) => t.id),
+      visto: s.multi.concat(s.inic).filter((t) => t.status === 'negociacao').map((t) => t.id),
       base: { inimigos: inimigos(s, id), governante: p.governante, governo: p.pol.governo, influencia: valor(s, id, 'influencia'), lider: lider(s), crisesMundiais: s.crises.filter((c) => !c.pais).map((c) => c.nome), metas: Object.fromEntries(esperados.map((m) => [m.indicador, valor(s, id, m.indicador)])) }
     };
     Object.assign(mem, { curto: txt(r.prazos?.curto, 250) || mem.curto, medio: txt(r.prazos?.medio, 250) || mem.medio, longo: txt(r.prazos?.longo, 250) || mem.longo, notas: txt(r.notas, 500) || mem.notas, ultima: mem.plano.objetivo, consultado: s.turno });

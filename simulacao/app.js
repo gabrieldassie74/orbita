@@ -18,7 +18,7 @@
     if (!pl) return '';
     const hist = (jogo.memorias[id].historicoPlanos || []).slice().reverse();
     return `<details id="d-plano"><summary>Plano: ${esc(pl.titulo)}</summary><p>${esc(pl.objetivo)}</p><p class="suave">${esc(pl.justificativa)} Criado em ${quando(pl.criado)} (${esc(pl.razao)}).</p>
-      <ul>${pl.iniciativas.map((i) => `<li>${esc(M.ACOES[i.acao.tipo].nome)}${i.acao.alvo ? ` <span class="suave">${esc(D.SUB[i.acao.alvo]?.[0] || D.PERFIS[i.acao.alvo]?.nome || i.acao.nome || i.acao.alvo)}</span>` : ''}: ${i.estado}, ${i.vezes}x${i.porque ? `<br><span class="suave">${esc(i.porque)}</span>` : ''}${i.estado === 'travada' ? `<br><span class="ruim">${esc(i.erro)}</span>` : ''}</li>`).join('')}</ul>
+      <ul>${pl.iniciativas.map((i) => `<li>${esc(M.ACOES[i.acao.tipo].nome)}${i.acao.alvo ? ` <span class="suave">${esc(D.SUB[i.acao.alvo]?.[0] || D.PERFIS[i.acao.alvo]?.nome || i.acao.nome || Inic.T[i.acao.alvo]?.[0] || i.acao.alvo)}</span>` : ''}: ${i.estado}, ${i.vezes}x${i.porque ? `<br><span class="suave">${esc(i.porque)}</span>` : ''}${i.estado === 'travada' ? `<br><span class="ruim">${esc(i.erro)}</span>` : ''}</li>`).join('')}</ul>
       ${hist.length ? `<p><b>Planos anteriores</b></p><ul>${hist.map((h) => `<li>${esc(h.titulo)}: ${h.resultado}${h.licao ? `<br><span class="suave">${esc(h.licao)}</span>` : ''}</li>`).join('')}</ul>` : ''}</details>`;
   };
   const resumoDecada = (s, ano) => {
@@ -170,7 +170,7 @@
         <p><b>Ministros:</b> ${Object.entries(pol.ministros).map(([k, v]) => `${k}: ${esc(v)}`).join('; ')}.</p><p><b>Grupos (0 a 100)</b></p>${Object.entries(pol.grupos).map(([k, v]) => barra(k, v)).join('')}<p><b>Regiões internas</b></p>${pol.regionais.map((r) => barra(r.nome, r.satisf)).join('')}`)}
       ${sec('geo', 'Geografia e infraestrutura', `<p>${W.GEOGRAFIA[id].texto}</p><p><b>Recursos*</b></p>${Object.entries(p.geo.recursos).map(([k, v]) => barra(({ petroleo: 'Petróleo', gas: 'Gás', minerais: 'Minerais', agro: 'Agricultura', agua: 'Água' })[k], v)).join('')}<p><b>Infraestrutura*</b></p>${Object.entries(p.geo.infra).map(([k, v]) => barra(({ portos: 'Portos', ferrovias: 'Ferrovias', rodovias: 'Rodovias', energia: 'Rede de energia', digital: 'Rede digital' })[k], v)).join('')}`)}
       ${sec('forca', 'Forças e tecnologia', dl([['Tecnologia*', n1(p.tec)], ['Defesa*', n1(p.defesa)], ['Gasto militar', pct(p.militar) + ' PIB'], ['Indústria', pct(p.industria) + ' PIB'], ['Acordos rompidos', p.rupturas], ['Poder de ameaça*', Math.round(M.poder(s, id))], ['Arsenal nuclear', p.nuclear ? 'sim' : 'não']]))}
-      ${Observatorio.prioridades(s, id)}${Observatorio.programas(s, id)}${Observatorio.influencia(s, id)}${telaPlano(s, id)}${Observatorio.tratados(s, id)}${Observatorio.lacos(s, id)}
+      ${Observatorio.prioridades(s, id)}${Observatorio.programas(s, id)}${Observatorio.iniciativasDe(s, id)}${Observatorio.influencia(s, id)}${telaPlano(s, id)}${Observatorio.tratados(s, id)}${Observatorio.lacos(s, id)}
       ${sec('car', 'Caráter e memória secreta', `<p><b>Prioridades:</b> ${perfil.prioridades.map(esc).join('; ')}.</p><p><b>Linhas vermelhas:</b> ${perfil.linhas.map(esc).join('; ')}.</p>
       ${[['Última justificativa', mem.ultima], ['Última conta sobre guerra ou invasão', mem.invasao], ['Curto prazo', mem.curto], ['Médio prazo', mem.medio], ['Longo prazo', mem.longo], ['Notas', mem.notas]].filter((x) => x[1]).map(([k, v]) => `<p><b>${k}:</b> ${esc(v)}</p>`).join('')}`)}</div>
       <p class="suave">* Índice ou hipótese do modelo, não é dado coletado.</p>` +

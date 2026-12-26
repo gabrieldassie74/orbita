@@ -106,6 +106,8 @@ Responda só com JSON: {"mensagens":[{"para":"USA" ou "TODOS","texto":"..."}],"p
   function pedidoDecisao(s, memorias, mensagens, id) {
     const cat = Object.entries(M.ACOES).map(([k, a]) => `${k}${a.alvo ? '(alvo)' : a.projeto ? '(alvo: chave do projeto)' : a.tratado ? '(alvo: PAIS:tipo)' : a.regiao ? `(alvo: ${Object.keys(D.SUB).join('|')})` : ''}: ${a.nome}, custo ${a.custo}% PIB/ano${a.atraso ? ', efeito em ' + a.atraso + ' meses' : ''}`).join('\n');
     return contexto(s, memorias, mensagens, id) + `\n\nDecida este mês. Os outros governos decidem ao mesmo tempo, sem ver sua escolha. Escolha de 0 a ${M.MAX_ACOES} ações deste catálogo fechado:\n${cat}\n
+Iniciativas (lancar_iniciativa, alvo = chave; pode dar "nome", "proposito" e "convidados"): ${Object.entries(G.Inic.T).map(([k, t]) => `${k}=${t[0]}`).join('; ')}.
+Suas iniciativas e convites: ${JSON.stringify(G.Inic.doPais(s, id).filter((x) => x.fim === undefined).map((x) => ({ id: x.id, nome: x.nome, lider: x.lider, situacao: x.status, feito: Math.round(x.f * 100) + '%' })))}. Para entrar ou ficar fora de um convite use apoiar_negociacao ou recusar_negociacao; para sair, abandonar_iniciativa (alvo = id).
 Atualize sua estratégia e suas notas (o que você quer lembrar nos próximos meses).
 Você só será consultado de novo quando algo relevante acontecer ou num relatório periódico: entre as consultas o motor executa projetos, tratados e rotinas. Em "gatilhos" (até 3), diga quando quer ser chamado antes.
 Se pensou em invadir, mesmo que tenha desistido, explique a conta em "analise_invasao"; senão deixe vazio.
@@ -195,6 +197,11 @@ Responda só com JSON: {"paises":[{"pais":"IND","projeto":"ind","propor":{"para"
       const alvo = Object.keys(D.BENEFICIOS).sort((a, b) => D.BENEFICIOS[a].resistencia - D.BENEFICIOS[b].resistencia)[Math.floor(sorteio(s, id, 'onde') * 3)];
       const temAval = (s.autorizacoes[id + '>' + alvo] || 0) > s.turno;
       acoes.unshift({ tipo: temAval || sorteio(s, id, 'onu') > 0.6 ? 'invadir' : 'pedir_autorizacao_onu', alvo });
+    }
+    if (sorteio(s, id, 'inic') < 0.05) { // iniciativas pela prioridade do governo
+      const prio = W.prioridades(s, id), chaves = Object.keys(G.Inic.T).filter((k) => !G.Inic.falta(s, id, k));
+      const nota = (k) => (prio[G.Inic.T[k][2]] ?? 0.3) + sorteio(s, id, 'i' + k) * 0.8;
+      if (chaves.length) acoes.unshift({ tipo: 'lancar_iniciativa', alvo: chaves.reduce((a, b) => (nota(b) > nota(a) ? b : a)) });
     }
     for (const o of M.aliados(s, id)) if (Object.values(s.ocupacoes).some((x) => x.por === o) && sorteio(s, id, 'apoio' + o) < D.PERFIS[id].risco * 0.01) acoes.push({ tipo: 'apoiar_aliado', alvo: o, nivel: D.PERFIS[id].risco > 6 ? 'total' : 'limitado' });
     for (const o of M.aliados(s, id)) if (s.relacoes[M.par(id, o)] < 15 && sorteio(s, id, 'sai' + o) < 0.1) acoes.push({ tipo: 'romper_alianca', alvo: o });
