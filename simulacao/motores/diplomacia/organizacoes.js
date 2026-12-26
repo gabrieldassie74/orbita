@@ -43,6 +43,7 @@
       s.multi = HISTORICOS.map(([n, cat, partes], i) => ({ id: 'M' + i, nome: n, cat, proponente: null, convidados: [], assinaram: [], partes: partes.slice(), status: 'vigente', rigor: 2, fiscal: cat === 'naoprolif', desde: null, ate: null, efet: 55, hist: [] }));
       s.seqOrg = 1;
     }
+    G.Processos?.iniciar(s); // agências e pauta das instituições, também em partidas antigas
   }
 
   const ativas = (s) => s.orgs.filter((o) => !o.fim);
@@ -178,20 +179,15 @@
   function revisarOrg(s, o) {
     if (o.membros.length < 2) return;
     const amostra = o.membros.slice(0, 40);
-    let brigas = 0, par = null;
+    let brigas = 0;
     for (let k = 0; k < 24; k++) {
       const a = amostra[Math.floor(rnd(s) * amostra.length)], b = amostra[Math.floor(rnd(s) * amostra.length)];
-      if (a !== b && W.rel(s, a, b) < -25) { brigas++; par = [a, b]; }
+      if (a !== b && W.rel(s, a, b) < -25) brigas++;
     }
     const crises = amostra.filter((i) => (s.nac[i]?.crise > s.turno)).length / amostra.length;
     // tende a um nível médio; liderança estável ajuda; brigas, crises internas e excesso de membros atrapalham
     o.efet = Math.round(lim(o.efet + (55 - o.efet) * 0.15 - brigas * 5 - crises * 30 + (o.lider && W.cap(s, o.lider).estab > 55 ? 2 : -3) - o.membros.length / 25 + (rnd(s) - 0.5) * 8, 0, 95));
     const visivel = o.fundadores || ['ONU', 'OTAN', 'União Europeia', 'BRICS', 'Mercosul'].includes(o.nome);
-    if (brigas >= 3 && visivel && rnd(s) < 0.5) {
-      const r = votar(s, o, (m) => W.rel(s, m, par[0]) >= W.rel(s, m, par[1]));
-      const txt = r.passou ? `${o.nome} se divide e decide a favor de ${nome(par[0])} na disputa com ${nome(par[1])}.` : `${o.nome}: disputa entre ${nome(par[0])} e ${nome(par[1])} trava a organização${r.veto ? `; ${nome(r.veto)} bloqueia a decisão` : ''}.`;
-      historico(s, o, txt); anotar(s, 'acordo', txt, IDS.includes(par[0]) ? par[0] : par[1]);
-    }
     if (o.nome === 'ONU') return;
     for (const i of o.membros.slice()) {
       const guerraInterna = IDS.includes(i) && s.guerras.some((g) => g.a === i && o.membros.includes(g.b));
@@ -199,9 +195,9 @@
       else if (o.suspensos.includes(i) && !guerraInterna && rnd(s) < 0.3) { o.suspensos = o.suspensos.filter((x) => x !== i); }
       // saída voluntária: benefício baixo, relações ruins e governo que quer autonomia
       const nac = s.nac[i];
-      if (o.membros.length > 2 && !['G7', 'G20'].includes(o.nome) && rnd(s) < (nac?.linha === 'nacionalista' ? 0.012 : 0.002) && interesse(s, i, o.tipo, o.membros) < (o.desde === null ? 0.55 : 0.9)) sair(s, o, i, 'o governo concluiu que o custo supera o benefício');
+      if (o.membros.length > 2 && !o.tecnica && !['G7', 'G20'].includes(o.nome) && (o.desde !== null || o.membros.slice(0, 40).reduce((a, m) => a + (m === i ? 0 : W.rel(s, i, m)), 0) / Math.min(40, o.membros.length) < 12) && rnd(s) < (nac?.linha === 'nacionalista' ? 0.012 : 0.002) && interesse(s, i, o.tipo, o.membros) < (o.desde === null ? 0.55 : 0.9)) sair(s, o, i, 'o governo concluiu que o custo supera o benefício');
     }
-    if (rnd(s) < 0.2 && o.efet > 45 && !['G7', 'G20', 'OTAN'].includes(o.nome)) { // novas adesões
+    if (rnd(s) < 0.2 && o.efet > 45 && !o.tecnica && !['G7', 'G20', 'OTAN'].includes(o.nome)) { // novas adesões
       const dentro = o.membros[Math.floor(rnd(s) * o.membros.length)];
       const c = (W.BASE[dentro]?.viz || []).find((v) => W.BASE[v] && !o.membros.includes(v) && interesse(s, v, o.tipo, o.membros) > 1.2);
       if (c) aderir(s, c, o.id);
@@ -211,7 +207,7 @@
       if (novo !== o.lider) { o.lider = novo; historico(s, o, `liderança: ${novo}`); anotar(s, 'acordo', `${nome(novo)} assume a liderança de ${o.nome}.`, novo); }
     }
     if (o.efet < 30 && !o.reforma && rnd(s) < 0.3) {
-      const r = votar(s, o, () => rnd(s) < 0.75);
+      const r = votar(s, o, (m) => interesse(s, m, o.tipo, o.membros) > 0.8); // cada membro vota pelo que ganha com a organização
       if (r.passou) { o.reforma = s.turno; o.efet += 18; o.regra = o.regra === 'consenso' && o.membros.length > 5 ? 'qualificada' : o.regra; historico(s, o, 'reforma institucional'); if (visivel) anotar(s, 'acordo', `${o.nome} aprova reforma institucional.`, o.lider); }
     }
     if (o.fundadores && (o.membros.length < 3 || o.efet < 12)) { o.fim = s.turno; anotar(s, 'acordo', `A organização ${o.nome} é dissolvida.`, o.fundadores[0]); }
@@ -221,10 +217,6 @@
     for (const i of t.partes.slice()) if (rnd(s) < (s.nac[i]?.linha === 'nacionalista' ? 0.02 : 0.002) && vontadeTratado(s, t, i) < 0.45) {
       t.partes = t.partes.filter((x) => x !== i);
       if (W.ATORES.includes(i)) anotar(s, 'acordo', `${nome(i)} abandona o ${t.nome}.`, i);
-    }
-    if (t.fiscal && rnd(s) < 0.15) { // fiscalização encontra quem não cumpre
-      const i = t.partes[Math.floor(rnd(s) * t.partes.length)];
-      if (i && W.cap(s, i).estab < 40) { anotar(s, 'acordo', `Fiscalização do ${t.nome} aponta descumprimento por ${nome(i)}.`, i); W.mudaRel(s, i, t.proponente, -5); }
     }
     for (const c of W.ISOS) if (!t.partes.includes(c) && rnd(s) < 0.004 && vontadeTratado(s, t, c) > 0.7) t.partes.push(c); // adesão posterior
     if (s.turno >= t.ate) {
@@ -264,6 +256,9 @@
     s.multi = s.multi.filter((t) => t.status !== 'encerrado' || s.turno - t.fim < 120);
     s.orgs = s.orgs.filter((o) => !o.fim || s.turno - o.fim < 240);
     if (s.turno % 12 === 5) efeitos(s);
+    G.Processos.passo(s);
+    G.Defesa.passo(s);
+    G.Fiscalizacao.passo(s);
   }
   // Efeitos anuais, proporcionais à efetividade.
   function efeitos(s) {
@@ -280,7 +275,7 @@
     }
   }
   // Peso na influência: quantas organizações atuantes, com bônus para quem lidera.
-  const peso = (s, iso) => de(s, iso).filter((o) => !o.suspensos.includes(iso)).reduce((a, o) => a + (o.efet / 60) * (o.lider === iso ? 1.6 : 1), 0);
+  const peso = (s, iso) => de(s, iso).filter((o) => !o.tecnica && !o.suspensos.includes(iso)).reduce((a, o) => a + (o.efet / 60) * (o.lider === iso ? 1.6 : 1), 0);
 
   G.Org = { TIPOS, REGRAS, CATEGORIAS, iniciar, ativas, de, tratadosDe, propor, proporTratado, aderir, sair, votar, passo, peso, interesse };
 })(globalThis);

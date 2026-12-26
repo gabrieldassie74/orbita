@@ -40,7 +40,7 @@
     if (s.crises.length && s.crises.some((c) => !c.pais && !pl.base.crisesMundiais.includes(c.nome))) return 'crise mundial';
     if (meus.some((e) => e.alvo === id && ['embargo', 'sancao', 'sabotar', 'romper_relacoes', 'romper_acordo'].includes(e.acao))) return 'ato hostil';
     if (s.propostas.some((q) => q.para === id && (pl.postura[q.de] || 'neutro') === 'neutro' && !pl.aceitar.includes(q.tipo))) return 'proposta que o plano não cobre';
-    if (G.Negociacao.convites(s, id).some((t) => (t.proponente || t.lider) !== id && !pl.visto.includes(t.id) && (passou >= 12 || t.prazo - s.turno <= 2))) return 'convite para negociação multilateral';
+    if (G.Negociacao.convites(s, id).some((t) => (!t.urgente || t.urgente.includes(id)) && (t.proponente || t.lider) !== id && !pl.visto.includes(t.id) && (passou >= 12 || t.prazo - s.turno <= 2))) return 'convite para negociação multilateral';
     if (pl.abandonar.some((c) => condicao(s, id, c))) return 'condição de abandono do plano atingida';
     if (pl.revisar.some((c) => condicao(s, id, c)) && passou >= 12) return 'condição de revisão do plano atingida';
     if (passou >= 12) {

@@ -71,7 +71,7 @@
   function passoGuerra(s) {
     const k = G.Motor.kit;
     for (const g of [...s.guerras]) {
-      const [fa, fd] = lados(s, g.a, g.b, g.apoios), meses = s.turno - g.t;
+      const [fa, base] = lados(s, g.a, g.b, g.apoios), meses = s.turno - g.t, fd = base + (g.reforco || 0); // reforços da defesa coletiva
       g.placar += (fa - fd) / 8 + (k.aleatorio(s) - 0.5) * 8;
       for (const id of [g.a, g.b]) {
         const p = s.paises[id], outro = id === g.a ? fd : fa;
@@ -91,7 +91,7 @@
         const querem = (id) => g.paz[id] !== undefined && s.turno - g.paz[id] <= 3;
         const colapso = [g.a, g.b].find((id) => s.paises[id].estabilidade < 8);
         if (colapso && !nuclear(colapso)) encerrar(s, g, colapso === g.a ? g.b : g.a);
-        else if ((querem(g.a) && querem(g.b)) || meses >= 60) encerrar(s, g, null);
+        else if ((querem(g.a) && querem(g.b)) || (g.mediacao && (querem(g.a) || querem(g.b))) || meses >= 60) encerrar(s, g, null);
       }
     }
   }

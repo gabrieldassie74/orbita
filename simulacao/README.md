@@ -10,7 +10,7 @@ Testes: `node --test simulacao/tests/sim.test.mjs`
 | --- | --- |
 | `motores/economia/` | `economia` (contas dos cinco), `comercio`, `sociedade` (política dos outros países), `politica` (política interna dos cinco) |
 | `motores/projetos/` | `projetos` (nacionais, nuclear, espacial), `iniciativas`, `exploracao` |
-| `motores/diplomacia/` | `paises` (os outros países e tratados), `organizacoes`, `negociacao` (peça comum dos convites), `acordos`, `confianca`, `onu` |
+| `motores/diplomacia/` | `paises` (os outros países e tratados), `organizacoes`, `negociacao` (peça comum dos convites), `instituicoes` e `processos` (o que cada organização propõe, vota e executa), `defesa` (OTAN e CSTO), `fiscalizacao`, `acordos`, `confianca`, `onu` |
 | `motores/conflito/` | `guerra`, `invasao`, `coercao`, `espionagem`, `eventos`, `imprensa`, `informacao` |
 | `nucleo/` | `motor` (valida ações e calcula o mês), `ciclo` (ordem dos motores), `historico` (resumo e auditoria), `jogo` (avanço e modos) |
 | `ia/` | `agentes` (pedidos), `planos` (plano de cada governo) |
@@ -19,6 +19,10 @@ Testes: `node --test simulacao/tests/sim.test.mjs`
 A ordem de carga é a do `index.html`; os testes leem a mesma lista.
 
 Os módulos de um mesmo assunto compartilham um objeto (`G.Politica` é montado por `politica`, `confianca` e `guerra`). `nucleo/motor.js` e `motores/diplomacia/paises.js` continuam os maiores arquivos.
+
+## Instituições
+
+Cada organização tem competências próprias (`instituicoes.js`): FMI e BRICS fazem resgates com condições, Banco Mundial faz obras, OMS campanhas sanitárias, OMC julga tarifas e autoriza retaliação, OPEP muda cotas, UE e Mercosul criam fundos, ONU vota sanções (com veto), cessar-fogo e missões. Os processos (`s.procs`) duram meses, são votados pelos membros e têm efeito mensal. A fiscalização só acusa conduta que o jogo registrou. A defesa coletiva nunca põe um país em guerra: garante apoio limitado, e o apoio total é escolha do governo. Os valores dos efeitos são estimativas de jogo.
 
 ## Vitória e regiões
 

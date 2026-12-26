@@ -271,6 +271,7 @@
 
   function executar(s, id, acao, apoios = []) {
     const def = ACOES[acao.tipo], p = s.paises[id], a = acao.alvo, nome = D.PERFIS[id].nome;
+    ((s.feitos ||= {})[id] ||= {})[acao.tipo] = s.turno; // registro do que cada um fez, para a fiscalização
     if (def.custo) p.gastos.push({ c: def.custo, m: 12 });
     if (acao.tipo === 'informar_aliado') return informar(s, id, a);
     if (acao.tipo === 'criar_organizacao' || acao.tipo === 'propor_multilateral') { const erro = G.Org[acao.tipo === 'criar_organizacao' ? 'propor' : 'proporTratado'](s, id, a, acao); return erro ? { falhou: erro } : undefined; }

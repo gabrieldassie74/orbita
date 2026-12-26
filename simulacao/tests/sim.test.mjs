@@ -515,3 +515,67 @@ test('iniciativas: negociação, execução, efeitos, abandono e refazer', async
   assert.deepEqual(Motor.auditar(j.estado), []);
   assert.deepEqual(JSON.parse(JSON.stringify(Jogo.refazer(j))), JSON.parse(JSON.stringify(j.estado)));
 });
+
+const semProcessos = async (fn) => { const P = globalThis.Processos, o = P.passo; P.passo = (s) => P.iniciar(s); try { return await fn(); } finally { P.passo = o; } };
+
+test('instituições: em partidas longas as decisões mudam o mundo, sem excesso', async () => {
+  const medir = async () => {
+    const T = { crise: 0, tarifas: 0, abertos: 0, aprovados: 0, rejeitados: 0, tipos: new Set() };
+    for (const seed of [1, 2, 3, 4, 5, 6]) {
+      const j = J.novaPartida(seed), vistos = new Map();
+      for (let i = 0; i < 360; i++) {
+        await J.avancar(j, op); const s = j.estado;
+        T.crise += Object.values(s.nac).filter((n) => n.crise > s.turno).length;
+        T.tarifas += Object.values(s.tarifas).filter((v) => v > 0).length;
+        for (const p of s.procs) vistos.set(p.id, p);
+      }
+      for (const p of vistos.values()) { T.abertos++; T.tipos.add(p.tipo); if (p.inicio !== undefined) T.aprovados++; if (p.status === 'rejeitado') T.rejeitados++; }
+      assert.deepEqual(M.auditar(j.estado), []);
+    }
+    return T;
+  };
+  const com = await medir(), sem = await semProcessos(medir);
+  assert.equal(sem.abertos, 0);
+  assert.ok(com.crise < sem.crise * 0.9, `crises ${com.crise} x ${sem.crise}`);
+  assert.ok(com.tarifas < sem.tarifas * 0.9, `tarifas ${com.tarifas} x ${sem.tarifas}`);
+  assert.ok(com.aprovados > 0 && com.rejeitados > 0 && com.tipos.size >= 7, [...com.tipos].join());
+  assert.ok(com.abertos / (6 * 30) < 12, 'processos demais por ano');
+});
+
+test('instituições: decisões continuam entre meses, resgate é cobrado e a OMC autoriza retaliação', () => {
+  const s = M.novoEstado(1), P = globalThis.Processos, org = (n) => s.orgs.find((o) => o.nome === n);
+  s.nac.ARG.crise = 40; s.nac.ARG.divida = 150; s.nac.ARG.linha = 'centro';
+  assert.ok(P.abrir(s, org('FMI'), 'resgate', { alvo: 'BRA' }));
+  let x = JSON.parse(JSON.stringify(s)); // pendência sobrevive à gravação
+  x.turno += 2; P.passo(x);
+  let p = x.procs.find((q) => q.tipo === 'resgate' && q.alvo === 'BRA');
+  assert.equal(p.status, 'em_execucao');
+  x.turno += 6 - (x.turno % 6); (x.feitos ||= {}).BRA = { programa_social: x.turno }; P.passo(x);
+  p = x.procs.find((q) => q.id === p.id);
+  assert.equal(p.status, 'suspenso');
+  s.tarifas['USA>BRA'] = 1; s.paises.USA.prestigio = 80;
+  P.abrir(s, org('OMC'), 'painel', { alvo: 'USA', outro: 'BRA' });
+  s.procs.at(-1).posicao = { USA: false }; s.turno += 12; P.passo(s);
+  assert.equal(s.tarifas['BRA>USA'], 1);
+});
+
+test('fiscalização só acusa conduta registrada', () => {
+  const s = M.novoEstado(1), F = globalThis.Fiscalizacao, paris = s.multi.find((t) => t.cat === 'ambiente');
+  paris.partes = ['BRA', 'DEU', 'CHN'];
+  for (let i = 0; i < 24; i++) { s.turno = i; F.passo(s); }
+  assert.ok(!s.cronica.some((e) => /Fiscalização do/.test(e[3])), 'acusou sem conduta');
+  s.paises.BRA.explorando = 999; s.paises.BRA.geo.recursos.petroleo = 90; // a exploração financiada é de petróleo
+  for (let i = 24; i < 72; i++) { s.turno = i; F.passo(s); }
+  assert.ok(s.cronica.some((e) => /Fiscalização do .*Brasil/.test(e[3])));
+  assert.ok(!paris.partes.includes('BRA') && paris.partes.includes('DEU'));
+});
+
+test('defesa coletiva: ataque a membro da OTAN gera auxílio sem declarar guerra por ninguém', () => {
+  const s = M.novoEstado(1);
+  globalThis.Politica.atacar(s, 'RUS', 'DEU');
+  s.turno++; globalThis.Defesa.passo(s);
+  const g = s.guerras[0];
+  assert.equal(s.guerras.length, 1);
+  assert.equal(g.apoios.USA?.nivel, 'limitado');
+  assert.ok(g.reforco > 0);
+});
