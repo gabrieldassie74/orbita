@@ -68,6 +68,8 @@
     sair_organizacao: { nome: 'Sair de organização', custo: 0 },
     lancar_iniciativa: { nome: 'Lançar iniciativa nacional ou internacional', custo: 0 },
     abandonar_iniciativa: { nome: 'Deixar uma iniciativa', custo: 0 },
+    reconhecer_governo: { nome: 'Reconhecer um governo contestado', custo: 0 },
+    recusar_governo: { nome: 'Não reconhecer um governo contestado', custo: 0 },
     apoiar_negociacao: { nome: 'Aderir a uma negociação multilateral', custo: 0 },
     recusar_negociacao: { nome: 'Ficar fora de uma negociação multilateral', custo: 0 },
     focar_exploracao: { nome: 'Definir foco da exploração espacial', custo: 0 },
@@ -235,6 +237,7 @@
     if (acao.tipo === 'aderir_organizacao') return G.Org.ativas(s).some((o) => o.id === acao.alvo && !o.membros.includes(id)) ? null : 'organização não encontrada ou já é membro';
     if (acao.tipo === 'sair_organizacao') return G.Org.de(s, id).some((o) => o.id === acao.alvo && o.nome !== 'ONU') ? null : 'organização não encontrada';
     if (acao.tipo === 'apoiar_negociacao' || acao.tipo === 'recusar_negociacao') return G.Negociacao.convites(s, id).some((t) => t.id === acao.alvo) ? null : 'negociação não encontrada';
+    if (acao.tipo === 'reconhecer_governo' || acao.tipo === 'recusar_governo') return G.Reconhecimento.contestado(s, acao.alvo) && s.nac[acao.alvo].reconhecem?.[id] === undefined ? null : 'não há governo contestado a avaliar nesse país';
     if (acao.tipo === 'lancar_iniciativa') return G.Inic.falta(s, id, acao.alvo);
     if (acao.tipo === 'abandonar_iniciativa') return (s.inic || []).some((x) => x.id === acao.alvo && x.partes.includes(id) && x.fim === undefined) ? null : 'iniciativa não encontrada';
     if (acao.tipo === 'focar_exploracao') return G.Cosmos.FOCOS[acao.alvo] ? null : 'foco desconhecido';
@@ -275,6 +278,7 @@
     if (def.custo) p.gastos.push({ c: def.custo, m: 12 });
     if (acao.tipo === 'informar_aliado') return informar(s, id, a);
     if (acao.tipo === 'criar_organizacao' || acao.tipo === 'propor_multilateral') { const erro = G.Org[acao.tipo === 'criar_organizacao' ? 'propor' : 'proporTratado'](s, id, a, acao); return erro ? { falhou: erro } : undefined; }
+    if (acao.tipo === 'reconhecer_governo' || acao.tipo === 'recusar_governo') return void G.Reconhecimento.posicionar(s, id, a, acao.tipo === 'reconhecer_governo');
     if (acao.tipo === 'apoiar_negociacao' || acao.tipo === 'recusar_negociacao') return void G.Negociacao.posicionar(s, a, id, acao.tipo === 'apoiar_negociacao');
     if (acao.tipo === 'lancar_iniciativa') { const erro = G.Inic.propor(s, id, a, acao); return erro ? { falhou: erro } : undefined; }
     if (acao.tipo === 'abandonar_iniciativa') return void G.Inic.abandonar(s, id, a);

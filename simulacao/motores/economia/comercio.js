@@ -50,6 +50,7 @@
     const blocos = G.Org.de(s, iso).filter((o) => o.tipo === 'economico').map((o) => new Set(o.membros));
     const tratados = new Set(W.vigentes(s, iso).filter((t) => t.tipo === 'comercio' || t.tipo === 'investimento').map((t) => (t.a === iso ? t.b : t.a)));
     for (const t of G.Org.tratadosDe(s, iso)) if (t.cat === 'comercio' || t.cat === 'economia') for (const i of t.partes) if (i !== iso) tratados.add(i);
+    for (const i of G.Inic.parceirosComerciais(s, iso)) tratados.add(i); // contratos de iniciativas em vigor
     const pesos = [];
     for (const o of W.ISOS) {
       if (o === iso) continue;

@@ -497,11 +497,13 @@ test('iniciativas: negociação, execução, efeitos, abandono e refazer', async
   const x = s.inic.at(-1);
   x.posicao = { ARG: true, URY: true };
   s.turno = x.prazo; Inic.passo(s);
+  assert.equal(x.status, 'financiamento');
+  while (x.status === 'financiamento') { s.turno++; Inic.passo(s); }
   assert.equal(x.status, 'execucao');
   assert.deepEqual(x.partes, ['BRA', 'ARG', 'URY']);
   const rel = Mundo.rel(s, 'BRA', 'ARG');
   x.meses = 1; Inic.passo(s);
-  assert.equal(x.status, 'concluida');
+  assert.ok(['concluida', 'parcial'].includes(x.status), x.status);
   assert.ok(Mundo.rel(s, 'BRA', 'ARG') > rel);
   assert.equal(Inic.propor(s, 'BRA', 'universidades'), null);
   const u = s.inic.find((y) => y.k === 'universidades' && y.lider === 'BRA');
@@ -578,4 +580,98 @@ test('defesa coletiva: ataque a membro da OTAN gera auxílio sem declarar guerra
   assert.equal(s.guerras.length, 1);
   assert.equal(g.apoios.USA?.nivel, 'limitado');
   assert.ok(g.reforco > 0);
+});
+
+test('iniciativas novas: exigem o contexto certo, têm efeito próprio e podem ser descumpridas', () => {
+  const s = M.novoEstado(3), I = globalThis.Inic;
+  assert.ok(Object.keys(I.T).length === 64, String(Object.keys(I.T).length));
+  s.nac.ARG.crise = 500; s.nac.ARG.estab = 30;
+  assert.equal(I.propor(s, 'BRA', 'reconstrucao', { convidados: ['ARG'] }), null);
+  const x = s.inic.at(-1); x.posicao = { ARG: true }; s.turno = x.prazo; I.passo(s);
+  while (x.status === 'financiamento') { s.turno++; I.passo(s); }
+  const pib = s.nac.ARG.pib; s.turno++; I.passo(s);
+  assert.ok(s.nac.ARG.pib > pib && s.nac.ARG.estab > 30);
+  assert.equal(I.propor(s, 'USA', 'protecao_investimentos', { convidados: ['DEU'] }), null);
+  const y = s.inic.at(-1); y.posicao = { DEU: true }; s.turno = y.prazo; I.passo(s);
+  while (y.status === 'financiamento') { s.turno++; I.passo(s); }
+  y.meses = 1; I.passo(s);
+  assert.ok(y.vigente && I.parceirosComerciais(s, 'USA').includes('DEU'));
+  s.tarifas['USA>DEU'] = 1; s.turno++; I.passo(s);
+  assert.ok(!y.vigente && y.quebrado === 'USA');
+});
+
+test('reconhecimento de governos após ruptura', () => {
+  const s = M.novoEstado(1), R = globalThis.Reconhecimento, id = { tipo: 'recusar_governo', alvo: 'ARG' };
+  assert.notEqual(M.validar(s, 'BRA', id), null);
+  R.ruptura(s, 'ARG');
+  assert.equal(M.validar(s, 'BRA', id), null);
+  const rel = Mundo.rel(s, 'BRA', 'ARG');
+  R.posicionar(s, 'BRA', 'ARG', false);
+  assert.ok(Mundo.rel(s, 'BRA', 'ARG') < rel);
+});
+
+test('iniciativas novas aparecem em partidas longas, sem lotar o mundo', async () => {
+  const usados = new Set();
+  for (const seed of [1, 2, 3]) {
+    const j = J.novaPartida(seed);
+    for (let i = 0; i < 600; i++) { await J.avancar(j, op); for (const x of j.estado.inic) usados.add(x.k); }
+    assert.deepEqual(M.auditar(j.estado), []);
+    assert.ok(j.estado.inic.filter((x) => x.fim === undefined).length <= 95);
+  }
+  const novos = Object.keys(globalThis.Inic.REGRAS).filter((k) => usados.has(k));
+  assert.ok(novos.length >= 12, novos.join());
+});
+
+test('iniciativas têm continuidade: industrialização por etapas, resultados medidos e fracasso possível', () => {
+  const montar = (preparar) => {
+    const s = M.novoEstado(3), I = globalThis.Inic;
+    preparar(s);
+    assert.equal(I.propor(s, 'DEU', 'industrializar_aliado', { convidados: ['ARG'] }), null);
+    const x = s.inic.at(-1); x.posicao = { ARG: true }; s.turno = x.prazo; I.passo(s);
+    while (x.status === 'financiamento') { s.turno++; I.passo(s); }
+    assert.equal(x.status, 'execucao');
+    return { s, x, I };
+  };
+  const bom = montar((s) => { Object.assign(s.nac.ARG, { ind: 15, tec: 45, estab: 70, crise: 0 }); s.paises.DEU.estabilidade = 80; });
+  const marcos = [];
+  while (bom.x.status === 'execucao') { bom.s.turno++; bom.s.nac.ARG.estab = 70; bom.s.nac.ARG.crise = 0; bom.s.crises = []; bom.I.passo(bom.s); marcos.push(bom.x.ganhos?.industria || 0); } // só o que esta iniciativa fez
+  assert.equal(bom.x.status, 'concluida');
+  assert.equal(bom.x.diario.filter((d) => /concluída/.test(d[1])).length, 5);
+  assert.ok(marcos[10] === 0 && marcos.at(-1) > 1, 'a indústria só cresce depois da etapa de capacidade produtiva');
+  assert.ok(bom.x.ganhos.industria > 1 && bom.x.ganhos.tecnologia > 1);
+  // parceiro em colapso: etapas falham e a iniciativa fracassa
+  const ruim = montar((s) => { Object.assign(s.nac.ARG, { ind: 15, tec: 10 }); });
+  while (ruim.x.status === 'execucao') { ruim.s.turno++; ruim.s.nac.ARG.estab = 8; ruim.s.nac.ARG.crise = ruim.s.turno + 12; ruim.I.passo(ruim.s); }
+  assert.ok(['fracassada', 'abandonada'].includes(ruim.x.status), ruim.x.status);
+  assert.ok(!ruim.x.ganhos?.industria);
+});
+
+test('iniciativas: falta de dinheiro busca investidor, governo novo revê, conclusão abre continuação', () => {
+  const s = M.novoEstado(3), I = globalThis.Inic;
+  assert.equal(I.propor(s, 'BRA', 'corredor', { convidados: ['ARG'] }), null);
+  const x = s.inic.at(-1); x.posicao = { ARG: true }; s.turno = x.prazo; I.passo(s);
+  s.nac.ARG.divida = 150; s.paises.BRA.divida = s.paises.BRA.pib * 1.5;
+  for (let i = 0; i < 12; i++) { s.turno++; I.passo(s); }
+  assert.ok(x.investidor, 'não procurou investidor');
+  s.nac.ARG.divida = 40; s.paises.BRA.divida = s.paises.BRA.pib * 0.6;
+  while (x.status === 'financiamento') { s.turno++; I.passo(s); }
+  s.turno++; I.passo(s);
+  s.nac.ARG.linha = 'centro'; s.nac.ARG.trocas++; s.turno++; I.passo(s);
+  assert.ok(x.diario.some((d) => /novo governo/.test(d[1])));
+  x.meses = 1; s.nac.ARG.estab = 80; s.paises.BRA.estabilidade = 80; s.crises = []; s.turno++; I.passo(s);
+  assert.equal(x.status, 'concluida');
+  assert.ok(s.oportunidades.some((o) => o.origem === x.id));
+});
+
+test('iniciativas em partidas longas: resultados variados e cadeias de desenvolvimento', async () => {
+  const T = {}; let cadeia = 0;
+  for (const seed of [1, 2, 3]) {
+    const j = J.novaPartida(seed), v = new Map();
+    for (let i = 0; i < 720; i++) { await J.avancar(j, op); for (const x of j.estado.inic) v.set(x.id, x); }
+    for (const x of v.values()) { T[x.status] = (T[x.status] || 0) + 1; cadeia = Math.max(cadeia, x.nivel || 0); }
+    assert.deepEqual(M.auditar(j.estado), []);
+  }
+  assert.ok(T.concluida && T.parcial && T.fracassada && T.abandonada && T.rejeitada, JSON.stringify(T));
+  assert.ok(T.concluida > T.fracassada + T.abandonada, JSON.stringify(T));
+  assert.ok(cadeia >= 2, 'sem cadeias');
 });

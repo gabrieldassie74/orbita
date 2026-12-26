@@ -13,6 +13,7 @@
     G.Sociedade.passo(s);
     G.Org.passo(s);
     G.Inic.passo(s);
+    G.Reconhecimento.passo(s);
     G.Comercio.passo(s);
     G.Cosmos.passo(s);
     s.tratados = s.tratados.filter((t) => t.status === 'vigente' || s.turno - t.fim < 60);

@@ -111,7 +111,7 @@
     if (s.turno >= n.eleicao) {
       if (sis === 'poder concentrado') {
         n.eleicao = s.turno + 60;
-        if (n.estab < 30 && rnd(s) < 0.6) mudarGoverno(s, iso, LINHAS.filter((l) => l !== n.linha)[Math.floor(rnd(s) * 3)], 'ruptura interna');
+        if (n.estab < 30 && rnd(s) < 0.6) (mudarGoverno(s, iso, LINHAS.filter((l) => l !== n.linha)[Math.floor(rnd(s) * 3)], 'ruptura interna'), G.Reconhecimento.ruptura(s, iso));
       } else eleger(s, iso, 'calendário eleitoral');
     }
   }

@@ -61,7 +61,7 @@
   };
 
   const M = () => G.Motor, W = () => G.Mundo;
-  const abertas = (s) => s.inic.filter((x) => x.status === 'negociacao' || x.status === 'execucao');
+  const abertas = (s) => s.inic.filter((x) => ['negociacao', 'financiamento', 'execucao'].includes(x.status));
   const doPais = (s, iso) => s.inic.filter((x) => x.partes.includes(iso) || (x.status === 'negociacao' && x.convidados.includes(iso)));
   const capacidade = (s, iso) => { const pib = W().cap(s, iso).pib; return pib > 5000 ? 5 : pib > 1000 ? 4 : pib > 200 ? 3 : pib > 30 ? 2 : 1; };
   const sub = (iso) => W().BASE[iso].sub;
@@ -69,7 +69,7 @@
   const anotar = (s, texto, iso) => M().kit.registrar(s, 'projeto', texto, G.Dados.IDS.includes(iso) ? iso : null);
   const relevante = (s, x) => G.Dados.IDS.some((i) => x.partes.includes(i) || x.lider === i) || W().cap(s, x.lider).pib > 1000;
 
-  function iniciar(s) { s.inic ||= []; s.seqInic ||= 1; }
+  function iniciar(s) { s.inic ||= []; s.seqInic ||= 1; s.oportunidades ||= []; }
 
   function falta(s, iso, k) {
     const t = T[k];
@@ -103,12 +103,20 @@
     const erro = falta(s, lider, k);
     if (erro) return erro;
     const t = T[k], min = t[5], req = t[7] || {};
+    const regra = G.Inic.REGRAS?.[k];
+    const naturais = regra?.parceiros?.(s, lider); // algumas só fazem sentido com certos países
     let convidados = (ideia.convidados || []).filter((i) => i !== lider && W().BASE[i] && W().rel(s, lider, i) > -30).slice(0, 20);
-    if (min > 1 && convidados.length < min - 1) convidados = candidatos(s, lider);
+    if (regra?.serve && convidados.length) { // o parceiro pedido vale, se a iniciativa fizer sentido para ele
+      convidados = convidados.filter((i) => regra.serve(s, lider, i));
+      if (!convidados.length) return 'o parceiro escolhido não se enquadra nesta iniciativa';
+    } else if (naturais && !naturais.some((i) => convidados.includes(i))) convidados = naturais;
+    else if (min > 1 && convidados.length < min - 1) convidados = candidatos(s, lider);
     if (req.rel !== undefined) convidados = convidados.filter((i) => W().rel(s, lider, i) >= req.rel);
     if (convidados.length < min - 1) return 'não há parceiros próximos o bastante';
     const x = { id: 'I' + s.seqInic++, k, nome: typeof ideia.nome === 'string' && ideia.nome && !s.inic.some((y) => y.nome === ideia.nome) ? ideia.nome.slice(0, 60) : `${t[0]} (${nome(lider)}, ${M().data(s.turno).ano})`,
       proposito: ideia.proposito, lider, convidados, partes: [lider], cotas: {}, status: 'negociacao', desde: s.turno, prazo: s.turno + (convidados.length ? 4 : 1), rodada: 1, meses: t[3] * 12, f: 0, parado: 0 };
+    const o = s.oportunidades.findIndex((y) => y.iso === lider && y.k === k); // continuação de algo já feito
+    if (o >= 0) { const [y] = s.oportunidades.splice(o, 1); Object.assign(x, { origem: y.origem, origemNome: y.origemNome, nivel: y.nivel }); }
     s.inic.push(x);
     if (relevante(s, x)) anotar(s, `${nome(lider)} propõe: ${x.nome}${convidados.length ? `, com convite a ${convidados.length} país(es)` : ''}.`, lider);
     return null;
@@ -121,7 +129,7 @@
       return abertas(s).filter((y) => y.partes.includes(i)).length < capacidade(s, i) && vontade(s, x, i) > 0.35;
     }));
     if (aceitos.length + 1 >= t[5]) {
-      x.partes = [x.lider, ...aceitos]; x.status = 'execucao'; x.ini = s.turno;
+      x.partes = [x.lider, ...aceitos]; x.status = 'financiamento'; x.aprovada = s.turno;
       if (relevante(s, x)) anotar(s, `Aprovada: ${x.nome}, com ${x.partes.map(nome).slice(0, 5).join(', ')}${x.partes.length > 5 ? ' e outros' : ''}.`, x.lider);
       return;
     }
@@ -137,7 +145,7 @@
 
   function aplicar(s, x, fracao) {
     const e = T[x.k][6], D = G.Dados;
-    const beneficiados = x.k === 'emprestimo' ? x.partes.slice(1) : x.partes; // no empréstimo, quem financia ganha influência; quem recebe, a obra
+    const beneficiados = x.k === 'emprestimo' || G.Inic.REGRAS?.[x.k]?.recebe ? x.partes.slice(1) : x.partes; // no empréstimo, quem financia ganha influência; quem recebe, a obra
     for (const iso of x.partes) {
       const p = s.paises[iso], n = s.nac[iso], recebe = beneficiados.includes(iso), v = (q) => (e[q] || 0) * fracao;
       const interno = recebe ? 1 : 0;
@@ -163,7 +171,7 @@
 
   function encerrar(s, x, motivo) {
     x.fim = s.turno;
-    if (x.f >= 0.5) { x.status = 'parcial'; aplicar(s, x, x.f * 0.7); } else {
+    if (x.f >= 0.5) { x.status = 'parcial'; } else { // o que as etapas concluídas entregaram permanece
       x.status = 'abandonada';
       for (const i of x.partes) if (s.paises[i]) { s.paises[i].aprovacao = lim(s.paises[i].aprovacao - 1.5, 5, 92); s.paises[i].prestigio -= 1; }
       for (const i of x.partes.slice(1)) W().mudaRel(s, x.lider, i, -4);
@@ -180,7 +188,7 @@
   }
 
   function abandonar(s, iso, id) {
-    const x = s.inic.find((y) => y.id === id && (y.status === 'execucao' || y.status === 'negociacao') && y.partes.includes(iso));
+    const x = s.inic.find((y) => y.id === id && ['execucao', 'financiamento', 'negociacao'].includes(y.status) && y.partes.includes(iso));
     if (!x) return 'iniciativa não encontrada';
     if (x.status === 'negociacao') { x.status = 'rejeitada'; x.fim = s.turno; return null; }
     sair(s, x, iso, 'decisão do governo');
@@ -195,18 +203,35 @@
       else if (c.crise && rnd(s) < 0.015) sair(s, x, iso, 'crise interna');
       if (x.status !== 'execucao') return;
     }
-    const cap = W().cap(s, x.lider);
-    if (cap.estab < 25 || cap.dividaAlta) {
-      if (++x.parado >= 24) encerrar(s, x, cap.dividaAlta ? 'falta de orçamento' : 'instabilidade política');
+    G.Inic.revisarGovernos(s, x, sair);
+    if (x.status !== 'execucao') return;
+    const cap = W().cap(s, x.lider), velocidade = G.Inic.ritmo(s, x);
+    if (cap.estab < 25 || velocidade < 0.35) { // parado: procura quem financie antes de desistir
+      if (++x.parado === 6) G.Inic.buscarInvestidor(s, x);
+      if (x.parado >= 24) encerrar(s, x, cap.estab < 25 ? 'instabilidade política' : 'falta de dinheiro');
       return;
     }
     x.parado = 0;
     if (rnd(s) < 0.004) { x.meses += 12; x.atraso = (x.atraso || 0) + 12; if (relevante(s, x)) anotar(s, `Atraso de um ano em ${x.nome}.`, x.lider); }
     for (const iso of x.partes) if (s.paises[iso]) s.paises[iso].gastos.push({ c: t[4] * (x.cotas[iso] ?? 1), m: 1 });
-    x.f = Math.min(1, x.f + 1 / x.meses);
+    x.f = Math.min(1, x.f + velocidade / x.meses);
+    const r = G.Inic.REGRAS?.[x.k];
+    if (r?.mensal) G.Inic.contar(s, x, () => r.mensal(s, x));
+    if (!G.Inic.avancarFases(s, x, aplicar, (texto) => relevante(s, x) && anotar(s, texto, x.lider))) {
+      x.status = 'fracassada'; x.fim = s.turno;
+      for (const i of x.partes) if (s.paises[i]) { s.paises[i].aprovacao = lim(s.paises[i].aprovacao - 2, 5, 92); s.paises[i].prestigio -= 1.5; }
+      for (const i of x.partes.slice(1)) W().mudaRel(s, x.lider, i, -5);
+      if (relevante(s, x)) anotar(s, `Fracassa: ${x.nome} não cumpre as metas pela segunda vez.`, x.lider);
+      return;
+    }
     if (x.f >= 1 - 1e-9) {
-      x.f = 1; x.status = 'concluida'; x.fim = s.turno; aplicar(s, x, 1);
-      if (relevante(s, x)) anotar(s, `Iniciativa concluída: ${x.nome}.`, x.lider);
+      x.f = 1; x.fim = s.turno;
+      x.status = x.qualidade < 60 ? 'parcial' : 'concluida'; // sucesso parcial ou pleno
+      x.superou = x.qualidade >= 85 && !x.falhas;
+      if (x.status === 'concluida') G.Inic.abrirCaminho(s, x);
+      r?.concluir?.(s, x);
+      if (r?.vigora) x.vigente = s.turno + r.vigora;
+      if (relevante(s, x)) anotar(s, `${x.status === 'parcial' ? 'Sucesso parcial' : x.superou ? 'Resultado acima do esperado' : 'Iniciativa concluída'}: ${x.nome}.`, x.lider);
     }
   }
 
@@ -231,12 +256,20 @@
     iniciar(s);
     for (const x of s.inic) {
       if (x.status === 'negociacao' && s.turno >= x.prazo) fecharNegociacao(s, x);
+      else if (x.status === 'financiamento') { if (!G.Inic.financiar(s, x)) encerrar(s, x, 'não conseguiu financiamento'); }
       else if (x.status === 'execucao') executarMes(s, x);
     }
+    G.Inic.vigentesMes(s);
+    G.Inic.seguir(s);
+    G.Inic.daOrganizacao(s);
     propostasDoMundo(s);
     // histórico leve: recusadas saem em 2 anos; as demais ficam 40 anos, no máximo 250
+    for (const x of s.inic) if (x.fim !== undefined && x.gov !== false) { // encerrada: guarda só o que se consulta depois (mantém a partida leve)
+      x.gov = false; delete x.atrasando; delete x.coberto; delete x.captado; delete x.posicao; delete x.cotas; x.cotas = {};
+      if (!relevante(s, x)) { delete x.diario; delete x.ganhos; delete x.proposito; x.convidados = []; }
+    }
     const fim = s.inic.filter((x) => x.fim !== undefined && s.turno - x.fim < (x.status === 'rejeitada' ? 24 : 480));
-    const guardar = new Set(fim.slice(-250));
+    const guardar = new Set(fim.slice(-150).concat(s.inic.filter((x) => x.vigente)));
     s.inic = s.inic.filter((x) => x.fim === undefined || guardar.has(x));
   }
 
