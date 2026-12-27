@@ -53,19 +53,21 @@ test('resposta malformada e queda de rede não quebram o turno', async () => {
 });
 
 test('20 anos, várias sementes: nada explode nem zera', async () => {
-  for (let k = 1; k <= 8; k++) {
+  const fora = []; // mesmo critério (todo país, em toda semente); a lista inteira aparece na falha
+  for (let k = 1; k <= 40; k++) {
     const j = await rodar(k, 240);
     for (const id of D.IDS) {
       const p = j.estado.paises[id];
       for (const [nome, v] of Object.entries(p)) if (typeof v === 'number') assert.ok(Number.isFinite(v), id + ' ' + nome);
-      assert.ok(p.pib > p.pib0 * 0.6 && p.pib < p.pib0 * 4, `${id} PIB ${p.pib / p.pib0}`);
-      assert.ok(p.divida / p.pib < 2, `${id} dívida ${p.divida / p.pib}`);
+      if (!(p.pib > p.pib0 * 0.6 && p.pib < p.pib0 * 4)) fora.push(`semente ${k}: ${id} PIB ${(p.pib / p.pib0).toFixed(3)}`);
+      if (!(p.divida / p.pib < 2)) fora.push(`semente ${k}: ${id} dívida ${(p.divida / p.pib).toFixed(2)}`);
     }
     if (k === 1) {
       const e = j.estado;
       console.log(D.IDS.map((id) => `${id} pib x${(e.paises[id].pib / e.paises[id].pib0).toFixed(2)} div ${(e.paises[id].divida / e.paises[id].pib * 100).toFixed(0)} inf ${e.paises[id].inflacao.toFixed(1)} apr ${e.paises[id].aprovacao.toFixed(0)}`).join(' | '), 'acordos', e.acordos.length, 'sancoes', Object.keys(e.sancoes).length, 'tar', JSON.stringify(e.tarifas), 'rel', JSON.stringify(e.relacoes, (k, v) => typeof v === 'number' ? Math.round(v) : v), 'kb', Math.round(JSON.stringify(e).length / 1024), Math.round(JSON.stringify(j.log).length / 1024));
     }
   }
+  assert.deepEqual(fora, []);
 });
 
 test('romper acordo desfaz o acordo e custa prestígio e confiança', () => {
@@ -712,7 +714,8 @@ test('desenvolvimento: mesma regra para todos, ciclos variam por partida e a mem
 test('organizações: fim com sucessora, que herda a função', async () => {
   // a ONU pode acabar sem sucessora (é raro, mas a regra permite): a continuidade é cobrada da maioria das partidas
   let segue = 0;
-  for (let seed = 1; seed <= 3; seed++) {
+  const N = 9;
+  for (let seed = 1; seed <= N; seed++) {
     const j = J.novaPartida(seed);
     for (let i = 0; i < 1800; i++) await J.avancar(j, op);
     const s = j.estado;
@@ -720,7 +723,7 @@ test('organizações: fim com sucessora, que herda a função', async () => {
     assert.ok(s.orgs.filter((o) => o.sucessora).every((o) => o.fim !== null));
     assert.deepEqual(M.auditar(s), []);
   }
-  assert.ok(segue >= 2, `a função da ONU continuou em ${segue} de 3`);
+  assert.ok(segue >= Math.ceil(N * 2 / 3), `a função da ONU continuou em ${segue} de ${N}`); // a mesma proporção de 2 em 3
 });
 
 test('guerra: a avaliação conta a defesa coletiva antes do ataque, e é a mesma conta da guerra', () => {
