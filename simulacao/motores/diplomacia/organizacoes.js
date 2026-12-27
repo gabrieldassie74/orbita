@@ -248,6 +248,22 @@
     }
   }
 
+  // Sem organização universal, as potências podem negociar outra (como a Liga deu lugar à ONU). Leva anos, é mais
+  // provável com o mundo em guerra e só nasce se a maioria das cinco maiores economias aderir.
+  function refundar(s) {
+    if (ativas(s).some((o) => papel(o) === 'ONU')) return void delete s.semUniversal;
+    s.semUniversal ??= s.turno;
+    if (s.turno - s.semUniversal < 60 || rnd(s) >= (s.guerras.length ? 0.15 : 0.04)) return;
+    const grandes = W.ISOS.slice().sort((a, b) => W.cap(s, b).pib - W.cap(s, a).pib).slice(0, 5);
+    const membros = W.ISOS.filter((i) => interesse(s, i, 'coalizao', grandes) + rnd(s) * 0.5 > 0.8);
+    const veto = grandes.filter((i) => membros.includes(i));
+    if (veto.length < 3 || membros.length < W.ISOS.length / 2) return anotar(s, 'acordo', 'Fracassa a negociação de uma nova organização universal: faltam as grandes potências ou a maioria dos países.', grandes[0]);
+    const o = nova(s, { tipo: 'coalizao', contrib: 0.05 }, membros, { nome: `Organização das Nações (${G.Motor.data(s.turno).ano})`, funcao: 'ONU', funcoes: ['sancao', 'paz', 'missao'], fundadores: membros.slice() });
+    o.veto = veto; o.regra = 'veto'; delete s.semUniversal;
+    historico(s, o, 'fundação');
+    anotar(s, 'acordo', `Nasce a ${o.nome}, nova organização universal com ${membros.length} membros. Veto: ${veto.map(nome).join(', ')}.`, o.lider);
+  }
+
   // Vida anual de cada organização: disputas, suspensões, saídas, adesões, liderança, reforma, dissolução.
   function revisarOrg(s, o) {
     if (o.membros.length < 2) return;
@@ -334,7 +350,7 @@
     s.multi = s.multi.filter((t) => t.status !== 'encerrado' || s.turno - t.fim < 120);
     s.orgs = s.orgs.filter((o) => !o.fim || s.turno - o.fim < 240);
     if (s.turno % 12 === 5) efeitos(s);
-    if (s.turno % 12 === 8 && s.agencias) assumirFuncoes(s);
+    if (s.turno % 12 === 8 && s.agencias) { refundar(s); assumirFuncoes(s); }
     G.Processos.passo(s);
     G.Defesa.passo(s);
     G.Fiscalizacao.passo(s);
@@ -342,7 +358,7 @@
   // Efeitos anuais, proporcionais à efetividade.
   function efeitos(s) {
     for (const o of ativas(s)) {
-      if (!o.fundadores || o.antecessora) continue; // as históricas já estão refletidas no ponto de partida, e quem as sucede continua o mesmo trabalho, sem ganho extra
+      if (!o.fundadores || o.antecessora || o.funcao === 'ONU') continue; // as históricas já estão refletidas no ponto de partida, e quem as sucede continua o mesmo trabalho, sem ganho extra
       const f = o.efet / 100;
       for (const i of votosDe(o)) {
         const p = s.paises[i], n = s.nac[i];
