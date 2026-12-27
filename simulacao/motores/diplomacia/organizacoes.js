@@ -206,6 +206,7 @@
   };
   // Dissidência: quem se dá mal com o comando sai junto e cria uma concorrente.
   function cindir(s, o) {
+    if (!o.lider) return; // sem comando não há de quem discordar
     const fora = o.membros.filter((i) => i !== o.lider && W.rel(s, i, o.lider) < 5 && !o.veto.includes(i)).slice(0, Math.floor(o.membros.length / 2));
     if (fora.length < 3) return;
     for (const i of fora) sair(s, o, i, 'dissidência');

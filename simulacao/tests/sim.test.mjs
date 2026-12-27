@@ -760,7 +760,7 @@ test('revanche: só o agredido guarda a mágoa, e ela esfria com a paz e o tempo
 
 test('países fora dos cinco também guerreiam, e há vitórias além de cessar-fogo', async () => {
   const agressores = new Set(), fins = new Set();
-  for (const seed of [1, 2]) {
+  for (const seed of [1, 2, 3, 4, 5]) {
     const j = J.novaPartida(seed);
     for (let i = 0; i < 600; i++) await J.avancar(j, { rodadas: 1, teto: 1e9 });
     for (const g of j.estado.registroGuerras || []) { agressores.add(g.a); if (g.resultado) fins.add(g.resultado.split(' ')[0]); }
