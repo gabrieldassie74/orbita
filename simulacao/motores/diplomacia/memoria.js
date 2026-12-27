@@ -105,7 +105,9 @@
     // negociação direta, e mediação de uma potência que se dá bem com os dois
     const estaveis = G.Forcas.eco(s, a).estab > 50 && G.Forcas.eco(s, b).estab > 50;
     const mediador = ['USA', 'CHN', 'RUS', 'DEU', 'BRA', 'IND', 'FRA', 'GBR', 'JPN', 'TUR'].find((o) => o !== a && o !== b && W().rel(s, o, a) > 10 && W().rel(s, o, b) > 10);
-    if (rnd(s) < 0.025 + (estaveis ? 0.025 : 0) + x.elo / 1000 + (mediador ? 0.025 : 0)) {
+    // com a disputa quente e governos de linha dura, as conversas continuam, mas rendem menos
+    const trava = 1 - 0.3 * (d.grav ?? 1) - 0.25 * [a, b].filter((i) => G.Forcas.durao(s, i)).length;
+    if (rnd(s) < (0.025 + (estaveis ? 0.025 : 0) + x.elo / 1000 + (mediador ? 0.025 : 0)) * Math.max(0.15, trava)) {
       d.grav = lim(d.grav - 0.2 - rnd(s) * 0.25, 0, 1);
       if (d.grav <= 0.2) {
         G.Motor.kit.registrar(s, 'acordo', `${W().nome(a)} e ${W().nome(b)} resolvem pela negociação a disputa sobre ${d.tema}${mediador ? `, com mediação de ${W().nome(mediador)}` : ''}.`, a);

@@ -16,13 +16,24 @@
     const infra = p ? G.Economia.media(p.geo.infra) : 30 + c.ind;
     return lim((c.tec * 0.35 + lim(c.sup, 0, 100) * 0.2 + lim(infra, 0, 100) * 0.15 + c.estab * 0.3) / 80, 0.15, 1);
   }
+  // Qualidade relativa: tecnologia, ensino, infraestrutura e instituições em comparação com o topo do mundo.
+  // Por ser relativa, não satura: quando todos avançam, o que conta é quem avançou mais.
+  function indiceQualidade(s, iso) {
+    const c = W().cap(s, iso), p = s.paises[iso];
+    const infra = p ? G.Economia.media(p.geo.infra) : 30 + c.tec * 0.5;
+    return c.tec * 0.4 + lim(c.sup, 0, 100) * 0.2 + lim(infra, 0, 100) * 0.15 + c.estab * 0.25;
+  }
+  function topo(s) { const v = W().ISOS.map((i) => indiceQualidade(s, i)).sort((a, b) => a - b); return v[Math.floor(v.length * 0.95)]; }
+  // Quanto da fronteira esse conjunto permite alcançar.
+  const alcance = (s, iso) => lim(Math.pow(indiceQualidade(s, iso) / (s.topoQualidade ||= topo(s)), 3), 0.08, 1.1);
+
   const EFEITO = { decolagem: (cap) => 0.6 + 2 * cap, expansao: () => 0.6, maturidade: () => -0.2, estagnacao: () => -1.6, recuperacao: () => 0.8 };
 
   const doCiclo = (s, iso) => EFEITO[s.ciclo[iso]?.f || 'maturidade'](capacidade(s, iso));
   // Ritmo de crescimento que o estágio do país sustenta, em % ao ano.
   function ritmo(s, iso) {
     const pc = porPessoa(s, iso), cap = capacidade(s, iso);
-    const alvo = s.fronteira * (s.teto[iso] ?? 1); // patamar que as instituições e escolhas do país sustentam hoje
+    const alvo = s.fronteira * (s.teto[iso] ?? 1) * alcance(s, iso); // o que as escolhas do país e a qualidade acumulada sustentam hoje
     const atraso = Math.max(0, Math.log(alvo / Math.max(400, pc)));
     const alem = Math.max(0, Math.log(pc / alvo)); // acima do patamar, crescer exige inventar o caminho
     return 0.3 + atraso * cap * 0.9 - alem * 1.2 + doCiclo(s, iso);
@@ -75,7 +86,17 @@
     iniciar(s);
     if (s.turno % 12 !== 4) return;
     // instituições mudam devagar e de forma própria em cada país: o patamar alcançável sobe ou desce com elas
-    for (const i of W().ISOS) s.teto[i] = lim(s.teto[i] * Math.exp((rnd(s) - 0.5) * 0.09 + (W().cap(s, i).estab - 55) * 0.0002), 0.06, 1.4);
+    s.topoQualidade = topo(s);
+    // as escolhas de cada país variam, mas não se afastam para sempre: há uma volta lenta ao normal
+    for (const i of W().ISOS) s.teto[i] = lim(s.teto[i] * Math.exp((rnd(s) - 0.5) * 0.09 + (W().cap(s, i).estab - 55) * 0.0002 - 0.012 * Math.log(s.teto[i])), 0.15, 1.4);
+    // demografia de longo prazo: ondas de natalidade e migração que duram décadas, para cima ou para baixo, iguais em regra para todos
+    s.onda ||= {};
+    const peso = Math.min(1, s.turno / 600); // nas primeiras décadas vale a transição demográfica de partida
+    for (const i of W().ISOS) {
+      s.onda[i] = lim((s.onda[i] || 0) * 0.983 + (rnd(s) - 0.5) * 0.3, -1.2, 1.2); // % ao ano
+      const d = s.paises[i] || s.nac[i];
+      d.pop = Math.max(0.01, d.pop * (1 + s.onda[i] * peso / 100));
+    }
     s.fronteira *= 1.006; // o avanço técnico do mundo, que nenhum país puxa sozinho
     s.maiorPib = Math.max(...W().ISOS.map((i) => dados(s, i).pib));
     for (const iso of W().ISOS) {
@@ -86,5 +107,5 @@
     }
   }
 
-  G.Desenvolvimento = { doCiclo, impulso, CICLOS, iniciar, passo, ritmo, capacidade, mudar };
+  G.Desenvolvimento = { alcance, doCiclo, impulso, CICLOS, iniciar, passo, ritmo, capacidade, mudar };
 })(globalThis);

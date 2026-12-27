@@ -377,7 +377,10 @@
       }
       n.pib *= 1 + n.cresc / 1200;
       n.pop *= 1 + (pc < 2500 ? 2.2 : pc < 13000 ? 0.9 : 0.2) / 1200 * lim(1 - s.turno / 900, -0.1, 1) * (s.demografia?.[iso] ?? 1); // transição demográfica
-      n.tec = lim(n.tec + c.pd * 0.01 + 0.005 - Math.max(0, n.tec - 60) * 0.0006, 0, 100);
+      // ensino e tecnologia se pagam com renda: muita gente com pouca renda por habitante acumula devagar
+      const folego = 0.25 + 0.75 * Math.min(1, pc / ((s.fronteira || 80000) * 0.5));
+      n.tec = lim(n.tec + (c.pd * 0.01 + 0.005) * folego - Math.max(0, n.tec - 60) * 0.0006, 0, 100);
+      n.sup = lim(n.sup + (lim(10 + 70 * folego, 0, 90) - n.sup) * 0.0008, 0, 100);
 
       if (i % 12 === mes) revisar(s, iso);
     }

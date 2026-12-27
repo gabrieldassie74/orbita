@@ -155,7 +155,12 @@
         // potência nuclear não é levada à capitulação: o conflito estaciona
         g.placar = lim(g.placar, nuc(g.a) ? -45 : -100, nuc(g.b) ? 45 : 100);
         // quem não é um dos cinco decide aqui: quem perde pede paz; quem vence só aceita se já cansou
-        for (const id of [g.a, g.b]) if (!meu(id)) { const saldo = id === g.a ? g.placar : -g.placar; if (saldo < -20 || meses > 24 || estab(id) < 25) g.paz[id] = s.turno; }
+        for (const id of [g.a, g.b]) if (!meu(id)) {
+          // a linha dura recusa a paz e aposta na virada; quem foi agredido também resiste mais
+          const saldo = id === g.a ? g.placar : -g.placar, outro = id === g.a ? g.b : g.a;
+          const teima = G.Forcas.durao(s, id) || (G.Memoria.ver(s, id, outro).v?.[id] || 0) > 40;
+          if (saldo < (teima ? -45 : -20) || meses > (teima ? 48 : 24) || estab(id) < (teima ? 15 : 25)) g.paz[id] = s.turno;
+        }
         const querem = (id) => g.paz[id] !== undefined && s.turno - g.paz[id] <= 3;
         const colapso = [g.a, g.b].find((id) => estab(id) < 8);
         const termos = () => (Math.abs(g.placar) >= 25 ? encerrar(s, g, g.placar > 0 ? g.a : g.b, 0.4) : encerrar(s, g, null));

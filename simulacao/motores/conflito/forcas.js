@@ -105,7 +105,15 @@
     let h = 2166136261 ^ s.semente;
     for (const c of `${a}>${b}:${Math.floor(s.turno / 12)}`) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
     h ^= h >>> 13; h = Math.imul(h, 0x5bd1e995); h ^= h >>> 15;
-    return Math.exp((((h >>> 0) % 1001) / 1000 - 0.5) * 0.7 - (audacia(s, a) - 5) * 0.025);
+    return Math.exp((((h >>> 0) % 1001) / 1000 - 0.5) * 1.1 - (audacia(s, a) - 5) * 0.025);
+  }
+  // Governo de linha dura: nacionalista, ou (entre os cinco) de orientação audaz.
+  const durao = (s, i) => (s.paises[i] ? G.Memoria.orientacao(s, i).audacia > 1 : s.nac[i].linha === 'nacionalista');
+  // O custo político de não agir: uma disputa grave ou uma perda sofrida pesam, e mais sobre quem fez disso bandeira.
+  function pressao(s, a, b) {
+    const x = G.Memoria.ver(s, a, b);
+    const causa = Math.max(x.disputa ? Math.max(0, (x.disputa.grav ?? 1) - 0.4) / 0.6 : 0, (x.v?.[a] || 0) / 80);
+    return Math.min(1, causa) * (durao(s, a) ? 0.6 : 0.2);
   }
   // Só lê o mundo (nada de sorteio): pode ser consultada por qualquer governo, inclusive pela IA.
   function avaliar(s, a, b) {
@@ -117,10 +125,10 @@
     const fragil = (e.estab < 40 ? 0.3 : 0) + (e.divida > 130 ? 0.2 : 0) + (s.paises[a] && s.paises[a].aprovacao < 30 ? 0.15 : 0);
     const nuc = (nuclear(s, b) ? 0.9 : 0) + (aliados.some((x) => x.via && nuclear(s, x.o)) ? 0.3 : 0);
     // Só um motivo grave compensa o desgaste de abrir uma guerra, mesmo contra um alvo fraco.
-    const u = chance * (0.2 + 1.5 * m.nota) - (1 - chance) * 0.7 - custo * 0.3 - sanc * 0.4 - fragil - nuc - 0.4; // quanto mais grave o motivo, mais risco se aceita
+    const u = chance * (0.2 + 1.5 * m.nota) - (1 - chance) * 0.7 - custo * 0.3 - sanc * 0.4 - fragil - nuc - 0.4 + pressao(s, a, b); // quanto mais grave o motivo, mais risco se aceita
     // o mesmo cálculo sem ninguém de fora: serve para saber se foram terceiros que dissuadiram
     const sozinho = prevista(fa, forca(s, b) * 1.25 * erro(s, a, b));
-    const semTerceiros = sozinho * (0.2 + 1.5 * m.nota) - (1 - sozinho) * 0.7 - (forca(s, b) * 1.25 / (fa + forca(s, b) * 1.25)) * 0.3 - fragil - (nuclear(s, b) ? 0.9 : 0) - 0.4;
+    const semTerceiros = sozinho * (0.2 + 1.5 * m.nota) - (1 - sozinho) * 0.7 - (forca(s, b) * 1.25 / (fa + forca(s, b) * 1.25)) * 0.3 - fragil - (nuclear(s, b) ? 0.9 : 0) - 0.4 + pressao(s, a, b);
     return { a, b, coligados, semTerceiros, chance, real: prevista(fa, fd), fa, fd, reforco, aliados, sancoes: sanc, custo, nota: m.nota, causa: m.causa, utilidade: u };
   }
 
@@ -226,5 +234,5 @@
     return true;
   }
 
-  G.Forcas = { iniciar, passo, decidir, intervir, forca, bruta, indice, desgastar, nuclear, eco, proximidade, defensores, sancoes, lados, chanceDe, avaliar, alvos, limiar, disposicao, audacia };
+  G.Forcas = { durao, pressao, iniciar, passo, decidir, intervir, forca, bruta, indice, desgastar, nuclear, eco, proximidade, defensores, sancoes, lados, chanceDe, avaliar, alvos, limiar, disposicao, audacia };
 })(globalThis);
