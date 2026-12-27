@@ -201,12 +201,16 @@
     }
   }
 
+  // Quem pode cogitar uma guerra: tem forças armadas e orçamento para elas, e um governo de pé. Se compensa, e o que
+  // custa (força, aliados, sanções, fragilidade, arsenais), é a avaliação de risco que decide, não o tamanho do país.
+  const podeIniciar = (s, i) => s.mil[i].n > 0 && s.mil[i].g > 0 && eco(s, i).estab >= 30;
+
   // Uma vez por ano, cada país fora dos cinco pesa seus motivos (os cinco decidem pela própria pauta).
   function decidir(s) {
     const lacos = porPais(s);
     for (let k = s.turno % 12; k < W().ISOS.length; k += 12) {
       const a = W().ISOS[k];
-      if (!lacos[a] || s.ocupados?.[a] || G.Politica.inimigos(s, a).length || s.mil[a].n < 20 || G.Forcas.eco(s, a).estab < 30) continue;
+      if (!lacos[a] || s.ocupados?.[a] || G.Politica.inimigos(s, a).length || !podeIniciar(s, a)) continue;
       const todos = alvos(s, a, lacos), corte = limiar(audacia(s, a));
       for (const v of todos) if (v.utilidade <= corte && v.semTerceiros > corte) registrarEvitada(s, a, v.b, 'dissuasão', v.aliados[0]?.o ?? null);
       const av = todos[0];
@@ -234,5 +238,5 @@
     return true;
   }
 
-  G.Forcas = { durao, pressao, iniciar, passo, decidir, intervir, forca, bruta, indice, desgastar, nuclear, eco, proximidade, defensores, sancoes, lados, chanceDe, avaliar, alvos, limiar, disposicao, audacia };
+  G.Forcas = { podeIniciar, durao, pressao, iniciar, passo, decidir, intervir, forca, bruta, indice, desgastar, nuclear, eco, proximidade, defensores, sancoes, lados, chanceDe, avaliar, alvos, limiar, disposicao, audacia };
 })(globalThis);
