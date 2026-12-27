@@ -342,7 +342,7 @@
   // Efeitos anuais, proporcionais à efetividade.
   function efeitos(s) {
     for (const o of ativas(s)) {
-      if (!o.fundadores) continue; // as históricas já estão refletidas no ponto de partida
+      if (!o.fundadores || o.antecessora) continue; // as históricas já estão refletidas no ponto de partida, e quem as sucede continua o mesmo trabalho, sem ganho extra
       const f = o.efet / 100;
       for (const i of votosDe(o)) {
         const p = s.paises[i], n = s.nac[i];
