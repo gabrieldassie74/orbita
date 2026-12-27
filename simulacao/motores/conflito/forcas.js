@@ -14,7 +14,7 @@
     const p = s.paises[i];
     if (p) return { pib: p.pib, pop: p.pop, tec: p.tec, ind: p.industria, estab: p.estabilidade, infra: G.Economia.media(p.geo.infra), divida: p.divida / p.pib * 100 };
     const n = s.nac[i];
-    return { pib: n.pib, pop: n.pop, tec: n.tec, ind: n.ind, estab: n.estab, infra: 30 + n.tec * 0.5, divida: 60 };
+    return { pib: n.pib, pop: n.pop, tec: n.tec, ind: n.ind, estab: n.estab, infra: 30 + n.tec * 0.5, divida: n.divida ?? 0 }; // a dívida que o modelo acompanha (a das crises fiscais); sem dado, sem penalidade
   };
   const nuclear = (s, i) => !!(s.paises[i]?.nuclear || s.arsenais?.includes(i));
 

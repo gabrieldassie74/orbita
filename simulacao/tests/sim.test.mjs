@@ -825,3 +825,15 @@ test('contenção: só quem agride repetidamente enfrenta coalizão e custo', ()
   R.passo(s);
   assert.ok(s.contencao.RUS.membros.length >= 3);
 });
+
+test('guerra: a avaliação usa a dívida de cada país, e o tamanho do exército sozinho não proíbe agir', () => {
+  const s = M.novoEstado(3), F = globalThis.Forcas;
+  s.nac.TJK.divida = 40;
+  assert.equal(F.eco(s, 'TJK').divida, 40);
+  const leve = F.avaliar(s, 'TJK', 'UZB').fa;
+  s.nac.TJK.divida = 140;
+  assert.ok(F.avaliar(s, 'TJK', 'UZB').fa < leve, 'dívida alta reduz o fôlego para a guerra');
+  assert.ok(s.mil.TJK.n < 20 && F.podeIniciar(s, 'TJK'));
+  s.mil.TJK.n = 0;
+  assert.ok(!F.podeIniciar(s, 'TJK'), 'sem forças armadas não se inicia guerra');
+});
