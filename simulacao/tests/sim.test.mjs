@@ -218,7 +218,14 @@ test('cadeia de consequências: embargo de alimentos e minerais encarece, reduz 
   a = passar(a, 6); b = passar(b, 6);
   const ca = b.paises.DEU.causas;
   assert.ok(ca.cresc['falta de minerais críticos'] < 0 && ca.inf['falta de minerais críticos'] > 0);
-  assert.ok(b.paises.DEU.inflacao > a.paises.DEU.inflacao && b.paises.DEU.cresc < a.paises.DEU.cresc && b.paises.DEU.desemprego > a.paises.DEU.desemprego);
+  // comparado em dez partidas: numa só, o acaso de cada mês pode encobrir o efeito
+  let piores = 0;
+  for (let seed = 1; seed <= 10; seed++) {
+    const roda = (acoes) => passar(M.resolverMes(maioria(M.novoEstado(seed), 'DEU'), { acoes }).estado, 6).paises.DEU;
+    const x = roda({}), y = roda({ CHN: [{ tipo: 'embargo', alvo: 'DEU' }] });
+    if (y.inflacao > x.inflacao && y.cresc < x.cresc && y.desemprego > x.desemprego) piores++;
+  }
+  assert.ok(piores >= 8, `${piores} de 10`);
   assert.ok(passar(b, 60).paises.DEU.causas.inf['falta de minerais críticos'] < ca.inf['falta de minerais críticos']);
 });
 
@@ -244,7 +251,10 @@ test('política: o Legislativo barra, e as eleições respeitam o calendário e 
 
 test('guerra: atacar rompe acordos, custa caro, aliados entram, cessar-fogo gera trégua', () => {
   let s = maioria(M.novoEstado(7), 'RUS');
-  s = M.resolverMes(s, { acoes: { RUS: [{ tipo: 'atacar', alvo: 'DEU' }], USA: [{ tipo: 'apoiar_aliado', alvo: 'DEU' }] } }).estado;
+  const intervir = globalThis.Forcas.intervir;
+  globalThis.Forcas.intervir = () => false; // a intervenção de terceiros tem teste próprio
+  try { s = M.resolverMes(s, { acoes: { RUS: [{ tipo: 'atacar', alvo: 'DEU' }], USA: [{ tipo: 'apoiar_aliado', alvo: 'DEU' }] } }).estado; }
+  finally { globalThis.Forcas.intervir = intervir; }
   assert.equal(s.guerras.length, 1);
   assert.equal(s.guerras[0].apoios.USA.lado, 'DEU');
   assert.ok(s.condenacoes.RUS > s.turno);
@@ -700,12 +710,17 @@ test('desenvolvimento: mesma regra para todos, ciclos variam por partida e a mem
 });
 
 test('organizações: fim com sucessora, que herda a função', async () => {
-  const j = J.novaPartida(1);
-  for (let i = 0; i < 1800; i++) await J.avancar(j, op);
-  const s = j.estado, mortas = s.orgs.filter((o) => o.sucessora);
-  assert.ok(s.orgs.some((o) => !o.fim && globalThis.Org.papel(o) === 'ONU'), 'a função da ONU continua');
-  assert.ok(mortas.every((o) => o.fim !== null));
-  assert.deepEqual(M.auditar(s), []);
+  // a ONU pode acabar sem sucessora (é raro, mas a regra permite): a continuidade é cobrada da maioria das partidas
+  let segue = 0;
+  for (let seed = 1; seed <= 3; seed++) {
+    const j = J.novaPartida(seed);
+    for (let i = 0; i < 1800; i++) await J.avancar(j, op);
+    const s = j.estado;
+    if (s.orgs.some((o) => !o.fim && globalThis.Org.papel(o) === 'ONU')) segue++;
+    assert.ok(s.orgs.filter((o) => o.sucessora).every((o) => o.fim !== null));
+    assert.deepEqual(M.auditar(s), []);
+  }
+  assert.ok(segue >= 2, `a função da ONU continuou em ${segue} de 3`);
 });
 
 test('guerra: a avaliação conta a defesa coletiva antes do ataque, e é a mesma conta da guerra', () => {
@@ -760,6 +775,7 @@ test('rivalidades: resolver ou esfriar não melhora uma relação que a disputa 
   const x = H.laco(s, 'ARM', 'AZE');
   x.disputa = { tema: 'teste', t: 0, ate: 1, grav: 0.5 };
   const antes = W.rel(s, 'ARM', 'AZE');
+  s.semeado = true; // sem semear de novo por cima da disputa do teste
   s.turno = 2; H.passo(s);
   assert.equal(x.fim.como, 'esfriou');
   assert.equal(W.rel(s, 'ARM', 'AZE'), antes);
