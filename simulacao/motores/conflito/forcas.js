@@ -89,9 +89,9 @@
   const GRANDES = 'USA CHN DEU JPN IND GBR FRA ITA BRA CAN RUS KOR MEX AUS ESP IDN TUR SAU NLD CHE POL NGA EGY ZAF IRN ARG PAK BGD VNM ARE'.split(' ');
 
   // Forças efetivas dos dois lados, iguais na previsão e na guerra.
-  function lados(s, a, b, aliados) {
+  function lados(s, a, b, aliados, coligados = []) {
     const e = eco(s, a), sustento = 1 - (e.divida > 110 ? 0.1 : 0) - (e.estab < 40 ? 0.15 : 0);
-    const fa = forca(s, a) * proximidade(s, a, b) * sustento * (nuclear(s, b) ? 0.6 : 1);
+    const fa = (forca(s, a) * proximidade(s, a, b) * sustento + Math.min(160, coligados.reduce((t, x) => t + x.f, 0))) * (nuclear(s, b) ? 0.6 : 1);
     const reforco = Math.min(160, aliados.reduce((t, x) => t + x.f, 0));
     return [fa, forca(s, b) * 1.25 + reforco, reforco];
   }
@@ -109,7 +109,9 @@
   }
   // Só lê o mundo (nada de sorteio): pode ser consultada por qualquer governo, inclusive pela IA.
   function avaliar(s, a, b) {
-    const aliados = defensores(s, a, b), [fa, fd, reforco] = lados(s, a, b, aliados.map((x) => ({ ...x, f: x.f * x.p }))), chance = prevista(fa, fd * erro(s, a, b)); // a chance que o governo acredita ter
+    const esperado = (l) => l.map((x) => ({ ...x, f: x.f * x.p }));
+    const coligados = G.Recuperacao.parceiros(s, a, b), ids = new Set(coligados.map((x) => x.o));
+    const aliados = defensores(s, a, b).filter((x) => !ids.has(x.o)), [fa, fd, reforco] = lados(s, a, b, esperado(aliados), esperado(coligados)), chance = prevista(fa, fd * erro(s, a, b)); // a chance que o governo acredita ter
     const m = G.Memoria.motivo(s, a, b), sanc = sancoes(s, a, b), e = eco(s, a);
     const custo = fd / (fa + fd);
     const fragil = (e.estab < 40 ? 0.3 : 0) + (e.divida > 130 ? 0.2 : 0) + (s.paises[a] && s.paises[a].aprovacao < 30 ? 0.15 : 0);
@@ -119,7 +121,7 @@
     // o mesmo cálculo sem ninguém de fora: serve para saber se foram terceiros que dissuadiram
     const sozinho = prevista(fa, forca(s, b) * 1.25 * erro(s, a, b));
     const semTerceiros = sozinho * (0.2 + 1.5 * m.nota) - (1 - sozinho) * 0.7 - (forca(s, b) * 1.25 / (fa + forca(s, b) * 1.25)) * 0.3 - fragil - (nuclear(s, b) ? 0.9 : 0) - 0.4;
-    return { a, b, semTerceiros, chance, real: prevista(fa, fd), fa, fd, reforco, aliados, sancoes: sanc, custo, nota: m.nota, causa: m.causa, utilidade: u };
+    return { a, b, coligados, semTerceiros, chance, real: prevista(fa, fd), fa, fd, reforco, aliados, sancoes: sanc, custo, nota: m.nota, causa: m.causa, utilidade: u };
   }
 
   // Alvos que o governo tem motivo para considerar: disputas, mágoas e rivalidades, nunca um país qualquer.

@@ -805,3 +805,23 @@ test('terceiros podem intervir e evitar a guerra, e isso fica registrado', () =>
   }
   assert.ok(evitou);
 });
+
+test('recuperação: o agredido recebe ajuda paga por terceiros e pode ganhar parceiros para uma retomada', () => {
+  const s = M.novoEstado(4), R = globalThis.Recuperacao;
+  globalThis.Memoria.agressao(s, 'RUS', 'UKR');
+  assert.deepEqual(R.parceiros(s, 'RUS', 'UKR'), []); // o agressor não ganha parceiros
+  assert.ok(R.parceiros(s, 'UKR', 'RUS').length > 0);
+  const antes = s.mil.UKR.k;
+  s.turno = 7; R.passo(s);
+  assert.ok(s.mil.UKR.k > antes && s.apoioRec.UKR.por.length > 0);
+});
+
+test('contenção: só quem agride repetidamente enfrenta coalizão e custo', () => {
+  const s = M.novoEstado(4), R = globalThis.Recuperacao;
+  s.registroGuerras = [{ a: 'RUS', t: 0 }];
+  s.turno = 7; R.passo(s);
+  assert.deepEqual(s.contencao, {});
+  s.registroGuerras.push({ a: 'RUS', t: 5 });
+  R.passo(s);
+  assert.ok(s.contencao.RUS.membros.length >= 3);
+});

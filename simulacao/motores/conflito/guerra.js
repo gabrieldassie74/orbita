@@ -14,8 +14,8 @@
   const inimigos = (s, id) => s.guerras.filter((g) => g.a === id || g.b === id).map((g) => (g.a === id ? g.b : g.a));
   const forcaDe = (s, id) => G.Forcas.forca(s, id);
   // Forças dos dois lados: a mesma conta da avaliação, mais o apoio decidido durante a guerra.
-  function lados(s, a, b, apoios = {}, aliados = G.Forcas.defensores(s, a, b)) {
-    let [fa, fd] = G.Forcas.lados(s, a, b, aliados);
+  function lados(s, a, b, apoios = {}, aliados = G.Forcas.defensores(s, a, b), coligados = []) {
+    let [fa, fd] = G.Forcas.lados(s, a, b, aliados, coligados);
     for (const [o, x] of Object.entries(apoios)) {
       if (aliados.some((y) => y.o === o) && x.lado === b) continue; // já contado na defesa coletiva
       const f = forcaDe(s, o) * (x.nivel === 'limitado' ? 0.12 : 0.3) * G.Forcas.proximidade(s, o, b);
@@ -45,10 +45,11 @@
     const av = G.Forcas.avaliar(s, id, a), causa = av.causa;
     const gid = 'G' + s.seq++;
     const entram = av.aliados.filter((x) => k.aleatorio(s) < x.p);
-    (s.registroGuerras ||= []).push({ g: gid, a: id, b: a, causa, t: s.turno, chance: Math.round(av.chance * 100) / 100, real: Math.round(av.real * 100) / 100, utilidade: Math.round(av.utilidade * 100) / 100, fa: Math.round(av.fa), fd: Math.round(av.fd), reforco: Math.round(av.reforco), sancoes: Math.round(av.sancoes * 100) / 100, previstos: av.aliados.map((x) => x.o), aliados: entram.map((x) => x.o), antesA: retrato(s, id), antesB: retrato(s, a) });
+    const coligados = av.coligados.filter((x) => k.aleatorio(s) < x.p);
+    (s.registroGuerras ||= []).push({ coligados: coligados.map((x) => x.o), g: gid, a: id, b: a, causa, t: s.turno, chance: Math.round(av.chance * 100) / 100, real: Math.round(av.real * 100) / 100, utilidade: Math.round(av.utilidade * 100) / 100, fa: Math.round(av.fa), fd: Math.round(av.fd), reforco: Math.round(av.reforco), sancoes: Math.round(av.sancoes * 100) / 100, previstos: av.aliados.map((x) => x.o), aliados: entram.map((x) => x.o), antesA: retrato(s, id), antesB: retrato(s, a) });
     if (s.registroGuerras.length > 200) s.registroGuerras.shift();
     G.Memoria.agressao(s, id, a);
-    s.guerras.push({ id: gid, causa, a: id, b: a, t: s.turno, placar: 0, apoios: {}, paz: {}, baixas: { [id]: 0, [a]: 0 }, aliados: entram.map((x) => ({ o: x.o, f: x.f, via: x.via })), moral: Math.exp((k.aleatorio(s) - 0.5) * 1.4), sancoes: av.sancoes }); // moral: a resistência que ninguém consegue prever
+    s.guerras.push({ id: gid, causa, a: id, b: a, t: s.turno, placar: 0, apoios: {}, paz: {}, baixas: { [id]: 0, [a]: 0 }, aliados: entram.map((x) => ({ o: x.o, f: x.f, via: x.via })), coligados: coligados.map((x) => ({ o: x.o, f: x.f })), moral: Math.exp((k.aleatorio(s) - 0.5) * 1.4), sancoes: av.sancoes }); // moral: a resistência que ninguém consegue prever
     s.acordos = s.acordos.filter((x) => par(x.de, x.para) !== par(id, a));
     if (meu(id) && meu(a)) { s.relacoes[par(id, a)] = -100; anotar(s, id, a, `${nome(id)} ataca ${nome(a)}.`, -100); } else mudaRel(s, id, a, -100 - G.Mundo.rel(s, id, a));
     for (const o of G.Mundo.ATORES) if (o !== id && o !== a) {
@@ -133,7 +134,7 @@
     ocupacao(s);
     for (const g of [...s.guerras]) {
       const aliados = (g.aliados ||= G.Forcas.defensores(s, g.a, g.b));
-      const [fa, base] = lados(s, g.a, g.b, g.apoios, aliados), fd = base * (g.moral || 1), meses = s.turno - g.t;
+      const [fa, base] = lados(s, g.a, g.b, g.apoios, aliados, g.coligados), fd = base * (g.moral || 1), meses = s.turno - g.t;
       g.placar += (G.Forcas.chanceDe(fa, fd) - 0.5) * 18 + (k.aleatorio(s) - 0.5) * 18;
       for (const id of [g.a, g.b]) {
         const p = s.paises[id], outro = id === g.a ? fd : fa;
