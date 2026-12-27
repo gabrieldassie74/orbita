@@ -228,6 +228,26 @@
     anotar(s, 'acordo', `A organização ${o.nome} é dissolvida.`, o.fundadores?.[0] || o.lider);
   }
 
+  // Função sem dono: uma organização existente pode assumi-la, se tiver capacidade (tipo, efetividade, peso dos membros)
+  // e interesse (os membros votam). Sem candidata apta, a lacuna fica: cooperação não nasce por decreto.
+  const APTOS = { sancao: 'politico coalizao defesa economico', paz: 'politico coalizao defesa', missao: 'politico coalizao defesa', mediacao: 'politico coalizao economico',
+    resgate: 'financeiro economico', obra: 'financeiro economico', coesao: 'economico politico', estimulo: 'economico coalizao', cota: 'economico', painel: 'economico', saude: 'ciencia politico' };
+  function assumirFuncoes(s) {
+    const vivas = ativas(s), feitas = new Set(vivas.flatMap((o) => G.Instituicoes.competencia(o)));
+    const orfas = Object.keys(APTOS).filter((f) => !feitas.has(f));
+    if (!orfas.length) return;
+    const pib = (m) => m.reduce((t, i) => t + W.cap(s, i).pib, 0), mundo = pib(W.ISOS);
+    for (const f of orfas) {
+      const aptas = vivas.filter((o) => APTOS[f].split(' ').includes(o.tipo) && o.efet >= 45 && o.membros.length >= 5 && pib(o.membros) >= mundo * 0.1)
+        .sort((a, b) => b.efet * pib(b.membros) - a.efet * pib(a.membros));
+      const o = aptas.find((x) => votar(s, { ...x, veto: [], regra: 'qualificada' }, (m) => interesse(s, m, x.tipo, x.membros) + rnd(s) * 0.5 > 0.9).passou);
+      if (!o) continue;
+      o.funcoes = [...G.Instituicoes.competencia(o), f];
+      historico(s, o, `assume função: ${f}`);
+      anotar(s, 'acordo', `${o.nome} passa a exercer a função que estava sem responsável: ${G.Instituicoes.TIPOS[f].rotulo}.`, o.lider);
+    }
+  }
+
   // Vida anual de cada organização: disputas, suspensões, saídas, adesões, liderança, reforma, dissolução.
   function revisarOrg(s, o) {
     if (o.membros.length < 2) return;
@@ -314,6 +334,7 @@
     s.multi = s.multi.filter((t) => t.status !== 'encerrado' || s.turno - t.fim < 120);
     s.orgs = s.orgs.filter((o) => !o.fim || s.turno - o.fim < 240);
     if (s.turno % 12 === 5) efeitos(s);
+    if (s.turno % 12 === 8 && s.agencias) assumirFuncoes(s);
     G.Processos.passo(s);
     G.Defesa.passo(s);
     G.Fiscalizacao.passo(s);

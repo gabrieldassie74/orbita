@@ -90,7 +90,8 @@
       encerra: (s, p) => !(s.condenacoes[p.alvo] > s.turno),
       fim: (s, p) => { for (const i of p.impostas || []) if (!s.procs.some((q) => q !== p && q.status === 'em_execucao' && q.impostas?.includes(i) && q.alvo === p.alvo)) delete s.sancoes[i + '>' + p.alvo]; } },
     paz: { rotulo: 'mediação de cessar-fogo', meses: 1, dura: 24,
-      detectar: (s) => s.guerras.filter((g) => s.turno - g.t >= 4).map((g) => ({ alvo: g.a, outro: g.b, causa: 'guerra em curso', urgente: true })),
+      // fora da organização universal, um bloco só media guerras que envolvam os próprios membros
+      detectar: (s, o, m) => s.guerras.filter((g) => s.turno - g.t >= 4 && ((o.funcao || o.nome) === 'ONU' || m.includes(g.a) || m.includes(g.b))).map((g) => ({ alvo: g.a, outro: g.b, causa: 'guerra em curso', urgente: true })),
       interesse: (s, p, i) => (i === p.alvo || i === p.outro ? 0.2 : 0.7),
       aplicar: (s, p) => { const g = G.Politica.guerraEntre(s, p.alvo, p.outro); if (g) g.mediacao = true; },
       encerra: (s, p) => !G.Politica.guerraEntre(s, p.alvo, p.outro) },
