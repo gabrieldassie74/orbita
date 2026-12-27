@@ -200,7 +200,7 @@ Responda só com JSON: {"paises":[{"pais":"IND","projeto":"ind","propor":{"para"
     if (sorteio(s, id, 'guerra') < Math.max(0, D.PERFIS[id].risco - 6) * 0.002 && !Object.values(s.ocupacoes).some((o) => o.por === id)) {
       const alvo = Object.keys(D.BENEFICIOS).sort((a, b) => D.BENEFICIOS[a].resistencia - D.BENEFICIOS[b].resistencia)[Math.floor(sorteio(s, id, 'onde') * 3)];
       const temAval = (s.autorizacoes[id + '>' + alvo] || 0) > s.turno;
-      acoes.unshift({ tipo: temAval || sorteio(s, id, 'onu') > 0.6 ? 'invadir' : 'pedir_autorizacao_onu', alvo });
+      acoes.unshift({ tipo: temAval || !G.ONU.conselho(s) || sorteio(s, id, 'onu') > 0.6 ? 'invadir' : 'pedir_autorizacao_onu', alvo });
     }
     if (sorteio(s, id, 'inic') < 0.05) { // iniciativas pela prioridade do governo
       const prio = W.prioridades(s, id), chaves = Object.keys(G.Inic.T).filter((k) => !G.Inic.falta(s, id, k));

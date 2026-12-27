@@ -840,3 +840,15 @@ test('guerra: a avaliação usa a dívida de cada país, e o tamanho do exércit
   s.mil.TJK.n = 0;
   assert.ok(!F.podeIniciar(s, 'TJK'), 'sem forças armadas não se inicia guerra');
 });
+
+test('instituições: o Conselho é órgão da organização universal e funções sobrevivem à extinção', () => {
+  const s = M.novoEstado(3), onu = s.orgs.find((o) => o.nome === 'ONU'), C = globalThis.ONU.conselho;
+  assert.deepEqual(C(s).veto.slice().sort(), ['CHN', 'RUS', 'USA']);
+  onu.veto = ['USA', 'BRA'];
+  assert.deepEqual(C(s).veto, ['BRA', 'USA'], 'quem veta é o que a organização decidiu');
+  onu.fim = 1;
+  assert.equal(C(s), null);
+  const fmi = s.orgs.find((o) => o.nome === 'FMI');
+  fmi.funcoes = [...globalThis.Instituicoes.competencia(fmi), 'obra'];
+  assert.deepEqual(globalThis.Instituicoes.competencia(fmi), ['resgate', 'obra']);
+});

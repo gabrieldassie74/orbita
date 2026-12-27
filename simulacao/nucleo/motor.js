@@ -232,6 +232,7 @@
       : G.Projetos.prog(s, id).lista.length >= G.Projetos.slots(G.Mundo.cap(s, id)) ? 'sem orçamento e pessoal para mais um projeto' : G.Projetos.falta(s, id, acao.alvo, G.Mundo.cap(s, id));
     if (acao.tipo === 'encerrar_projeto') return G.Projetos.prog(s, id).lista.some((x) => x.k === acao.alvo) ? null : 'projeto não está em andamento';
     if (acao.tipo === 'propor_tratado') { const [iso, tipo] = String(acao.alvo).split(':'); return G.Mundo.BASE[iso] && iso !== id && G.Mundo.TRATADOS[tipo] ? null : 'alvo deve ser PAIS:tipo'; }
+    if (acao.tipo === 'pedir_autorizacao_onu' && !G.ONU.conselho(s)?.membros.includes(id)) return 'não há Conselho de Segurança que receba o pedido';
     if (acao.tipo === 'criar_organizacao') return G.Org.TIPOS[acao.alvo] ? null : 'tipo de organização desconhecido';
     if (acao.tipo === 'propor_multilateral') return G.Org.CATEGORIAS[acao.alvo] ? null : 'categoria desconhecida';
     if (acao.tipo === 'aderir_organizacao') return G.Org.ativas(s).some((o) => o.id === acao.alvo && !o.membros.includes(id)) ? null : 'organização não encontrada ou já é membro';
