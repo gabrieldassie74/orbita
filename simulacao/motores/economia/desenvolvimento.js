@@ -33,9 +33,10 @@
   // Ritmo de crescimento que o estágio do país sustenta, em % ao ano.
   function ritmo(s, iso) {
     const pc = porPessoa(s, iso), cap = capacidade(s, iso);
-    const alvo = s.fronteira * (s.teto[iso] ?? 1) * alcance(s, iso); // o que as escolhas do país e a qualidade acumulada sustentam hoje
-    const atraso = Math.max(0, Math.log(alvo / Math.max(400, pc)));
-    const alem = Math.max(0, Math.log(pc / alvo)); // acima do patamar, crescer exige inventar o caminho
+    const patamar = s.fronteira * (s.teto[iso] ?? 1); // o que as escolhas do país sustentam hoje
+    // a qualidade acumulada limita o quanto ainda se pode alcançar; ela não destrói a renda que o país já tem
+    const atraso = Math.max(0, Math.log(patamar * alcance(s, iso) / Math.max(400, pc)));
+    const alem = Math.max(0, Math.log(pc / patamar)); // acima do patamar, crescer exige inventar o caminho
     return 0.3 + atraso * cap * 0.9 - alem * 1.2 + doCiclo(s, iso);
   }
 
