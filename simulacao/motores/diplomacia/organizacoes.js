@@ -218,9 +218,9 @@
   function encerrarOrg(s, o) {
     o.fim = s.turno;
     const herdeiros = o.membros.filter((i) => interesse(s, i, o.tipo, o.membros) + rnd(s) * 0.4 > (o.tipo === 'defesa' ? 1.15 : 0.9));
-    if (herdeiros.length >= 3 && rnd(s) < (o.nome === 'ONU' || o.funcao ? 0.9 : 0.55)) {
+    if (herdeiros.length >= 3 && rnd(s) < (G.Instituicoes.competencia(o).length ? 0.9 : 0.55)) {
       const eraDe = papel(o), ano = G.Motor.data(s.turno).ano;
-      const d = nova(s, o, herdeiros, { nome: `${nomear(s, o.tipo, herdeiros)} (${ano})`, funcao: eraDe, antecessora: o.nome, fundadores: herdeiros.slice() });
+      const d = nova(s, o, herdeiros, { nome: `${nomear(s, o.tipo, herdeiros)} (${ano})`, funcao: eraDe, funcoes: G.Instituicoes.competencia(o).slice(), antecessora: o.nome, fundadores: herdeiros.slice() });
       if (o.veto.length) { d.veto = herdeiros.slice().sort((a, b) => W.cap(s, b).pib - W.cap(s, a).pib).slice(0, o.veto.length); d.regra = 'veto'; }
       d.tecnica = o.tecnica; o.sucessora = d.nome; historico(s, d, `sucede ${o.nome}`);
       return anotar(s, 'acordo', `${o.nome} é extinta; ${d.nome} assume suas funções com ${herdeiros.length} membros.`, d.lider);

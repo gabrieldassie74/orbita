@@ -20,7 +20,8 @@
     'União Africana': ['mediacao', 'missao'], 'Liga Árabe': ['mediacao'], 'Organização de Cooperação de Xangai': ['mediacao'], CPLP: ['obra'],
     economico: ['coesao'], financeiro: ['resgate'], politico: ['mediacao'], coalizao: ['mediacao'], ciencia: [], tecnologia: [], ambiental: [], defesa: []
   };
-  const competencia = (o) => COMPETENCIA[o.funcao || o.nome] ?? (o.fundadores ? COMPETENCIA[o.tipo] : []) ?? [];
+  // As funções são da instituição (herdadas ou assumidas); o nome e o tipo só dizem com quais ela começa.
+  const competencia = (o) => o.funcoes ?? COMPETENCIA[o.funcao || o.nome] ?? (o.fundadores ? COMPETENCIA[o.tipo] : []) ?? [];
 
   // Cada tipo de processo: detectar (problema real), interesse (voto), aplicar (decisão), mensal (efeito) e revisar (cumprimento).
   const TIPOS = {
