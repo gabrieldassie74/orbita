@@ -47,7 +47,7 @@
   // Recalcula os principais parceiros e fornecedores de um país.
   function calcular(s, iso) {
     const c = W.cap(s, iso), export_ = c.pib * abertura(s, iso);
-    const blocos = G.Org.de(s, iso).filter((o) => o.tipo === 'economico').map((o) => new Set(o.membros));
+    const blocos = G.Org.atuantes(s, iso).filter((o) => o.tipo === 'economico').map((o) => new Set(o.membros));
     const tratados = new Set(W.vigentes(s, iso).filter((t) => t.tipo === 'comercio' || t.tipo === 'investimento').map((t) => (t.a === iso ? t.b : t.a)));
     for (const t of G.Org.tratadosDe(s, iso)) if (t.cat === 'comercio' || t.cat === 'economia') for (const i of t.partes) if (i !== iso) tratados.add(i);
     for (const i of G.Inic.parceirosComerciais(s, iso)) tratados.add(i); // contratos de iniciativas em vigor

@@ -88,7 +88,7 @@
     const pedidos = (ideia.convidados || []).filter((i) => i !== iso && W.BASE[i] && W.rel(s, iso, i) > -30);
     const convidados = pedidos.length >= 2 ? pedidos : candidatos(s, iso, tipo);
     if (convidados.length < 2) return 'não há países interessados o bastante';
-    if (!ideia.convidados && ativas(s).some((o) => o.tipo === tipo && o.efet > 35 && convidados.filter((i) => o.membros.includes(i)).length > convidados.length / 2)) return 'já existe uma organização que atende esses países';
+    if (!ideia.convidados && ativas(s).some((o) => o.tipo === tipo && !o.dormente && o.efet > 35 && convidados.filter((i) => o.membros.includes(i)).length > convidados.length / 2)) return 'já existe uma organização que atende esses países';
     s.multi.push({ id: 'N' + s.seqOrg++, nome: inedito(s, ideia.nome) ? ideia.nome : nomear(s, tipo, [iso, ...convidados]), proposito: ideia.proposito, org: tipo, cat: null, proponente: iso, convidados, assinaram: [], partes: [], status: 'negociacao', rigor: 2, fiscal: false, desde: s.turno, prazo: s.turno + 6 + Math.floor(rnd(s) * 8), ate: null, efet: 50, hist: [] });
     anotar(s, 'acordo', `${nome(iso)} convida ${convidados.length} países para criar: ${s.multi.at(-1).nome}.`, iso);
     return null;
@@ -264,9 +264,53 @@
     anotar(s, 'acordo', `Nasce a ${o.nome}, nova organização universal com ${membros.length} membros. Veto: ${veto.map(nome).join(', ')}.`, o.lider);
   }
 
+  // Relevância é diferente de efetividade: um clube pode se entender muito bem e já não pesar nem servir para nada.
+  // Três condições: o peso dos membros no mundo (comparado ao que a organização já teve), quantos ainda têm interesse
+  // nela e se há uso (processos abertos nos últimos dez anos; numa aliança militar, ameaça a algum membro).
+  function relevancia(s, o) {
+    const soma = (m) => m.reduce((t, i) => t + W.cap(s, i).pib, 0), parte = soma(o.membros) / soma(W.ISOS);
+    o.parte0 ??= parte;
+    const amostra = o.membros.slice(0, 40);
+    const apoio = amostra.filter((i) => interesse(s, i, o.tipo, o.membros) > 0.7).length / (amostra.length || 1);
+    const uso = G.Instituicoes.competencia(o).length ? ((s.procs || []).some((p) => p.org === o.id) ? 1 : 0.3)
+      : o.tipo === 'defesa' ? (amostra.some((i) => W.ameacado(s, i)) ? 1 : 0.2) : apoio;
+    return Math.round(100 * (0.4 * Math.min(1, parte / Math.max(0.001, o.parte0)) + 0.3 * apoio + 0.3 * uso));
+  }
+  // Perder relevância não é acabar: a organização dormente continua existindo, sem peso nem efeitos, e pode voltar.
+  function avaliarRelevancia(s, o) {
+    const agora = relevancia(s, o);
+    o.relev = Math.round((o.relev ?? agora) * 0.7 + agora * 0.3);
+    o.fraca = o.relev < 50 ? (o.fraca || 0) + 1 : 0;
+    if (!o.dormente && o.fraca >= 10) { o.dormente = s.turno; historico(s, o, 'perde relevância'); anotar(s, 'acordo', `${o.nome} perde relevância e passa a existir quase só no papel.`, o.lider); }
+    else if (o.dormente && o.relev >= 60) { delete o.dormente; historico(s, o, 'volta a ter relevância'); anotar(s, 'acordo', `${o.nome} volta a ter relevância.`, o.lider); }
+  }
+  // Os membros decidem se ainda vale manter uma organização dormente ou que repete o trabalho de outra maior.
+  // Cada um pesa o próprio interesse; quem já está na maior ganha pouco em manter as duas. Sem maioria contra, fica.
+  function decidirContinuidade(s, o) {
+    if (o.tecnica || papel(o) === 'ONU' || s.turno - (o.consulta ?? o.desde ?? 0) < 60) return false;
+    // repetir o trabalho é ter quase a mesma composição, nos dois sentidos: um fórum pequeno não é repetido por uma organização mundial
+    const dentro = (x) => { const comuns = o.membros.filter((i) => x.membros.includes(i)).length; return comuns >= 0.6 * (o.membros.length + x.membros.length - comuns); };
+    const maior = ativas(s).find((x) => x !== o && !x.dormente && x.tipo === o.tipo && x.membros.length >= o.membros.length && x.efet >= o.efet && dentro(x));
+    const parada = o.dormente && s.turno - o.dormente >= 120;
+    if (!maior && !parada) return false;
+    o.consulta = s.turno;
+    const manter = o.membros.filter((i) => interesse(s, i, o.tipo, o.membros) + rnd(s) * 0.3 - (maior?.membros.includes(i) ? 0.4 : 0) > 0.85).length;
+    if (manter * 2 >= o.membros.length) return false;
+    if (!maior) { encerrarOrg(s, o); return true; }
+    o.fim = s.turno; o.sucessora = maior.nome;
+    const funcoes = [...new Set([...G.Instituicoes.competencia(maior), ...G.Instituicoes.competencia(o)])];
+    if (funcoes.length) maior.funcoes = funcoes;
+    historico(s, maior, `absorve ${o.nome}`); historico(s, o, `absorvida por ${maior.nome}`);
+    anotar(s, 'acordo', `Os membros decidem encerrar ${o.nome}; ${maior.nome} fica com o trabalho.`, maior.lider);
+    return true;
+  }
+  const atuantes = (s, iso) => de(s, iso).filter((o) => !o.dormente);
+
   // Vida anual de cada organização: disputas, suspensões, saídas, adesões, liderança, reforma, dissolução.
   function revisarOrg(s, o) {
     if (o.membros.length < 2) return;
+    avaliarRelevancia(s, o);
+    if (decidirContinuidade(s, o)) return;
     const amostra = o.membros.slice(0, 40);
     let brigas = 0, clima = 0;
     for (let k = 0; k < 24; k++) {
@@ -358,7 +402,7 @@
   // Efeitos anuais, proporcionais à efetividade.
   function efeitos(s) {
     for (const o of ativas(s)) {
-      if (!o.fundadores || o.antecessora || o.funcao === 'ONU') continue; // as históricas já estão refletidas no ponto de partida, e quem as sucede continua o mesmo trabalho, sem ganho extra
+      if (o.dormente || !o.fundadores || o.antecessora || o.funcao === 'ONU') continue; // as históricas já estão refletidas no ponto de partida, e quem as sucede continua o mesmo trabalho, sem ganho extra
       const f = o.efet / 100;
       for (const i of votosDe(o)) {
         const p = s.paises[i], n = s.nac[i];
@@ -370,7 +414,7 @@
     }
   }
   // Peso na influência: quantas organizações atuantes, com bônus para quem lidera.
-  const peso = (s, iso) => de(s, iso).filter((o) => !o.tecnica && !o.suspensos.includes(iso)).reduce((a, o) => a + (o.efet / 60) * (o.lider === iso ? 1.6 : 1), 0);
+  const peso = (s, iso) => atuantes(s, iso).filter((o) => !o.tecnica && !o.suspensos.includes(iso)).reduce((a, o) => a + (o.efet / 60) * (o.lider === iso ? 1.6 : 1), 0);
 
-  G.Org = { papel, TIPOS, REGRAS, CATEGORIAS, iniciar, ativas, de, tratadosDe, propor, proporTratado, aderir, sair, votar, passo, peso, interesse };
+  G.Org = { atuantes, relevancia, papel, TIPOS, REGRAS, CATEGORIAS, iniciar, ativas, de, tratadosDe, propor, proporTratado, aderir, sair, votar, passo, peso, interesse };
 })(globalThis);

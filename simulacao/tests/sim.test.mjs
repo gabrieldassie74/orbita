@@ -852,3 +852,12 @@ test('instituições: o Conselho é órgão da organização universal e funçõ
   fmi.funcoes = [...globalThis.Instituicoes.competencia(fmi), 'obra'];
   assert.deepEqual(globalThis.Instituicoes.competencia(fmi), ['resgate', 'obra']);
 });
+
+test('instituições: perder relevância não é acabar, e um fórum pequeno não é repetido por uma organização mundial', () => {
+  const s = M.novoEstado(3), O = globalThis.Org, W = globalThis.Mundo, g7 = s.orgs.find((o) => o.nome === 'G7');
+  const antes = O.relevancia(s, g7);
+  for (const i of W.ISOS) if (!g7.membros.includes(i)) (s.paises[i] || s.nac[i]).pib *= 20; // o peso do grupo no mundo despenca
+  assert.ok(O.relevancia(s, g7) < antes, 'menos peso, menos relevância');
+  g7.dormente = 1;
+  assert.ok(O.ativas(s).includes(g7) && !O.atuantes(s, 'USA').includes(g7), 'dormente continua existindo, sem influência');
+});

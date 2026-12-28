@@ -216,7 +216,7 @@
   const GUARDA_CHUVA = lista('ALB BEL BGR CAN HRV CZE DNK EST FIN GRC HUN ISL ITA LVA LTU LUX MNE NLD MKD NOR POL PRT ROU SVK SVN ESP SWE TUR DEU JPN KOR AUS');
   const protegido = (s, iso) => (GUARDA_CHUVA.includes(iso) && rel(s, iso, 'USA') > 20) || s.acordos.some((a) => a.tipo === 'defesa' && (a.de === iso ? s.arsenais.includes(a.para) : a.para === iso && s.arsenais.includes(a.de)))
     || vigentes(s, iso).some((t) => t.tipo === 'defesa' && s.arsenais.includes(t.a === iso ? t.b : t.a))
-    || G.Org.de(s, iso).some((o) => o.tipo === 'defesa' && o.membros.some((m) => m !== iso && s.arsenais.includes(m)));
+    || G.Org.atuantes(s, iso).some((o) => o.tipo === 'defesa' && o.membros.some((m) => m !== iso && s.arsenais.includes(m)));
   const emPerigo = (s, iso) => (IDS.includes(iso) && G.Politica.inimigos(s, iso).length > 0) || s.arsenais.some((o) => o !== iso && rel(s, iso, o) <= -50);
   function compromissos(s, iso) {
     if (P.FORA_TNP.includes(iso) || P.RECONHECIDOS.includes(iso)) return [];
