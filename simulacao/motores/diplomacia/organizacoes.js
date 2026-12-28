@@ -270,10 +270,10 @@
   function relevancia(s, o) {
     const soma = (m) => m.reduce((t, i) => t + W.cap(s, i).pib, 0), parte = soma(o.membros) / soma(W.ISOS);
     o.parte0 ??= parte;
-    const amostra = o.membros.slice(0, 40);
-    const apoio = amostra.filter((i) => interesse(s, i, o.tipo, o.membros) > 0.7).length / (amostra.length || 1);
+    const todos = [...new Set(o.membros)];
+    const apoio = todos.filter((i) => interesse(s, i, o.tipo, o.membros) > 0.7).length / (todos.length || 1);
     const uso = G.Instituicoes.competencia(o).length ? ((s.procs || []).some((p) => p.org === o.id) ? 1 : 0.3)
-      : o.tipo === 'defesa' ? (amostra.some((i) => W.ameacado(s, i)) ? 1 : 0.2) : apoio;
+      : o.tipo === 'defesa' ? (todos.some((i) => W.ameacado(s, i)) ? 1 : 0.2) : apoio;
     return Math.round(100 * (0.4 * Math.min(1, parte / Math.max(0.001, o.parte0)) + 0.3 * apoio + 0.3 * uso));
   }
   // Perder relevância não é acabar: a organização dormente continua existindo, sem peso nem efeitos, e pode voltar.
@@ -311,13 +311,13 @@
     if (o.membros.length < 2) return;
     avaliarRelevancia(s, o);
     if (decidirContinuidade(s, o)) return;
-    const amostra = o.membros.slice(0, 40);
-    let brigas = 0, clima = 0;
-    for (let k = 0; k < 24; k++) {
-      const a = amostra[Math.floor(rnd(s) * amostra.length)], b = amostra[Math.floor(rnd(s) * amostra.length)];
-      if (a !== b) { const r = W.rel(s, a, b); clima += r / 24; if (r < -25) brigas++; }
-    }
-    const crises = amostra.filter((i) => W.cap(s, i).crise).length / amostra.length;
+    const todos = [...new Set(o.membros)];
+    for (let k = 0; k < 48; k++) rnd(s); // o antigo sorteio de pares consumia 48 números; mantidos para as partidas seguirem a mesma sequência
+    // cada par de membros conta uma vez; "brigas" continua na escala de 0 a 24
+    let brigas = 0, clima = 0, pares = 0;
+    for (let i = 0; i < todos.length; i++) for (let k = i + 1; k < todos.length; k++) { const r = W.rel(s, todos[i], todos[k]); clima += r; pares++; if (r < -25) brigas++; }
+    clima /= pares || 1; brigas *= 24 / (pares || 1);
+    const crises = todos.filter((i) => W.cap(s, i).crise).length / todos.length;
     // a instituição envelhece: o desgaste cresce quando o poder no mundo muda e o comando não acompanha
     o.desgaste = lim((o.desgaste || 0) + desajuste(s, o) * (o.tecnica ? 0.3 : 0.9) + (rnd(s) < 0.02 ? 18 : 0) - 0.4, 0, 45);
     const alvo = 62 + clima * 0.4 - (brigas / 24) * 35 - crises * 40 - o.desgaste + (!o.lider ? 0 : W.cap(s, o.lider).estab > 55 ? 4 : -6) - Math.min(4, o.membros.length / 40);
