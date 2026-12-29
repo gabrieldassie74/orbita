@@ -11,20 +11,21 @@ const codigo = scripts().map((f) => [f, new vm.Script(readFileSync(new URL(f, RA
 const espera = () => new Promise((r) => setTimeout(r, 30));
 
 // relogio: valores devolvidos por Date.now; falharNaEscrita: a partir de qual escrita o banco cai
-async function abrir({ local = new Map(), nuvem = new Map(), relogio = { agora: 1000 }, falharNaEscrita = Infinity, falharNaLeitura = null, adulterar = null } = {}) {
+async function abrir({ local = new Map(), nuvem = new Map(), relogio = { agora: 1000 }, falharNaEscrita = Infinity, falharNaLeitura = null, adulterar = null, segurar = null, semBanco = false } = {}) {
   const ouvintes = {}, elementos = {}, escritas = [], gravacoesLocais = [];
   const elemento = () => ({ innerHTML: '', textContent: '', value: '', dataset: {}, scrollLeft: 0, classList: { add() {}, remove() {}, toggle() {} }, setAttribute() {}, querySelectorAll: () => [], querySelector: () => null });
   const banco = { collection: () => ({ doc: (nome) => ({
-    async set(v) { if (escritas.length + 1 >= falharNaEscrita) throw new Error('interrompido'); escritas.push(nome); nuvem.set(nome, JSON.parse(JSON.stringify(adulterar ? adulterar(nome, v) : v))); },
-    async get() { if (falharNaLeitura?.(nome)) throw new Error('rede'); return { exists: nuvem.has(nome), data: () => nuvem.get(nome) }; }
+    async set(v) { await segurar?.('set', nome); if (escritas.length + 1 >= falharNaEscrita) throw new Error('interrompido'); escritas.push(nome); nuvem.set(nome, JSON.parse(JSON.stringify(adulterar ? adulterar(nome, v) : v))); },
+    async get() { await segurar?.('get', nome); if (falharNaLeitura?.(nome)) throw new Error('rede'); return { exists: nuvem.has(nome), data: () => nuvem.get(nome) }; }
   }) }) };
   const contexto = vm.createContext({
-    console, setTimeout, clearTimeout, AbortController, scrollTo() {},
+    console, clearTimeout, setTimeout: (f, ms) => setTimeout(f, ms >= 15000 ? 60 : ms), // o aviso de demora não espera 15 s no teste
+    AbortController, scrollTo() {},
     document: { getElementById: (id) => (elementos[id] ||= elemento()), addEventListener: (t, f) => (ouvintes[t] = f), body: elemento(), querySelectorAll: () => [], querySelector: () => null },
     localStorage: { getItem: (k) => local.get(k) ?? null, setItem: (k, v) => { gravacoesLocais.push(v.length); local.set(k, v); } }
   });
   contexto.window = contexto;
-  contexto.claude = { use: async (n) => (n === 'db' ? banco : n === 'user' ? { id: async () => 'u' } : null) };
+  contexto.claude = { use: async (n) => (n === 'db' ? (semBanco ? null : banco) : n === 'user' ? { id: async () => 'u' } : null) };
   contexto.__relogio = relogio;
   vm.runInContext('Date.now = () => __relogio.agora;', contexto);
   for (const [, s] of codigo) s.runInContext(contexto);
@@ -205,4 +206,139 @@ test('primeira gravação sobre o formato anterior não toca a cópia antiga, me
   assert.equal(a.nuvem.get('indice').anterior.tamanho, antiga.length);
   a.nuvem.delete(parte(a.nuvem));
   assert.equal(await turnoRecuperado(a.nuvem), 1);
+});
+
+// ---------- conferência em segundo plano ----------
+// Segura as operações da conta até liberar() ser chamado.
+function trava(filtro = () => true) {
+  let liberar; const porta = new Promise((r) => (liberar = r));
+  return { segurar: (tipo, nome) => (filtro(tipo, nome) ? porta : null), liberar };
+}
+const assentar = async () => { for (let i = 0; i < 20; i++) await espera(); };
+const textoReserva = (nuvem, nome) => Array.from({ length: nuvem.get(nome).partes }, (_, i) => nuvem.get(`${nome}-${i}`).t).join('');
+const reservas = (nuvem) => [...nuvem.keys()].filter((k) => /^reserva-(sessao-)?\d+$/.test(k));
+
+test('avanço durante a conferência: nada se perde e a gravação espera a conferência', async () => {
+  const a = await duasCopias();
+  const t = trava((tipo, nome) => tipo === 'get' && nome === 'indice');
+  const b = await abrir({ local: a.local, nuvem: a.nuvem, relogio: { agora: 5000 }, segurar: t.segurar });
+  await b.avancar(); b.relogio.agora = 5002; await b.avancar();
+  assert.equal(b.salvo().jogo.estado.turno, 4); // no aparelho na hora
+  assert.ok(b.salvo().aguardando > 0);
+  assert.deepEqual(b.escritas, []); // nada na conta antes de conferir
+  t.liberar(); await assentar();
+  const ind = a.nuvem.get('indice');
+  assert.equal(turnoDe(a.nuvem, ind), 4);
+  assert.equal(JSON.parse(daNuvem(a.nuvem)).aguardando, undefined);
+  assert.equal(b.salvo().aguardando, undefined);
+  assert.equal(b.escritas.filter((n) => n === 'indice').length, 1); // os dois avanços viraram uma gravação
+  assert.deepEqual(reservas(a.nuvem), []);
+});
+
+test('avanço antes de a conta conectar é gravado depois', async () => {
+  let liberar; const porta = new Promise((r) => (liberar = r));
+  const nuvem = new Map(), a = await abrir({ nuvem, segurar: () => porta });
+  await a.avancar();
+  assert.equal(nuvem.size, 0);
+  liberar(); await assentar();
+  assert.equal(turnoDe(nuvem, nuvem.get('indice')), 1);
+});
+
+test('conta mais nova e avanço durante a conferência: o jogo fica e a versão da conta é reservada', async () => {
+  const antiga = await abrir(); await antiga.avancar();
+  const outro = await abrir({ relogio: { agora: 5000 } }); await outro.avancar(); await outro.avancar();
+  const daConta = daNuvem(outro.nuvem), t = trava((tipo, nome) => nome === 'indice' && tipo === 'get');
+  const b = await abrir({ local: antiga.local, nuvem: outro.nuvem, relogio: { agora: 9000 }, segurar: t.segurar });
+  await b.avancar(); t.liberar(); await assentar();
+  assert.equal(b.salvo().jogo.estado.turno, 2);
+  assert.deepEqual(reservas(outro.nuvem), ['reserva-5000']);
+  assert.equal(textoReserva(outro.nuvem, 'reserva-5000'), daConta);
+  for (const agora of [9100, 9200, 9300]) { b.relogio.agora = agora; await b.avancar(); } // gravações seguintes não a tocam
+  assert.equal(textoReserva(outro.nuvem, 'reserva-5000'), daConta);
+});
+
+test('aparelho sem partida e avanço durante a conferência: vale a da conta, o avanço fica na reserva', async () => {
+  const outro = await abrir({ relogio: { agora: 5000 } }); await outro.avancar(); await outro.avancar(); await outro.avancar();
+  const daConta = daNuvem(outro.nuvem), t = trava((tipo, nome) => nome === 'indice' && tipo === 'get');
+  const b = await abrir({ nuvem: outro.nuvem, relogio: { agora: 9000 }, segurar: t.segurar });
+  await b.avancar(); t.liberar(); await assentar();
+  assert.equal(b.salvo().jogo.estado.turno, 3);
+  assert.equal(JSON.parse(textoReserva(outro.nuvem, 'reserva-sessao-5000')).jogo.estado.turno, 1);
+  assert.equal(daNuvem(outro.nuvem), daConta);
+});
+
+test('fechar antes de a conferência terminar não faz a partida vazia vencer a da conta', async () => {
+  const outro = await abrir({ relogio: { agora: 5000 } }); await outro.avancar(); await outro.avancar();
+  const t = trava(), b = await abrir({ nuvem: outro.nuvem, relogio: { agora: 9000 }, segurar: t.segurar });
+  await b.avancar(); // "fecha" aqui: a conta nunca responde
+  const c = await abrir({ local: b.local, nuvem: outro.nuvem, relogio: { agora: 9500 } });
+  await assentar();
+  assert.equal(c.salvo().jogo.estado.turno, 2);
+  assert.equal(JSON.parse(textoReserva(outro.nuvem, 'reserva-sessao-5000')).jogo.estado.turno, 1);
+});
+
+test('fechar antes da conferência, com partida no aparelho: os avanços voltam e vão para a conta', async () => {
+  const a = await duasCopias();
+  const t = trava(), b = await abrir({ local: a.local, nuvem: a.nuvem, relogio: { agora: 5000 }, segurar: t.segurar });
+  await b.avancar();
+  const c = await abrir({ local: b.local, nuvem: a.nuvem, relogio: { agora: 6000 } }); await assentar(); await c.avancar(); await assentar();
+  assert.equal(c.salvo().jogo.estado.turno, 4);
+  assert.equal(turnoDe(a.nuvem, a.nuvem.get('indice')), 4);
+});
+
+test('falha durante a conferência: nada é gravado e a gravação seguinte confere de novo', async () => {
+  const a = await duasCopias(), antes = daNuvem(a.nuvem);
+  let caida = true;
+  const b = await abrir({ local: a.local, nuvem: a.nuvem, relogio: { agora: 5000 }, falharNaLeitura: (n) => caida && n.startsWith('p') });
+  await b.avancar();
+  assert.deepEqual(b.escritas, []);
+  assert.equal(daNuvem(a.nuvem), antes);
+  assert.match(b.status(), /só neste aparelho/);
+  caida = false; b.relogio.agora = 5002; await b.avancar(); await assentar();
+  assert.equal(turnoDe(a.nuvem, a.nuvem.get('indice')), 4);
+});
+
+test('falha ao reservar: a cópia da conta não é substituída', async () => {
+  const antiga = await abrir(); await antiga.avancar();
+  const outro = await abrir({ relogio: { agora: 5000 } }); await outro.avancar();
+  const daConta = daNuvem(outro.nuvem), t = trava((tipo, nome) => nome === 'indice' && tipo === 'get');
+  const b = await abrir({ local: antiga.local, nuvem: outro.nuvem, relogio: { agora: 9000 }, segurar: t.segurar, falharNaEscrita: 1 });
+  await b.avancar(); t.liberar(); await assentar();
+  assert.equal(daNuvem(outro.nuvem), daConta);
+  assert.equal(b.salvo().jogo.estado.turno, 2);
+  assert.match(b.status(), /só neste aparelho/);
+});
+
+test('banco indisponível: o aparelho guarda tudo e a tela avisa', async () => {
+  const a = await abrir({ semBanco: true }); assert.match(a.status(), /só neste aparelho/);
+  await a.avancar(); a.relogio.agora = 2000; await a.avancar();
+  assert.equal(a.salvo().jogo.estado.turno, 2);
+  assert.match(a.status(), /só neste aparelho/); // continua avisando depois dos avanços
+  assert.deepEqual(a.escritas, []);
+});
+
+test('conta que não responde: avisa, guarda no aparelho e não grava por cima', async () => {
+  const t = trava(), a = await abrir({ segurar: t.segurar });
+  await a.avancar(); await new Promise((r) => setTimeout(r, 150));
+  assert.match(a.status(), /só neste aparelho/);
+  assert.equal(a.salvo().jogo.estado.turno, 1);
+  a.relogio.agora = 2000; await a.avancar();
+  assert.match(a.status(), /só neste aparelho/);
+  assert.deepEqual(a.escritas, []);
+  t.liberar(); await assentar();
+  assert.equal(a.status(), '');
+  assert.equal(turnoDe(a.nuvem, a.nuvem.get('indice')), 2);
+});
+
+test('muitas gravações com a conta lenta: uma de cada vez, em ordem, e a última é a que fica', async () => {
+  let abertas = 0, maximo = 0;
+  const indices = [], a = await abrir({
+    segurar: async (tipo) => { if (tipo === 'set') { maximo = Math.max(maximo, ++abertas); await new Promise((r) => setTimeout(r, 5)); abertas--; } },
+    adulterar: (nome, v) => { if (nome === 'indice') indices.push(v.quando); return v; }
+  });
+  for (let i = 1; i <= 6; i++) { a.relogio.agora = 1000 + i; await a.avancar(); }
+  await assentar(); await assentar();
+  assert.equal(maximo, 1);
+  assert.deepEqual(indices, [...indices].sort((x, y) => x - y));
+  assert.equal(turnoDe(a.nuvem, a.nuvem.get('indice')), 6);
 });
