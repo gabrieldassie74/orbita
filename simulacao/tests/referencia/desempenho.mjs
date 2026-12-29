@@ -32,7 +32,7 @@ async function medir(semente, ate) {
       meses.push(dt); gasto += dt;
       const m = process.memoryUsage(); somaHeap += m.heapUsed; picoHeap = Math.max(picoHeap, m.heapUsed); picoRss = Math.max(picoRss, m.rss);
     }
-    await new Promise((r) => setImmediate(r)); // entrega os avisos de coleta de lixo
+    await new Promise((r) => setTimeout(r, 100)); // dá tempo de chegarem os avisos de coleta de lixo
     const cpu = process.cpuUsage(cpu0), ord = [...meses].sort((a, b) => a - b);
     const t0 = performance.now(), texto = JSON.stringify(j), t1 = performance.now(); JSON.parse(texto); const t2 = performance.now();
     globalThis.gc?.();
