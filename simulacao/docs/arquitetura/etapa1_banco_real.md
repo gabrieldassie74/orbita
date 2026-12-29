@@ -41,6 +41,6 @@ Salvamento do artifact principal: íntegro, mês 13, cerca de 536 mil caracteres
 
 ## Ajuste posterior: conferência em segundo plano
 
-A fila de gravações espera a conta conectar e a cópia ser conferida. Versão que seria substituída vai para `reserva-*` (sem interface para recuperar, nunca apagada). Persistência 30/30, formato antigo 2/2, referência completa 15/15 idênticos, suíte antiga 68/69 (a mesma falha anterior). **Ainda não executado no banco real.**
+A fila de gravações espera a conta conectar e a cópia ser conferida. Versão que seria substituída vai para `reserva-*` (sem interface para recuperar, nunca apagada). Persistência 30/30, formato antigo 2/2, referência completa 15/15 idênticos, suíte antiga 68/69 (a mesma falha anterior). No banco real (2026-12-29): 10 de 13 passaram, sem falhas; a execução não terminou (faltaram a partida de 6,2 milhões, o limite de ritmo e a limpeza). Há sinais de que a página é suspensa quando o aplicativo sai da tela, o que também pausaria uma gravação do jogo (não confirmado).
 
 Limitações: sem nova tentativa automática se a conferência falhar (a próxima gravação tenta); falha ao gravar no aparelho continua silenciosa; dois aparelhos ao mesmo tempo sem proteção.
