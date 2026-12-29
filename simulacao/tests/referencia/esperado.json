@@ -1,0 +1,133 @@
+{
+  "gerado_com": {
+    "node": "v22.24.0",
+    "plataforma": "linux",
+    "arquitetura": "x64"
+  },
+  "automatico": {
+    "1": {
+      "50": {
+        "estado": "19fa6f5f02a08645",
+        "partida": "7d428bba1e9fce68",
+        "turno": 600,
+        "rng": 525749420
+      },
+      "100": {
+        "estado": "ab3a8fad0ac9b662",
+        "partida": "f3e1f8fc93842ae6",
+        "turno": 1200,
+        "rng": -1541582771
+      },
+      "300": {
+        "estado": "5ac67246663b57b7",
+        "partida": "80cb60e2ef7f0129",
+        "turno": 3600,
+        "rng": -1865598852
+      },
+      "500": {
+        "estado": "a49c903288cffa8f",
+        "partida": "d2c8fd46ccede9fb",
+        "turno": 6000,
+        "rng": 1273045295
+      }
+    },
+    "2": {
+      "50": {
+        "estado": "7524838203b791c9",
+        "partida": "9ca9b4769b31ee55",
+        "turno": 600,
+        "rng": 1242425776
+      },
+      "100": {
+        "estado": "0d9eef272f2360ca",
+        "partida": "e0b028d2399c3d52",
+        "turno": 1200,
+        "rng": -1208742874
+      },
+      "300": {
+        "estado": "833a9dc16bbff8e0",
+        "partida": "9ec6160719710fcd",
+        "turno": 3600,
+        "rng": 2028278491
+      },
+      "500": {
+        "estado": "b4a3c5687af1ee07",
+        "partida": "fc0d8f883a336e9e",
+        "turno": 6000,
+        "rng": 193822558
+      }
+    },
+    "3": {
+      "50": {
+        "estado": "fb1818f1c2598001",
+        "partida": "85403347e17bfdf5",
+        "turno": 600,
+        "rng": 782100889
+      },
+      "100": {
+        "estado": "aa005942d2cb6f19",
+        "partida": "6731e4d9d6f63e4b",
+        "turno": 1200,
+        "rng": 268168850
+      },
+      "300": {
+        "estado": "832113c3aa236752",
+        "partida": "344b15fe0c4aafcd",
+        "turno": 3600,
+        "rng": -1455595623
+      },
+      "500": {
+        "estado": "1a78f8ae7e9d0ca9",
+        "partida": "2b6848fbf3d04ccb",
+        "turno": 6000,
+        "rng": -1949305108
+      }
+    }
+  },
+  "hibrido": {
+    "1": {
+      "estado": "b2a8693f77316687",
+      "partida": "889977635e5d506e",
+      "turno": 240,
+      "rng": 695373449,
+      "chamadas": 137
+    },
+    "2": {
+      "estado": "25650ae0325d4d49",
+      "partida": "10838c5098a18f50",
+      "turno": 240,
+      "rng": 287824010,
+      "chamadas": 132
+    },
+    "3": {
+      "estado": "054da3071d11d7ec",
+      "partida": "706f5ad83ba538fe",
+      "turno": 240,
+      "rng": 1109325833,
+      "chamadas": 120
+    }
+  },
+  "ia_mensal": {
+    "1": {
+      "estado": "731a4e35f852e794",
+      "partida": "0ed777827651e59e",
+      "turno": 120,
+      "rng": 956077490,
+      "chamadas": 1206
+    },
+    "2": {
+      "estado": "870927a75490cfad",
+      "partida": "31c5bbd46feb3f35",
+      "turno": 120,
+      "rng": -275459237,
+      "chamadas": 1205
+    },
+    "3": {
+      "estado": "9f605d5d54dcd202",
+      "partida": "e12955df79270331",
+      "turno": 120,
+      "rng": -683664730,
+      "chamadas": 1208
+    }
+  }
+}
