@@ -1,5 +1,5 @@
 // Referência de salvamento e carregamento: roda a tela (tela/app.js, sem alterá-la) com página,
-// armazenamento e banco de mentira. Os casos marcados "todo" são defeitos conhecidos e ainda não corrigidos.
+// armazenamento e banco de mentira.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -11,12 +11,12 @@ const codigo = scripts().map((f) => [f, new vm.Script(readFileSync(new URL(f, RA
 const espera = () => new Promise((r) => setTimeout(r, 30));
 
 // relogio: valores devolvidos por Date.now; falharNaEscrita: a partir de qual escrita o banco cai
-async function abrir({ local = new Map(), nuvem = new Map(), relogio = { agora: 1000 }, falharNaEscrita = Infinity } = {}) {
+async function abrir({ local = new Map(), nuvem = new Map(), relogio = { agora: 1000 }, falharNaEscrita = Infinity, falharNaLeitura = null, adulterar = null } = {}) {
   const ouvintes = {}, elementos = {}, escritas = [], gravacoesLocais = [];
   const elemento = () => ({ innerHTML: '', textContent: '', value: '', dataset: {}, scrollLeft: 0, classList: { add() {}, remove() {}, toggle() {} }, setAttribute() {}, querySelectorAll: () => [], querySelector: () => null });
   const banco = { collection: () => ({ doc: (nome) => ({
-    async set(v) { if (escritas.length + 1 >= falharNaEscrita) throw new Error('interrompido'); escritas.push(nome); nuvem.set(nome, JSON.parse(JSON.stringify(v))); },
-    async get() { return { exists: nuvem.has(nome), data: () => nuvem.get(nome) }; }
+    async set(v) { if (escritas.length + 1 >= falharNaEscrita) throw new Error('interrompido'); escritas.push(nome); nuvem.set(nome, JSON.parse(JSON.stringify(adulterar ? adulterar(nome, v) : v))); },
+    async get() { if (falharNaLeitura?.(nome)) throw new Error('rede'); return { exists: nuvem.has(nome), data: () => nuvem.get(nome) }; }
   }) }) };
   const contexto = vm.createContext({
     console, setTimeout, clearTimeout, AbortController, scrollTo() {},
@@ -32,6 +32,7 @@ async function abrir({ local = new Map(), nuvem = new Map(), relogio = { agora: 
   const clicar = async (botao) => { await ouvintes.click({ target: { closest: (sel) => (sel === 'button' ? botao : null) } }); await espera(); };
   return {
     local, nuvem, escritas, gravacoesLocais, relogio,
+    status: () => elementos.status?.textContent || '',
     avancar: () => clicar({ id: 'avancar', dataset: {} }),
     escolher: (id, value) => ouvintes.change({ target: { id, value: String(value) } }),
     salvo: () => JSON.parse(local.get(CHAVE))
@@ -73,17 +74,135 @@ test('sem IA, um avanço de 12 meses só é salvo no fim', async () => {
   assert.equal(a.salvo().jogo.estado.turno, 13);
 });
 
-// Defeitos conhecidos: descrevem o comportamento correto e hoje falham sem derrubar a suíte.
-test('gravações seguidas usam conjuntos alternados na conta', { todo: 'o conjunto depende da paridade do relógio' }, async () => {
-  const a = await abrir(); await a.avancar(); const primeiro = a.nuvem.get('indice').versao;
-  a.relogio.agora = 1002; await a.avancar();
-  assert.notEqual(a.nuvem.get('indice').versao, primeiro);
+// ---------- integridade da cópia na conta ----------
+const clonar = (m) => new Map([...m].map(([k, v]) => [k, structuredClone(v)]));
+// Abre sem cópia no aparelho, para que só a conta decida o que é carregado; avança um mês e devolve o turno.
+async function turnoRecuperado(nuvem) { const a = await abrir({ nuvem: clonar(nuvem), relogio: { agora: 90000 } }); await a.avancar(); return a.salvo().jogo.estado.turno - 1; }
+// Cada avanço de um mês grava duas vezes na conta. Para ter cópias de turnos diferentes (anterior: 1,
+// atual: 2), a segunda gravação do segundo mês é interrompida.
+async function duasCopias() {
+  const a = await abrir(); await a.avancar();
+  const b = await abrir({ local: a.local, nuvem: a.nuvem, relogio: { agora: 1002 }, falharNaEscrita: a.nuvem.get('indice').partes + 2 }); await b.avancar();
+  assert.deepEqual([turnoDe(a.nuvem, a.nuvem.get('indice')), turnoDe(a.nuvem, a.nuvem.get('indice').anterior)], [2, 1]);
+  return a;
+}
+const textoDe = (nuvem, { versao, partes }) => Array.from({ length: partes }, (_, i) => nuvem.get(`p${versao}-${i}`).t).join('');
+const turnoDe = (nuvem, meta) => JSON.parse(textoDe(nuvem, meta)).jogo.estado.turno;
+const parte = (nuvem, i = 0) => `p${nuvem.get('indice').versao}-${i}`;
+
+test('gravações seguidas alternam os conjuntos, mesmo com o relógio parado ou de mesma paridade', async () => {
+  const indices = [], a = await abrir({ adulterar: (nome, v) => { if (nome === 'indice') indices.push(structuredClone(v)); return v; } });
+  for (const agora of [1000, 1000, 1002, 1005]) { a.relogio.agora = agora; await a.avancar(); }
+  assert.ok(indices.length >= 4);
+  indices.forEach((ind, i) => {
+    assert.equal(ind.versao, i % 2, `gravação ${i + 1}`);
+    if (i) assert.equal(ind.anterior.soma, indices[i - 1].soma, `a anterior da gravação ${i + 1}`);
+  });
+  assert.equal(a.nuvem.get('indice').tamanho, daNuvem(a.nuvem).length);
 });
 
-test('gravação interrompida na conta preserva a última cópia completa', { todo: 'sobrescreve o conjunto que o índice aponta' }, async () => {
-  const a = await abrir(); await a.avancar();
-  const completa = daNuvem(a.nuvem), partes = a.nuvem.get('indice').partes;
-  const b = await abrir({ local: new Map(a.local), nuvem: a.nuvem, relogio: { agora: 1002 }, falharNaEscrita: 2 }); await b.avancar();
+test('interrupção em qualquer ponto da gravação preserva a última cópia completa', async () => {
+  const base = await duasCopias();
+  const partes = base.nuvem.get('indice').partes;
   assert.ok(partes >= 2, 'o caso precisa de pelo menos duas partes');
+  const completa = daNuvem(base.nuvem);
+  for (let k = 1; k <= 2 * partes + 3; k++) { // cada parte e o índice, nas duas gravações do mês
+    const nuvem = clonar(base.nuvem);
+    const b = await abrir({ local: new Map(base.local), nuvem, relogio: { agora: 1004 }, falharNaEscrita: k }); await b.avancar();
+    const concluiu = nuvem.get('indice').quando === 1004;
+    if (!concluiu) {
+      assert.equal(daNuvem(nuvem), completa, `falha na escrita ${k}`);
+      assert.match(b.status(), /só neste aparelho/);
+    }
+    assert.equal(await turnoRecuperado(nuvem), concluiu ? 3 : 2, `recuperação, escrita ${k}`);
+  }
+});
+
+test('duas interrupções seguidas continuam preservando a cópia boa', async () => {
+  const a = await duasCopias(), completa = daNuvem(a.nuvem);
+  const b = await abrir({ local: a.local, nuvem: a.nuvem, relogio: { agora: 1004 }, falharNaEscrita: 2 });
+  await b.avancar(); b.relogio.agora = 1006; await b.avancar();
   assert.equal(daNuvem(a.nuvem), completa);
+  assert.equal(await turnoRecuperado(a.nuvem), 2);
+});
+
+const estragos = {
+  'um caractere trocado, mesmo tamanho': (n) => { const k = parte(n), t = n.get(k).t, i = t.indexOf('"semente":2027') + 10; n.set(k, { t: t.slice(0, i) + '3' + t.slice(i + 1) }); },
+  'parte cortada': (n) => n.set(parte(n, 1), { t: n.get(parte(n, 1)).t.slice(0, -5) }),
+  'parte ausente': (n) => n.delete(parte(n, 1)),
+  'parte sem texto': (n) => n.set(parte(n), {}),
+  'texto ilegível': (n) => n.set(parte(n), { t: 'x'.repeat(n.get(parte(n)).t.length) })
+};
+for (const [caso, estragar] of Object.entries(estragos)) test(`cópia atual estragada (${caso}): volta a anterior e não a sobrescreve`, async () => {
+  const a = await duasCopias(), nuvem = a.nuvem, anterior = nuvem.get('indice').anterior;
+  estragar(nuvem);
+  assert.equal(await turnoRecuperado(nuvem), 1);
+  // a próxima gravação vai para o conjunto estragado; mesmo interrompida, a anterior continua intacta
+  const texto = textoDe(nuvem, anterior);
+  const b = await abrir({ nuvem, relogio: { agora: 2000 }, falharNaEscrita: 2 }); await b.avancar();
+  assert.equal(textoDe(nuvem, anterior), texto);
+  // Em geral volta o turno 1. Se a parte regravada for justamente a estragada, a cópia atual volta a
+  // conferir com a soma (mesmo turno 2) e é aceita.
+  assert.ok([1, 2].includes(await turnoRecuperado(nuvem)));
+  const c = await abrir({ nuvem, relogio: { agora: 3000 }, falharNaEscrita: nuvem.get('indice').partes + 3 }); await c.avancar(); // a primeira gravação completa (pode ter uma parte a mais); a segunda não
+  const novo = nuvem.get('indice');
+  assert.equal(novo.quando, 3000);
+  assert.equal(novo.anterior.versao, 1 - novo.versao);
+});
+
+test('índice gravado mas sem confirmação: a gravação seguinte interrompida ainda é recuperável', async () => {
+  const a = await duasCopias();
+  let n = 0;
+  const b = await abrir({ local: a.local, nuvem: a.nuvem, relogio: { agora: 1004 }, adulterar: (nome, v) => { if (nome === 'indice' && !n++) { a.nuvem.set(nome, structuredClone(v)); throw new Error('sem confirmação'); } return v; } });
+  await b.avancar();
+  const c = await abrir({ local: a.local, nuvem: a.nuvem, relogio: { agora: 1006 } });
+  await c.avancar();
+  assert.equal(await turnoRecuperado(a.nuvem), 4);
+});
+
+test('cópia que não confere na releitura não é publicada no índice', async () => {
+  const a = await duasCopias(), indice = structuredClone(a.nuvem.get('indice'));
+  const b = await abrir({ local: a.local, nuvem: a.nuvem, relogio: { agora: 1004 }, adulterar: (nome, v) => (nome.endsWith('-1') ? { t: v.t.slice(1) } : v) });
+  await b.avancar();
+  assert.deepEqual(a.nuvem.get('indice'), indice);
+  assert.match(b.status(), /só neste aparelho/);
+});
+
+test('falha de rede ao abrir: nada é gravado na conta', async () => {
+  const a = await duasCopias();
+  for (const onde of [(n) => n === 'indice', (n) => n.startsWith('p')]) {
+    const b = await abrir({ nuvem: a.nuvem, relogio: { agora: 5000 }, falharNaLeitura: onde }); await b.avancar();
+    assert.deepEqual(b.escritas, []);
+  }
+});
+
+test('as duas cópias estragadas: segue a partida do aparelho', async () => {
+  const a = await duasCopias();
+  a.nuvem.delete('p0-0'); a.nuvem.delete('p1-0');
+  const b = await abrir({ local: a.local, nuvem: a.nuvem, relogio: { agora: 5000 } }); await b.avancar();
+  assert.equal(b.salvo().jogo.estado.turno, 3);
+  assert.equal(await turnoRecuperado(a.nuvem), 3);
+});
+
+// ---------- partidas gravadas no formato anterior (índice sem tamanho nem soma) ----------
+async function formatoAntigo() {
+  const a = await abrir(); await a.avancar();
+  const { versao, partes, quando } = a.nuvem.get('indice');
+  a.nuvem.set('indice', { versao, partes, quando });
+  return a;
+}
+
+test('partida no formato anterior abre pela conta', async () => {
+  const a = await formatoAntigo();
+  assert.equal(await turnoRecuperado(a.nuvem), 1);
+});
+
+test('primeira gravação sobre o formato anterior não toca a cópia antiga, mesmo interrompida', async () => {
+  const a = await formatoAntigo(), antiga = daNuvem(a.nuvem);
+  const b = await abrir({ nuvem: a.nuvem, relogio: { agora: 2000 }, falharNaEscrita: 2 }); await b.avancar();
+  assert.equal(daNuvem(a.nuvem), antiga);
+  const c = await abrir({ nuvem: a.nuvem, relogio: { agora: 3000 }, falharNaEscrita: a.nuvem.get('indice').partes + 2 }); await c.avancar(); // só a primeira gravação
+  assert.equal(a.nuvem.get('indice').anterior.tamanho, antiga.length);
+  a.nuvem.delete(parte(a.nuvem));
+  assert.equal(await turnoRecuperado(a.nuvem), 1);
 });

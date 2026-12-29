@@ -46,14 +46,37 @@
     pendente = JSON.parse(JSON.stringify(p));
     if (primeiro) fila = fila.then(gravarNuvem);
   }
-  // Documentos têm tamanho limitado: a partida é gravada em pedaços.
+  // Documentos têm tamanho limitado: a partida é gravada em pedaços, em dois conjuntos (p0-*, p1-*).
+  // O índice só passa a apontar para o conjunto novo depois que ele é relido e conferido, e guarda os dados
+  // da cópia anterior, que não é tocada durante a gravação.
+  let boa = null, proximo = 0; // última cópia conferida na conta e conjunto onde gravar a próxima
+  const soma = (t) => { let h = 2166136261; for (let i = 0; i < t.length; i++) h = Math.imul(h ^ t.charCodeAt(i), 16777619); return h >>> 0; }; // FNV-1a
+  const lerPartes = async (col, versao, partes) => {
+    let texto = '';
+    for (let i = 0; i < partes; i++) {
+      const d = await col.doc(`p${versao}-${i}`).get(), t = d.exists ? d.data()?.t : null;
+      if (typeof t !== 'string') return null;
+      texto += t;
+    }
+    return texto;
+  };
+  // Devolve a cópia se estiver completa e íntegra. Índices antigos não têm soma: basta o texto ser legível.
+  async function lerCopia(col, c) {
+    const texto = await lerPartes(col, c.versao, c.partes);
+    if (texto === null || (c.soma !== undefined && (texto.length !== c.tamanho || soma(texto) !== c.soma))) return null;
+    let p; try { p = JSON.parse(texto); } catch (e) { return null; }
+    return valido(p) ? { p, meta: { versao: c.versao, partes: c.partes, quando: c.quando, tamanho: texto.length, soma: soma(texto) } } : null;
+  }
   async function gravarNuvem() {
     const p = pendente; pendente = null;
     if (!p) return;
     try {
-      const texto = JSON.stringify(p), partes = Math.ceil(texto.length / 60000), versao = p.quando % 2; // dois conjuntos alternados: o índice só aponta para um completo
-      for (let i = 0; i < partes; i++) await banco.doc(`p${versao}-${i}`).set({ t: texto.slice(i * 60000, (i + 1) * 60000) });
-      await banco.doc('indice').set({ versao, partes, quando: p.quando });
+      const texto = JSON.stringify(p), versao = proximo;
+      const meta = { versao, partes: Math.ceil(texto.length / 60000), quando: p.quando, tamanho: texto.length, soma: soma(texto) };
+      for (let i = 0; i < meta.partes; i++) await banco.doc(`p${versao}-${i}`).set({ t: texto.slice(i * 60000, (i + 1) * 60000) });
+      if (await lerPartes(banco, versao, meta.partes) !== texto) throw new Error('cópia não confere');
+      await banco.doc('indice').set(boa ? { ...meta, anterior: boa } : meta);
+      boa = meta; proximo = 1 - versao;
     } catch (e) { $('status').textContent = 'Partida salva só neste aparelho (a cópia na conta falhou).'; }
   }
 
@@ -414,13 +437,12 @@
     const col = db.collection(`data/users/${await user.id()}`);
     const ind = await col.doc('indice').get();
     if (ind.exists) {
-      const { versao, partes, quando: q } = ind.data();
-      if (q > (local?.quando || 0) && !ocupado) {
-        let texto = '';
-        for (let i = 0; i < partes; i++) texto += (await col.doc(`p${versao}-${i}`).get()).data().t;
-        const p = JSON.parse(texto);
-        if (valido(p) && !ocupado) { carregar(p); desenhar(); }
-      }
+      const atual = ind.data();
+      let copia = null;
+      for (const c of [atual, atual.anterior]) if (c && (copia = await lerCopia(col, c))) break; // a atual; se estragada, a anterior
+      boa = copia?.meta || null;
+      proximo = 1 - (boa || atual).versao; // nunca grava por cima da cópia conferida
+      if (copia && boa.quando > (local?.quando || 0) && !ocupado) { carregar(copia.p); desenhar(); }
     }
     banco = col;
   } catch (e) { $('status').textContent = 'Partida salva só neste aparelho.'; }
