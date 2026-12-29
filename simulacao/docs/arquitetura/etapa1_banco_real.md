@@ -38,3 +38,9 @@ Fechar o aplicativo no meio de uma gravação (a interrupção foi simulada), fa
 ## Partida real
 
 Salvamento do artifact principal: íntegro, mês 13, cerca de 536 mil caracteres em 9 partes. O código novo o abriu e avançou numa cópia local.
+
+## Ajuste posterior: conferência em segundo plano
+
+A fila de gravações espera a conta conectar e a cópia ser conferida. Versão que seria substituída vai para `reserva-*` (sem interface para recuperar, nunca apagada). Persistência 30/30, formato antigo 2/2, referência completa 15/15 idênticos, suíte antiga 68/69 (a mesma falha anterior). **Ainda não executado no banco real.**
+
+Limitações: sem nova tentativa automática se a conferência falhar (a próxima gravação tenta); falha ao gravar no aparelho continua silenciosa; dois aparelhos ao mesmo tempo sem proteção.
