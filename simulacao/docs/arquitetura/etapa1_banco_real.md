@@ -1,0 +1,40 @@
+# Etapa 1, parte 1: testes no banco real (2026-12-29)
+
+Artifact separado, com banco próprio. O artifact principal não foi alterado (só houve leitura do salvamento existente). Bateria: `tests/banco_real/`. Uma execução, num celular Android 14 pelo aplicativo, numa única rede.
+
+## Resultado: 13 de 13
+
+| Verificação | Resultado |
+| --- | --- |
+| Tamanho de documento | 60 mil (inclusive pior caso) e 250 mil caracteres gravam; 270 mil é recusado |
+| Ler logo após gravar, 40 vezes | 0 leituras antigas, nenhuma do cache |
+| Gravar e ler; alternância | conjuntos 0,1,0,1,0,1 |
+| Interrupção na 1ª parte, na última e no índice | cópia preservada |
+| Recuperação: caractere trocado; parte apagada | volta a anterior |
+| Falha de leitura ao abrir (simulada) | nada é gravado |
+| Formato antigo aberto pelo novo, e o contrário | funciona |
+| 200 gravações seguidas (70 s) e 100 simultâneas (3 s) | sem recusa por ritmo |
+
+Operações: 1.413 escritas, 1.367 leituras, 796 exclusões; um único erro (o documento grande demais, proposital).
+
+## Tempo no celular
+
+| Partida (caracteres) | Partes | Duas gravações seguidas | Abrir |
+| --- | --- | --- | --- |
+| 2,6 milhões | 43 | 59 s | 12 s |
+| 3,6 milhões | 60 | 81 s | 15 s |
+| 6,3 milhões | 105 | 139 s | 27 s |
+
+Gravar e reler uma parte: mediana 0,61 s, p95 0,69 s. A gravação corre em segundo plano.
+
+## Problema encontrado na própria correção
+
+Ao abrir, o jogo passou a ler a cópia da conta inteira mesmo quando a do aparelho é mais nova, e a conta só é ligada depois. Um avanço feito nesse intervalo fica só no aparelho até a gravação seguinte.
+
+## Não testado
+
+Fechar o aplicativo no meio de uma gravação (a interrupção foi simulada), falta de rede real, dois aparelhos, cota cheia, limite de 25 mil documentos e de 100 MB, jogo com interface aberta durante a gravação.
+
+## Partida real
+
+Salvamento do artifact principal: íntegro, mês 13, cerca de 536 mil caracteres em 9 partes. O código novo o abriu e avançou numa cópia local.
