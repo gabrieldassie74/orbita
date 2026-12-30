@@ -54,3 +54,11 @@ Reprovada: gravar 6,2 milhões. O banco devolveu um `unavailable` (sem suspensã
 ## Repetição após indisponibilidade (2026-12-30)
 
 Uma repetição por gravação, só para `unavailable`. Persistência 45/45, formato antigo 2/2, referência completa 15/15 idênticos, suíte antiga 68/69 (a mesma falha anterior). Falta o teste de 6,2 milhões no banco real.
+
+## 6,2 milhões após a repetição (2026-12-30)
+
+2 de 2. Abrir 27 s, duas gravações 138 s, nenhum erro do banco (a repetição não foi exercida no banco real), 5 s fora da tela, 211 documentos apagados, 0 sobras.
+
+## Implantação no artifact principal
+
+O principal (versão 1798331354-8a0d) usa o `tela/app.js` do commit 1700896 e motores anteriores ao repositório. **Não publicar o `app.js` do repositório:** a aba com o Conselho de Segurança chama `ONU.conselho`, que não existe lá. Publicar o `app.js` do principal com o patch `git diff db38f4b 049a395 -- simulacao/tela/app.js` (só persistência). Essa versão: persistência 45/45, salvamento real 1/1, 7 abas sem erro no Chromium.
