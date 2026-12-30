@@ -62,3 +62,7 @@ Uma repetição por gravação, só para `unavailable`. Persistência 45/45, for
 ## Implantação no artifact principal
 
 O principal (versão 1798331354-8a0d) usa o `tela/app.js` do commit 1700896 e motores anteriores ao repositório. **Não publicar o `app.js` do repositório:** a aba com o Conselho de Segurança chama `ONU.conselho`, que não existe lá. Publicar o `app.js` do principal com o patch `git diff db38f4b 049a395 -- simulacao/tela/app.js` (só persistência). Essa versão: persistência 45/45, salvamento real 1/1, 7 abas sem erro no Chromium.
+
+## Implantado (2026-12-30)
+
+Versão 1798671844-ea09 (anterior: 1798331354-8a0d). Só `tela/app.js` mudou. Cópias em `simulacao/implantacao/`. Depois: persistência 45/45, partida real (cópia) abre, avança e recupera, a versão anterior lê o que a nova grava, 7 abas sem erro. Falta a abertura no celular do usuário.
