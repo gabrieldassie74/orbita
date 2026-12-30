@@ -19,7 +19,7 @@ async function abrir({ local = new Map(), nuvem = new Map(), relogio = { agora: 
     async get() { await segurar?.('get', nome); if (falharNaLeitura?.(nome)) throw new Error('rede'); return { exists: nuvem.has(nome), data: () => nuvem.get(nome) }; }
   }) }) };
   const contexto = vm.createContext({
-    console, clearTimeout, setTimeout: (f, ms) => setTimeout(f, ms >= 15000 ? 60 : ms), // o aviso de demora não espera 15 s no teste
+    console, clearTimeout, setTimeout: (f, ms) => setTimeout(f, ms >= 15000 ? 60 : ms >= 1000 ? 5 : ms), // o aviso de demora não espera 15 s no teste
     AbortController, scrollTo() {},
     document: { getElementById: (id) => (elementos[id] ||= elemento()), addEventListener: (t, f) => (ouvintes[t] = f), body: elemento(), querySelectorAll: () => [], querySelector: () => null },
     localStorage: { getItem: (k) => local.get(k) ?? null, setItem: (k, v) => { gravacoesLocais.push(v.length); local.set(k, v); } }
@@ -341,4 +341,104 @@ test('muitas gravações com a conta lenta: uma de cada vez, em ordem, e a últi
   assert.equal(maximo, 1);
   assert.deepEqual(indices, [...indices].sort((x, y) => x - y));
   assert.equal(turnoDe(a.nuvem, a.nuvem.get('indice')), 6);
+});
+
+// ---------- uma repetição para indisponibilidade passageira ----------
+const erro = (code) => Object.assign(new Error(code), { code });
+// Faz falhar as primeiras `vezes` operações que casarem; conta quantas vezes cada uma foi tentada.
+const preparar = async (a) => { a.escolher('periodo', 12); a.escolher('sens', 'nenhuma'); await assentar(); };
+const umaGravacao = async (a) => { a.relogio.agora += 100; await a.avancar(); await assentar(); };
+function instavel(casa, vezes, code = 'unavailable') {
+  const tentativas = {};
+  let armado = false;
+  return { tentativas, armar: () => { armado = true; for (const k in tentativas) delete tentativas[k]; }, segurar: (tipo, nome) => { nome = nome.replace(/^p\d-/, 'p-'); const k = tipo + ' ' + nome; tentativas[k] = (tentativas[k] || 0) + 1; if (armado && vezes && casa(tipo, nome)) { vezes--; throw erro(code); } } };
+}
+for (const [caso, casa, op] of [
+  ['na gravação de uma parte', (t, n) => t === 'set' && n === 'p-1', 'set p-1'],
+  ['na releitura de conferência', (t, n) => t === 'get' && n === 'p-1', 'get p-1'],
+  ['na gravação do índice', (t, n) => t === 'set' && n === 'indice', 'set indice'],
+  ['na conferência da abertura', (t, n) => t === 'get' && n === 'indice', 'get indice']
+]) test('indisponibilidade passageira ' + caso + ': a segunda tentativa funciona', async () => {
+  const f = instavel(casa, 1);
+  if (op === 'get indice') f.armar();
+  const a = await abrir({ segurar: f.segurar });
+  if (op !== 'get indice') { await preparar(a); f.armar(); await umaGravacao(a); assert.equal(turnoDe(a.nuvem, a.nuvem.get('indice')), 12); } else await assentar();
+  assert.equal(f.tentativas[op], 2);
+  assert.equal(a.status(), '');
+});
+
+for (const code of ['invalid_argument', 'quota_exceeded', 'resource_exhausted', 'revoked', undefined])
+  test(`erro ${code || 'sem código'}: não há repetição`, async () => {
+    const f = instavel((t, n) => t === 'set' && n === 'p-0', 9, code || ''), a = await abrir({ segurar: f.segurar });
+    await preparar(a); const antes = JSON.stringify([...a.nuvem.get('indice') ? [a.nuvem.get('indice')] : []]);
+    f.armar(); await umaGravacao(a);
+    assert.equal(f.tentativas['set p-0'], 1);
+    assert.equal(JSON.stringify([...a.nuvem.get('indice') ? [a.nuvem.get('indice')] : []]), antes);
+    assert.match(a.status(), /a cópia na conta falhou/);
+  });
+
+test('cópia que não confere (erro de integridade): não há repetição', async () => {
+  let estragar = false;
+  const f = instavel(() => false, 0), a = await abrir({ segurar: f.segurar, adulterar: (n, v) => (estragar && /^p\d-0$/.test(n) ? { t: v.t.slice(1) } : v) });
+  await preparar(a); estragar = true; f.armar(); await umaGravacao(a);
+  assert.deepEqual(Object.entries(f.tentativas).filter(([k]) => k === 'set p-0' || k === 'get p-0').map(([, v]) => v), [1, 1]);
+  assert.equal(f.tentativas['set indice'], undefined);
+  assert.match(a.status(), /a cópia na conta falhou/);
+});
+
+for (const [caso, falhaEm] of [
+  ['a mesma operação falha duas vezes', (parte, vez) => parte === 1],
+  ['duas operações diferentes da mesma gravação falham', (parte, vez) => (parte === 1 && vez === 1) || parte === 2]
+]) test(caso + ': uma repetição só, a cópia anterior fica e a tela avisa', async () => {
+  let armado = false, falhas = 0, tentadas = 0;
+  const vez = {};
+  const a = await abrir({ segurar: (t, n) => {
+    const m = armado && t === 'set' && n.match(/^p\d-(\d)$/);
+    if (!m) return;
+    tentadas++; vez[n] = (vez[n] || 0) + 1;
+    if (falhaEm(Number(m[1]), vez[n])) { falhas++; throw erro('unavailable'); }
+  } });
+  await preparar(a);
+  const antes = daNuvem(a.nuvem), indice = JSON.stringify(a.nuvem.get('indice'));
+  armado = true; await umaGravacao(a);
+  assert.equal(falhas, 2);
+  assert.ok(tentadas <= 4); // não há terceira tentativa nem parte depois da falha definitiva
+  assert.equal(JSON.stringify(a.nuvem.get('indice')), indice);
+  assert.equal(daNuvem(a.nuvem), antes);
+  assert.match(a.status(), /a cópia na conta falhou/);
+  assert.equal(a.salvo().jogo.estado.turno, 12);
+});
+
+test('cada gravação tem a sua repetição', async () => {
+  let falhas = 0, armada = true;
+  const a = await abrir({ segurar: (t, nome) => { if (t === 'set' && nome === 'indice' && armada) { armada = false; falhas++; throw erro('unavailable'); } } });
+  await a.avancar(); await assentar();
+  armada = true; a.relogio.agora = 2000; await a.avancar(); await assentar();
+  assert.equal(falhas, 2);
+  assert.equal(turnoDe(a.nuvem, a.nuvem.get('indice')), 2);
+  assert.equal(a.status(), '');
+});
+
+test('repetição com outras gravações na fila: uma de cada vez, em ordem, sem voltar atrás', async () => {
+  let abertas = 0, maximo = 0, falhou = false;
+  const indices = [], a = await abrir({
+    segurar: async (t, nome) => {
+      if (t !== 'set') return;
+      maximo = Math.max(maximo, ++abertas); await new Promise((r) => setTimeout(r, 5)); abertas--;
+      if (nome === 'p0-0' && !falhou) { falhou = true; throw erro('unavailable'); }
+    },
+    adulterar: (nome, v) => { if (nome === 'indice') indices.push(v.quando); return v; }
+  });
+  for (let i = 1; i <= 4; i++) { a.relogio.agora = 1000 + i; await a.avancar(); }
+  await assentar(); await assentar();
+  assert.equal(maximo, 1);
+  assert.deepEqual(indices, [...indices].sort((x, y) => x - y));
+  assert.equal(turnoDe(a.nuvem, a.nuvem.get('indice')), 4);
+});
+
+test('conta e aparelho falham: o aviso não diz que a partida foi salva', async () => {
+  const local = new Map(); local.set = () => { throw new Error('cheio'); };
+  const a = await abrir({ local, segurar: (t) => { if (t === 'set') throw erro('unavailable'); } });
+  await a.avancar(); await assentar();
+  assert.match(a.status(), /não salva/);
 });

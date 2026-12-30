@@ -44,8 +44,10 @@
 
   // A fila começa esperando a conta: o que for salvo antes disso é gravado depois, na ordem.
   let semConta = !window.claude?.use, atrasada = false, conectar, pendente = null;
-  let fila = new Promise((r) => (conectar = r)).then(() => banco && conferir());
-  const gravarLocal = (p) => { try { localStorage.setItem(CHAVE, JSON.stringify(p)); } catch (e) {} };
+  let fila = new Promise((r) => (conectar = r)).then(() => { repeticoes = 1; return banco && conferir(); });
+  let salvoNoAparelho = true, repeticoes = 0; // repetições que restam à gravação em andamento
+  const gravarLocal = (p) => { try { localStorage.setItem(CHAVE, JSON.stringify(p)); salvoNoAparelho = true; } catch (e) { salvoNoAparelho = false; } };
+  const falhou = () => ($('status').textContent = salvoNoAparelho ? 'Partida salva só neste aparelho (a cópia na conta falhou).' : 'Partida não salva: falharam a cópia na conta e a do aparelho.');
   async function salvar() {
     const p = pacote();
     gravarLocal(p);
@@ -68,10 +70,20 @@
     try { return await promessa; }
     finally { clearTimeout(aviso); atrasada = false; if ($('status').textContent === SO_APARELHO) $('status').textContent = ''; }
   }
+  // Indisponibilidade passageira do banco: repete a operação uma vez, depois de uma pausa. Outros erros, não.
+  async function tentar(operacao) {
+    try { return await esperar(operacao()); }
+    catch (e) {
+      if (e?.code !== 'unavailable' || !repeticoes) throw e;
+      repeticoes--;
+      await new Promise((r) => setTimeout(r, 1000 + Math.random() * 1000));
+      return await esperar(operacao());
+    }
+  }
   const lerPartes = async (col, versao, partes, nome = 'p' + versao) => {
     let texto = '';
     for (let i = 0; i < partes; i++) {
-      const d = await esperar(col.doc(`${nome}-${i}`).get()), t = d.exists ? d.data()?.t : null;
+      const d = await tentar(() => col.doc(`${nome}-${i}`).get()), t = d.exists ? d.data()?.t : null;
       if (typeof t !== 'string') return null;
       texto += t;
     }
@@ -86,20 +98,20 @@
   }
   async function gravarPartes(nome, texto) {
     const partes = Math.ceil(texto.length / 60000);
-    for (let i = 0; i < partes; i++) await esperar(banco.doc(`${nome}-${i}`).set({ t: texto.slice(i * 60000, (i + 1) * 60000) }));
+    for (let i = 0; i < partes; i++) await tentar(() => banco.doc(`${nome}-${i}`).set({ t: texto.slice(i * 60000, (i + 1) * 60000) }));
     if (await lerPartes(banco, 0, partes, nome) !== texto) throw new Error('cópia não confere');
     return partes;
   }
   // Guarda à parte uma versão que seria substituída (outro aparelho, ou partida aberta sem a conta).
   async function reservar(nome, texto, quando) {
     const partes = await gravarPartes(nome, texto);
-    await esperar(banco.doc(nome).set({ partes, quando, tamanho: texto.length, soma: soma(texto) }));
+    await tentar(() => banco.doc(nome).set({ partes, quando, tamanho: texto.length, soma: soma(texto) }));
   }
   const pausa = () => new Promise((r) => setTimeout(r, 200));
   // Roda na fila, antes da primeira gravação. Se falhar, nada é gravado na conta e tenta de novo depois.
   async function conferir() {
     try {
-      const ind = await esperar(banco.doc('indice').get());
+      const ind = await tentar(() => banco.doc('indice').get());
       let copia = null;
       const atual = ind.exists ? ind.data() : null;
       for (const c of atual ? [atual, atual.anterior] : []) if (c && (copia = await lerCopia(banco, c))) break; // a atual; se estragada, a anterior
@@ -126,9 +138,10 @@
       conferido = true;
       gravarLocal(pacote()); // já conferida: o aparelho deixa de marcar "aguardando"
       return true;
-    } catch (e) { $('status').textContent = SO_APARELHO; return false; }
+    } catch (e) { falhou(); return false; }
   }
   async function gravarNuvem() {
+    repeticoes = 1;
     if (banco && !conferido && !(await conferir())) pendente = null; // o aparelho já tem a partida
     const p = pendente; pendente = null;
     if (!p || !banco) return;
@@ -137,9 +150,9 @@
       const texto = JSON.stringify(p), versao = proximo;
       const meta = { versao, partes: Math.ceil(texto.length / 60000), quando: p.quando, tamanho: texto.length, soma: soma(texto) };
       await gravarPartes('p' + versao, texto);
-      await esperar(banco.doc('indice').set(boa ? { ...meta, anterior: boa } : meta));
+      await tentar(() => banco.doc('indice').set(boa ? { ...meta, anterior: boa } : meta));
       boa = meta; proximo = 1 - versao;
-    } catch (e) { $('status').textContent = 'Partida salva só neste aparelho (a cópia na conta falhou).'; }
+    } catch (e) { falhou(); }
   }
 
   // ---------- telas ----------
