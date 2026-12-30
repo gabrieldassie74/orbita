@@ -93,8 +93,9 @@
   document.addEventListener('visibilitychange', () => { interrupcoes.push({ tipo: document.hidden ? 'saiu da tela' : 'voltou', hora: hora() }); if (!document.hidden) manterAcesa(); });
 
   // ---------- testes ----------
-  const TOTAL = 4;
+  const TOTAL = window.SO ? 2 : 4; // window.SO: expressão que escolhe as etapas a rodar
   async function etapa(nome, fazer) {
+    if (window.SO && !window.SO.test(nome)) return;
     const antes = interrupcoes.length, erros = { ...tot.erros };
     await teste(nome, fazer);
     const r = relatorio.resultados.at(-1);

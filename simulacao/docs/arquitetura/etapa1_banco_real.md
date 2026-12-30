@@ -50,3 +50,7 @@ Limitações: sem nova tentativa automática se a conferência falhar (a próxim
 3 de 4. Passaram: abrir a cópia de 6,2 milhões interrompida (31 s, sem gravar); 9 avanços em sequência (4 gravações na conta, uma por vez, em ordem; aparelho atrasado não sobrescreveu); limpeza (334 apagados, 0 sobras).
 
 Reprovada: gravar 6,2 milhões. O banco devolveu um `unavailable` (sem suspensão do navegador nesse teste), o jogo não repete a operação e avisou que a cópia na conta falhou. Ao reabrir, a partida estava na conta (turno 1), sem aviso. Gravar duas vezes levou 155 s; abrir, 32 s. A documentação do banco recomenda repetir uma vez após `unavailable`.
+
+## Repetição após indisponibilidade (2026-12-30)
+
+Uma repetição por gravação, só para `unavailable`. Persistência 45/45, formato antigo 2/2, referência completa 15/15 idênticos, suíte antiga 68/69 (a mesma falha anterior). Falta o teste de 6,2 milhões no banco real.
