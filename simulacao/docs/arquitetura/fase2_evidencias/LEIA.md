@@ -1,0 +1,1 @@
+Scripts e resultados brutos de `../fase2_complemento.md`. Os caminhos em `comum.mjs` apontam para cópias temporárias (base `00b37aa` e base + commits 1..N, montadas por aplicação de patches); ajuste-os para repetir. Nenhum dado de partida real está aqui.

@@ -1,0 +1,76 @@
+/* painel escuro: mapa em destaque, outras telas no menu, avançar ao alcance do polegar */
+:root{--fundo:#06111f;--folha:#0e1d31;--tinta:#e8f0fa;--suave:#8fa6c2;--linha:#1f3552;--realce:#3fa9ff;--sobre:#04101f;--ruim:#ff8a80;--bom:#5fd68f;--mar:#08182c;--terra:#2b4160;
+--BRA:#2fbf6a;--USA:#4f8dff;--CHN:#ef5148;--RUS:#a66ee0;--DEU:#f0c23c;--r-america:#2c5f8a;--r-europa:#4b5596;--r-africa:#8b7048;--r-asia:#a0663c;--r-oceania:#2b8286;--titulo:'IBM Plex Sans Condensed',sans-serif;--texto:'IBM Plex Sans',system-ui,sans-serif;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--fundo);color:var(--tinta);font:15px/1.45 var(--texto);padding-bottom:calc(72px + env(safe-area-inset-bottom))}
+header{position:sticky;top:0;z-index:2;background:var(--folha);border-bottom:1px solid var(--linha);padding:calc(10px + env(safe-area-inset-top)) 16px 8px;display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;justify-content:space-between}
+h1,h2,h3{font-family:var(--titulo);margin:0;text-wrap:balance}
+h1{font-size:20px}h2{font-size:17px;margin:20px 0 8px}h3{font-size:16px}
+header p{margin:0;color:var(--suave);font-size:13px}
+#status{width:100%;min-height:1.2em;color:var(--realce)}
+main{max-width:680px;margin:0 auto;padding:4px 16px 24px}
+button,select,input{font:inherit;color:inherit;min-height:44px;border:1px solid var(--linha);border-radius:8px;background:var(--folha);padding:8px 12px}
+input,select{width:100%}
+button{cursor:pointer;font-weight:600}
+button.principal{background:var(--realce);color:var(--sobre);border-color:var(--realce)}
+button:disabled{opacity:.55}
+:focus-visible{outline:2px solid var(--realce);outline-offset:2px}
+.acoes-topo{display:flex;gap:8px}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:var(--folha);border-top:1px solid var(--linha);padding-bottom:env(safe-area-inset-bottom)}
+nav button{flex:1;min-width:0;border:0;border-radius:0;min-height:56px;font-size:12px;padding:4px;color:var(--suave);background:none}
+nav button[aria-current]{color:var(--realce);box-shadow:inset 0 3px var(--realce)}
+.folha{background:var(--folha);border:1px solid var(--linha);border-radius:10px;padding:12px;margin:8px 0}
+.pais{border-left:5px solid var(--c)}
+.linha{display:flex;gap:8px;justify-content:space-between;align-items:baseline}
+.suave{color:var(--suave);font-size:13px}
+.barra{height:8px;border-radius:4px;background:var(--linha);overflow:hidden;margin:4px 0 10px}
+.barra i{display:block;height:100%;background:var(--c)}
+dl{display:grid;grid-template-columns:repeat(2,1fr);gap:8px 12px;margin:10px 0}
+dt{color:var(--suave);font-size:12px}dd{margin:0;font-weight:600;font-variant-numeric:tabular-nums}
+svg{display:block;width:100%;height:auto}
+svg text{fill:var(--tinta);font:600 12px var(--titulo)}
+.num{font-variant-numeric:tabular-nums}
+ul{list-style:none;padding:0;margin:0}
+li{padding:8px 0;border-bottom:1px solid var(--linha);overflow-wrap:anywhere}
+li:last-child{border:0}
+.tag{font:700 12px var(--titulo);color:var(--c)}
+.aviso{border-color:var(--ruim)}
+label{display:block;margin:10px 0 4px;font-weight:500}
+details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:600}
+table{border-collapse:collapse;font-size:13px;width:100%}td,th{text-align:left;padding:4px 8px 4px 0;border-bottom:1px solid var(--linha);vertical-align:top}
+.rolar{overflow-x:auto}
+.botoes{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.mundo{max-width:none}
+.mundo path{stroke:var(--folha);stroke-width:.6;cursor:pointer}
+.topo{margin:0 0 8px}
+[aria-pressed="true"]{background:var(--realce);color:var(--sobre)}
+button.reg{display:flex;justify-content:space-between;gap:8px;width:100%;border:0;padding:0;text-align:left;font-weight:500}
+.ruim{color:var(--ruim)}
+.folha p{white-space:pre-line}
+.botoes{display:flex;flex-wrap:wrap;gap:8px}
+details{margin:8px 0}summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-weight:600}
+nav button{font-size:11px;letter-spacing:-.2px}
+.acoes-topo{width:100%}.acoes-topo select{width:auto;flex:1;min-width:0;padding:8px 4px;font-size:13px}
+nav button{font-size:10.5px;padding:4px 1px}
+td button{min-height:36px}
+/* cabeçalho, menu e barra de avançar */
+body{padding-bottom:calc(84px + env(safe-area-inset-bottom))}
+#globais{width:100%;display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+#globais div{min-width:0;text-align:center;background:var(--fundo);border:1px solid var(--linha);border-radius:8px;padding:4px 2px}
+#globais span{display:block;font-size:10px;color:var(--suave)}#globais b{font-size:12.5px;font-variant-numeric:tabular-nums}
+nav{display:none;top:0;bottom:0;left:auto;width:min(260px,80vw);flex-direction:column;justify-content:flex-start;z-index:5;border-top:0;border-left:1px solid var(--linha);padding-top:calc(12px + env(safe-area-inset-top));box-shadow:-12px 0 30px #0008}
+body.menu-aberto nav{display:flex}
+nav button,nav button[aria-current]{flex:none;font-size:16px;text-align:left;padding:8px 20px;box-shadow:none}
+nav button[aria-current]{box-shadow:inset 4px 0 var(--realce)}
+.acoes-topo{position:fixed;left:0;right:0;bottom:0;z-index:3;background:var(--folha);border-top:1px solid var(--linha);padding:10px 12px calc(10px + env(safe-area-inset-bottom))}
+.acoes-topo button.principal{min-height:52px;padding:8px 18px}
+.mapa-caixa{margin:4px -16px 0;background:var(--mar);border-block:1px solid var(--linha);padding:8px 0}
+.mundo path{stroke:var(--mar);stroke-width:.7}
+.camadas{display:flex;gap:6px;padding:8px 12px 0}.camadas button{flex:1;min-height:40px;padding:4px 6px;font-size:13px}.camadas button[data-acao]{flex:0 0 44px}
+.legenda{display:flex;flex-wrap:wrap;gap:4px 12px;padding:8px 12px 0;font-size:12px;color:var(--suave)}
+.legenda i,.ponto{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px}
+.detalhe{font-size:13.5px}
+.cartao{border-top:3px solid var(--c)}
+.ranking{margin:6px 0 0;padding-left:20px}.ranking li{padding:2px 0}
+.camadas{flex-wrap:wrap}.camadas button{flex:1 0 auto}details p button{min-height:34px;padding:3px 8px;font-size:12.5px;margin:0 2px 4px 0;font-weight:500}
+header>div:first-child{flex:1;min-width:0}header p#quando{font-size:11.5px}#globais b{font-size:11.5px;white-space:nowrap}

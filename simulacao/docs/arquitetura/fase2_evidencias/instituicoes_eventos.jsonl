@@ -1,0 +1,12 @@
+{"n":11,"s":1,"achados":{},"dormentes":0,"voltaPublicada":"não houve nova organização"}
+{"n":11,"s":2,"achados":{"assume":[1,837],"fracassa":[1,933],"novaUniversal":[2,1005]},"dormentes":0,"voltaPublicada":"ok, auditoria 0"}
+{"n":11,"s":3,"achados":{"assume":[1,1341],"fracassa":[1,1425],"novaUniversal":[2,2049]},"dormentes":0,"voltaPublicada":"ok, auditoria 0"}
+{"n":11,"s":4,"achados":{"assume":[1,933],"fracassa":[3,1401],"novaUniversal":[1,2301]},"dormentes":0,"voltaPublicada":"ok, auditoria 0"}
+{"n":11,"s":5,"achados":{},"dormentes":0,"voltaPublicada":"não houve nova organização"}
+{"n":11,"s":6,"achados":{},"dormentes":0,"voltaPublicada":"não houve nova organização"}
+{"n":13,"s":1,"achados":{"perdeRelev":[4,1608],"voltaRelev":[1,2727]},"dormentes":2,"voltaPublicada":"não houve nova organização"}
+{"n":13,"s":2,"achados":{"perdeRelev":[3,2341],"voltaRelev":[2,2978]},"dormentes":1,"voltaPublicada":"não houve nova organização"}
+{"n":13,"s":3,"achados":{"assume":[1,1257],"perdeRelev":[2,2739],"voltaRelev":[2,2919]},"dormentes":0,"voltaPublicada":"não houve nova organização"}
+{"n":13,"s":4,"achados":{"perdeRelev":[6,1478],"voltaRelev":[3,2127]},"dormentes":3,"voltaPublicada":"não houve nova organização"}
+{"n":13,"s":5,"achados":{"perdeRelev":[4,1670],"voltaRelev":[2,1874]},"dormentes":1,"voltaPublicada":"não houve nova organização"}
+{"n":13,"s":6,"achados":{"assume":[1,1077],"fracassa":[2,1533],"perdeRelev":[4,2078],"voltaRelev":[4,2282],"novaUniversal":[1,2445]},"dormentes":0,"voltaPublicada":"ok, auditoria 0"}

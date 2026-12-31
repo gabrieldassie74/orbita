@@ -1,0 +1,24 @@
+== suite_0466d9a
+not ok 53 - 20 anos, várias sementes: nada explode nem zera
+    +   'semente 1: USA PIB 0.598',
+    +   'semente 31: USA PIB 0.576'
+    0: 'semente 1: USA PIB 0.598'
+    1: 'semente 31: USA PIB 0.576'
+# pass 112
+# fail 1
+== suite_59a9585
+not ok 53 - 20 anos, várias sementes: nada explode nem zera
+    +   'semente 1: USA PIB 0.598'
+    0: 'semente 1: USA PIB 0.598'
+# pass 113
+# fail 1
+== suite_f768ad8
+not ok 53 - 20 anos, várias sementes: nada explode nem zera
+  error: 'USA PIB 0.5981414414740914'
+not ok 102 - organizações: fim com sucessora, que herda a função
+  error: 'a função da ONU continuou em 0 de 3'
+# pass 110
+# fail 2
+== suite_m0
+# pass 64
+# fail 0
