@@ -1,0 +1,114 @@
+ok 1 - um mês avançado é salvo no aparelho e na conta com o mesmo conteúdo
+ok 2 - ao abrir, a partida do aparelho volta igual
+ok 3 - ao abrir, a cópia da conta vence se for mais nova
+ok 4 - salvamento local ilegível: começa partida nova e o substitui
+ok 5 - sem IA, um avanço de 12 meses só é salvo no fim
+ok 6 - gravações seguidas alternam os conjuntos, mesmo com o relógio parado ou de mesma paridade
+ok 7 - interrupção em qualquer ponto da gravação preserva a última cópia completa
+ok 8 - duas interrupções seguidas continuam preservando a cópia boa
+ok 9 - cópia atual estragada (um caractere trocado, mesmo tamanho): volta a anterior e não a sobrescreve
+ok 10 - cópia atual estragada (parte cortada): volta a anterior e não a sobrescreve
+ok 11 - cópia atual estragada (parte ausente): volta a anterior e não a sobrescreve
+ok 12 - cópia atual estragada (parte sem texto): volta a anterior e não a sobrescreve
+ok 13 - cópia atual estragada (texto ilegível): volta a anterior e não a sobrescreve
+ok 14 - índice gravado mas sem confirmação: a gravação seguinte interrompida ainda é recuperável
+ok 15 - cópia que não confere na releitura não é publicada no índice
+ok 16 - falha de rede ao abrir: nada é gravado na conta
+ok 17 - as duas cópias estragadas: segue a partida do aparelho
+ok 18 - partida no formato anterior abre pela conta
+ok 19 - primeira gravação sobre o formato anterior não toca a cópia antiga, mesmo interrompida
+ok 20 - avanço durante a conferência: nada se perde e a gravação espera a conferência
+ok 21 - avanço antes de a conta conectar é gravado depois
+ok 22 - conta mais nova e avanço durante a conferência: o jogo fica e a versão da conta é reservada
+ok 23 - aparelho sem partida e avanço durante a conferência: vale a da conta, o avanço fica na reserva
+ok 24 - fechar antes de a conferência terminar não faz a partida vazia vencer a da conta
+ok 25 - fechar antes da conferência, com partida no aparelho: os avanços voltam e vão para a conta
+ok 26 - falha durante a conferência: nada é gravado e a gravação seguinte confere de novo
+ok 27 - falha ao reservar: a cópia da conta não é substituída
+ok 28 - banco indisponível: o aparelho guarda tudo e a tela avisa
+ok 29 - conta que não responde: avisa, guarda no aparelho e não grava por cima
+ok 30 - muitas gravações com a conta lenta: uma de cada vez, em ordem, e a última é a que fica
+ok 31 - indisponibilidade passageira na gravação de uma parte: a segunda tentativa funciona
+ok 32 - indisponibilidade passageira na releitura de conferência: a segunda tentativa funciona
+ok 33 - indisponibilidade passageira na gravação do índice: a segunda tentativa funciona
+ok 34 - indisponibilidade passageira na conferência da abertura: a segunda tentativa funciona
+ok 35 - erro invalid_argument: não há repetição
+ok 36 - erro quota_exceeded: não há repetição
+ok 37 - erro resource_exhausted: não há repetição
+ok 38 - erro revoked: não há repetição
+ok 39 - erro sem código: não há repetição
+ok 40 - cópia que não confere (erro de integridade): não há repetição
+ok 41 - a mesma operação falha duas vezes: uma repetição só, a cópia anterior fica e a tela avisa
+ok 42 - duas operações diferentes da mesma gravação falham: uma repetição só, a cópia anterior fica e a tela avisa
+ok 43 - cada gravação tem a sua repetição
+ok 44 - repetição com outras gravações na fila: uma de cada vez, em ordem, sem voltar atrás
+ok 45 - conta e aparelho falham: o aviso não diz que a partida foi salva
+ok 46 - nenhum país lê memória ou mensagem privada de outro
+ok 47 - mesma semente e mesmas ações dão o mesmo resultado
+ok 48 - orçamento fecha e comércio é o mesmo dos dois lados
+ok 49 - ações impossíveis são recusadas com motivo
+ok 50 - acordo só vale se o destinatário aceitar aquela proposta
+ok 51 - educação leva anos para aparecer
+ok 52 - resposta malformada e queda de rede não quebram o turno
+ok 53 - 20 anos, várias sementes: nada explode nem zera
+ok 54 - romper acordo desfaz o acordo e custa prestígio e confiança
+ok 55 - influência: ganho de um sai dos outros, domínio dá vitória e partida antiga é migrada
+ok 56 - invasão: sem ONU pune, com veto é negada, sem defesa é recusada
+ok 57 - quem sofre uma ação fica sabendo no mês seguinte e pode revidar
+ok 58 - diferença de poder: Brasil não invade a Europa e ninguém invade os cinco países
+ok 59 - aliados: defendem juntos, não se atacam e apoiam invasão só se escolherem
+ok 60 - o aliado escolhe quanto ajudar e pode sair só da aliança
+ok 61 - mais influência rende mais votos na ONU
+ok 62 - ameaça, intimidação, proteção e mentira descoberta
+ok 63 - espionagem é secreta; só o espião lê as anotações; parceiro que flagra pode informar
+ok 64 - economia: PIB fecha, setores somam 100 e inflação/câmbio/reservas existem
+ok 65 - cadeia de consequências: embargo de alimentos e minerais encarece, reduz a produção e se atenua com o tempo
+ok 66 - sociedade: reforma educacional leva 10 anos e a população muda devagar
+ok 67 - política: o Legislativo barra, e as eleições respeitam o calendário e o limite de mandatos
+ok 68 - guerra: atacar rompe acordos, custa caro, aliados entram, cessar-fogo gera trégua
+ok 69 - guerra: país sem arsenal pode capitular; potência nuclear não
+ok 70 - imprensa publica só o que aconteceu; rumor vem marcado
+ok 71 - décadas: anais de todos os anos, crônica completa, auditoria limpa e o passado não muda
+ok 72 - cinco regiões: todo país soberano e território tem uma sub-região que conta em só uma região
+ok 73 - qualquer país inicia projetos, respeitando requisitos; o resultado leva anos
+ok 74 - negociação: país avalia pelos próprios interesses, lembra quebra e pode recusar
+ok 75 - os demais países agem sozinhos: projetos, tratados, governos e influência
+ok 76 - avanço em lote consulta a IA só quando há motivo e é reproduzível
+ok 77 - avanço para quando algo grave acontece, conforme a sensibilidade
+ok 78 - não proliferação: sem ameaça grave, o Brasil não começa o programa militar
+ok 79 - organizações históricas com a composição completa
+ok 80 - qualquer país cria organização; precisa de fundadores e respeita veto na adesão
+ok 81 - comércio liga todos os países e restrição de vendas atinge quem depende
+ok 82 - informação estrangeira é estimativa; a própria é exata
+ok 83 - exploração espacial: lenta, sem saltar etapas e sem soberania
+ok 84 - partidas de séculos: 100 anos completos, marcos preservados e resumo por década
+ok 85 - modo híbrido: um plano por governo, executado por meses sem nova consulta; iniciativa própria vale
+ok 86 - modo híbrido: resposta inválida ou teto não apagam o plano anterior
+ok 87 - modo híbrido em paralelo: contexto privado, mesma foto do mundo e resultado igual em qualquer ordem de chegada
+ok 88 - modo híbrido: queda no meio das consultas não paga de novo pelas respostas recebidas
+ok 89 - iniciativas: negociação, execução, efeitos, abandono e refazer
+ok 90 - instituições: em partidas longas as decisões mudam o mundo, sem excesso
+ok 91 - instituições: decisões continuam entre meses, resgate é cobrado e a OMC autoriza retaliação
+ok 92 - fiscalização só acusa conduta registrada
+ok 93 - defesa coletiva: ataque a membro da OTAN gera auxílio sem declarar guerra por ninguém
+ok 94 - iniciativas novas: exigem o contexto certo, têm efeito próprio e podem ser descumpridas
+ok 95 - reconhecimento de governos após ruptura
+ok 96 - iniciativas novas aparecem em partidas longas, sem lotar o mundo
+ok 97 - iniciativas têm continuidade: industrialização por etapas, resultados medidos e fracasso possível
+ok 98 - iniciativas: falta de dinheiro busca investidor, governo novo revê, conclusão abre continuação
+ok 99 - iniciativas em partidas longas: resultados variados e cadeias de desenvolvimento
+ok 100 - governo de um partido só não fica sem coalizão, e partida salva assim se recupera
+ok 101 - desenvolvimento: mesma regra para todos, ciclos variam por partida e a memória é determinística
+ok 102 - organizações: fim com sucessora, que herda a função
+ok 103 - guerra: a avaliação conta a defesa coletiva antes do ataque, e é a mesma conta da guerra
+ok 104 - poder militar: segue o orçamento e não volta ao valor de 2025
+ok 105 - revanche: só o agredido guarda a mágoa, e ela esfria com a paz e o tempo
+ok 106 - países fora dos cinco também guerreiam, e há vitórias além de cessar-fogo
+ok 107 - rivalidades: resolver ou esfriar não melhora uma relação que a disputa nunca piorou, salvo acordo
+ok 108 - agredido: rearma, procura aliado e conserva a mágoa por mais tempo que o rancor comum
+ok 109 - terceiros podem intervir e evitar a guerra, e isso fica registrado
+# tests 109
+# pass 109
+# fail 0
+# skipped 0
+# duration_ms 762074.785365
