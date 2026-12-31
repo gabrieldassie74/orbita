@@ -31,30 +31,128 @@
   let consulta = { pais: 'BRA', pergunta: '', resposta: '' }, teste = '';
 
   // ---------- salvar ----------
-  const pacote = () => ({ jogo, cfg, quando: Date.now() });
+  let conferido = false; // a cópia da conta já foi conferida nesta abertura
+  // Enquanto não for, o que fica no aparelho guarda a data da partida de origem (aguardando), para a próxima
+  // abertura não confundir esses avanços com uma cópia mais nova que a da conta.
+  const pacote = () => ({ jogo, cfg, quando: Date.now(), ...(!conferido && { aguardando: origem }) });
   const valido = (p) => p && p.jogo && p.jogo.estado && p.jogo.estado.versao === 1;
   function carregar(p) { jogo = p.jogo; M.migrar(jogo.estado); cfg = { ...cfg, ...p.cfg }; if (p.cfg && !p.cfg.revisao) { if (cfg.modo === 'ia') cfg.modo = 'hibrido'; cfg.teto = Math.max(cfg.teto, 2000); } }
   let local = null;
   try { local = JSON.parse(localStorage.getItem(CHAVE)); if (valido(local)) carregar(local); } catch (e) {}
+  const origem = valido(local) ? local.aguardando ?? local.quando ?? 0 : 0; // 0: não havia partida no aparelho
+  const avancouAntes = valido(local) && local.aguardando !== undefined, naAbertura = JSON.stringify(jogo);
 
-  let fila = Promise.resolve(), pendente = null;
+  // A fila começa esperando a conta: o que for salvo antes disso é gravado depois, na ordem.
+  let semConta = !window.claude?.use, atrasada = false, conectar, pendente = null;
+  let fila = new Promise((r) => (conectar = r)).then(() => { repeticoes = 1; return banco && conferir(); });
+  let salvoNoAparelho = true, repeticoes = 0; // repetições que restam à gravação em andamento
+  const gravarLocal = (p) => { try { localStorage.setItem(CHAVE, JSON.stringify(p)); salvoNoAparelho = true; } catch (e) { salvoNoAparelho = false; } };
+  const falhou = () => ($('status').textContent = salvoNoAparelho ? 'Partida salva só neste aparelho (a cópia na conta falhou).' : 'Partida não salva: falharam a cópia na conta e a do aparelho.');
   async function salvar() {
     const p = pacote();
-    try { localStorage.setItem(CHAVE, JSON.stringify(p)); } catch (e) {}
-    if (!banco) return;
+    gravarLocal(p);
+    // sem conta ou sem resposta dela: o aviso volta a cada gravação, mesmo depois de um avanço limpar o anterior
+    if (atrasada || (semConta && window.claude?.use)) $('status').textContent = SO_APARELHO;
+    if (semConta) return;
     const primeiro = !pendente;
     pendente = JSON.parse(JSON.stringify(p));
     if (primeiro) fila = fila.then(gravarNuvem);
   }
-  // Documentos têm tamanho limitado: a partida é gravada em pedaços.
-  async function gravarNuvem() {
-    const p = pendente; pendente = null;
-    if (!p) return;
+  // Documentos têm tamanho limitado: a partida é gravada em pedaços, em dois conjuntos (p0-*, p1-*).
+  // O índice só passa a apontar para o conjunto novo depois que ele é relido e conferido, e guarda os dados
+  // da cópia anterior, que não é tocada durante a gravação.
+  let boa = null, proximo = 0; // última cópia conferida na conta e conjunto onde gravar a próxima
+  const soma = (t) => { let h = 2166136261; for (let i = 0; i < t.length; i++) h = Math.imul(h ^ t.charCodeAt(i), 16777619); return h >>> 0; }; // FNV-1a
+  const SO_APARELHO = 'Partida salva só neste aparelho.';
+  // Se a conta demora, avisa sem desistir: repetir por cima de uma gravação pendente poderia embaralhá-la.
+  async function esperar(promessa) {
+    const aviso = setTimeout(() => { atrasada = true; $('status').textContent = SO_APARELHO; }, 15000);
+    try { return await promessa; }
+    finally { clearTimeout(aviso); atrasada = false; if ($('status').textContent === SO_APARELHO) $('status').textContent = ''; }
+  }
+  // Indisponibilidade passageira do banco: repete a operação uma vez, depois de uma pausa. Outros erros, não.
+  async function tentar(operacao) {
+    try { return await esperar(operacao()); }
+    catch (e) {
+      if (e?.code !== 'unavailable' || !repeticoes) throw e;
+      repeticoes--;
+      await new Promise((r) => setTimeout(r, 1000 + Math.random() * 1000));
+      return await esperar(operacao());
+    }
+  }
+  const lerPartes = async (col, versao, partes, nome = 'p' + versao) => {
+    let texto = '';
+    for (let i = 0; i < partes; i++) {
+      const d = await tentar(() => col.doc(`${nome}-${i}`).get()), t = d.exists ? d.data()?.t : null;
+      if (typeof t !== 'string') return null;
+      texto += t;
+    }
+    return texto;
+  };
+  // Devolve a cópia se estiver completa e íntegra. Índices antigos não têm soma: basta o texto ser legível.
+  async function lerCopia(col, c) {
+    const texto = await lerPartes(col, c.versao, c.partes);
+    if (texto === null || (c.soma !== undefined && (texto.length !== c.tamanho || soma(texto) !== c.soma))) return null;
+    let p; try { p = JSON.parse(texto); } catch (e) { return null; }
+    return valido(p) ? { p, texto, meta: { versao: c.versao, partes: c.partes, quando: c.quando, tamanho: texto.length, soma: soma(texto) } } : null;
+  }
+  async function gravarPartes(nome, texto) {
+    const partes = Math.ceil(texto.length / 60000);
+    for (let i = 0; i < partes; i++) await tentar(() => banco.doc(`${nome}-${i}`).set({ t: texto.slice(i * 60000, (i + 1) * 60000) }));
+    if (await lerPartes(banco, 0, partes, nome) !== texto) throw new Error('cópia não confere');
+    return partes;
+  }
+  // Guarda à parte uma versão que seria substituída (outro aparelho, ou partida aberta sem a conta).
+  async function reservar(nome, texto, quando) {
+    const partes = await gravarPartes(nome, texto);
+    await tentar(() => banco.doc(nome).set({ partes, quando, tamanho: texto.length, soma: soma(texto) }));
+  }
+  const pausa = () => new Promise((r) => setTimeout(r, 200));
+  // Roda na fila, antes da primeira gravação. Se falhar, nada é gravado na conta e tenta de novo depois.
+  async function conferir() {
     try {
-      const texto = JSON.stringify(p), partes = Math.ceil(texto.length / 60000), versao = p.quando % 2; // dois conjuntos alternados: o índice só aponta para um completo
-      for (let i = 0; i < partes; i++) await banco.doc(`p${versao}-${i}`).set({ t: texto.slice(i * 60000, (i + 1) * 60000) });
-      await banco.doc('indice').set({ versao, partes, quando: p.quando });
-    } catch (e) { $('status').textContent = 'Partida salva só neste aparelho (a cópia na conta falhou).'; }
+      const ind = await tentar(() => banco.doc('indice').get());
+      let copia = null;
+      const atual = ind.exists ? ind.data() : null;
+      for (const c of atual ? [atual, atual.anterior] : []) if (c && (copia = await lerCopia(banco, c))) break; // a atual; se estragada, a anterior
+      boa = copia?.meta || null;
+      proximo = atual ? 1 - (boa || atual).versao : 0; // nunca grava por cima da cópia conferida
+      if (copia && boa.quando > origem) { // a conta tem uma partida mais nova que a de origem deste aparelho
+        while (ocupado) await pausa();
+        const mudou = avancouAntes || JSON.stringify(jogo) !== naAbertura;
+        // jogo já avançado sobre uma partida do aparelho: ele fica, e a versão da conta vai para a reserva
+        if (mudou && origem) await reservar('reserva-' + boa.quando, copia.texto, boa.quando);
+        else {
+          // sem partida no aparelho, vale a da conta; o que se avançou enquanto isso vai para a reserva
+          let visto = null;
+          while (ocupado || (mudou && visto !== JSON.stringify(jogo))) {
+            if (ocupado) { await pausa(); continue; }
+            visto = JSON.stringify(jogo);
+            await reservar('reserva-sessao-' + boa.quando, JSON.stringify({ jogo, cfg, quando: Date.now() }), Date.now());
+          }
+          carregar(copia.p); pendente = null; gravarLocal(copia.p); desenhar();
+          conferido = true;
+          return true;
+        }
+      }
+      conferido = true;
+      gravarLocal(pacote()); // já conferida: o aparelho deixa de marcar "aguardando"
+      return true;
+    } catch (e) { falhou(); return false; }
+  }
+  async function gravarNuvem() {
+    repeticoes = 1;
+    if (banco && !conferido && !(await conferir())) pendente = null; // o aparelho já tem a partida
+    const p = pendente; pendente = null;
+    if (!p || !banco) return;
+    delete p.aguardando;
+    try {
+      const texto = JSON.stringify(p), versao = proximo;
+      const meta = { versao, partes: Math.ceil(texto.length / 60000), quando: p.quando, tamanho: texto.length, soma: soma(texto) };
+      await gravarPartes('p' + versao, texto);
+      await tentar(() => banco.doc('indice').set(boa ? { ...meta, anterior: boa } : meta));
+      boa = meta; proximo = 1 - versao;
+    } catch (e) { falhou(); }
   }
 
   // ---------- telas ----------
@@ -409,19 +507,10 @@
   if (!window.claude?.use) return;
   window.claude.use('sample').then((s) => { sample = s; if (s && !local) cfg.modo = 'hibrido'; if (!ocupado) desenhar(); });
   try {
-    const [db, user] = await Promise.all([window.claude.use('db'), window.claude.use('user')]);
-    if (!db || !user) return;
-    const col = db.collection(`data/users/${await user.id()}`);
-    const ind = await col.doc('indice').get();
-    if (ind.exists) {
-      const { versao, partes, quando: q } = ind.data();
-      if (q > (local?.quando || 0) && !ocupado) {
-        let texto = '';
-        for (let i = 0; i < partes; i++) texto += (await col.doc(`p${versao}-${i}`).get()).data().t;
-        const p = JSON.parse(texto);
-        if (valido(p) && !ocupado) { carregar(p); desenhar(); }
-      }
-    }
-    banco = col;
-  } catch (e) { $('status').textContent = 'Partida salva só neste aparelho.'; }
+    const [db, user] = await esperar(Promise.all([window.claude.use('db'), window.claude.use('user')]));
+    if (db && user) banco = db.collection(`data/users/${await esperar(user.id())}`);
+    else $('status').textContent = SO_APARELHO;
+  } catch (e) { $('status').textContent = SO_APARELHO; }
+  semConta = !banco;
+  conectar();
 })();
